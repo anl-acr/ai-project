@@ -284,6 +284,31 @@ const TASK_CATALOG = [
     },
   },
   {
+    id: "live_translator_stt",
+    title: "Web Telefon Canlı Çeviri — Ses Tanıma (STT)",
+    desc: "Canlı görüşmede konuşulan sözleri metne döken STT motorunu belirler. Varsayılan olarak bağlı AI Asistanın STT ayarını (ElevenLabs Scribe / Deepgram Nova-3 / Gemini / OpenAI) otomatik kullanır.",
+    savingBadge: "Doğruluk & Anti-Halüsinasyon",
+    icon: Languages,
+    providers: [
+      { value: "ai_agent", label: "AI Asistan STT Profilini Kullan (Önerilen)" },
+      { value: "elevenlabs", label: "ElevenLabs Scribe STT (99+ Dil • Yüksek Doğruluk)" },
+      { value: "deepgram", label: "Deepgram Nova-3 STT (Telefon Sesi İçin En İyi)" },
+      { value: "google", label: "Google Gemini 2.5 Multimodal STT" },
+      { value: "openai", label: "OpenAI Whisper STT" },
+      { value: "groq", label: "Groq Cloud Whisper (Ultra Hızlı)" },
+      { value: "auto", label: "Otomatik Yedekli (Deepgram → ElevenLabs → Gemini → Whisper)" },
+    ],
+    defaultModelsByProvider: {
+      ai_agent: [""],
+      elevenlabs: ["scribe_v1", "scribe_v2"],
+      deepgram: ["nova-3"],
+      google: ["gemini-2.5-flash"],
+      openai: ["whisper-1"],
+      groq: ["whisper-large-v3-turbo"],
+      auto: [""],
+    },
+  },
+  {
     id: "live_translator_tts",
     title: "Web Telefon Canlı Çeviri — Ses Sentezi (TTS)",
     desc: "Canlı görüşmede müşteriye giden çevrilmiş sesin motorunu ve ses profilini belirler. Mevcut bir AI Asistanın sesini (ElevenLabs / OpenAI / Gemini) tek tıkla bağlayabilirsiniz.",
@@ -570,7 +595,7 @@ export default function AITaskRoutingSettings() {
         const meta = TASK_CATALOG.find((t) => t.id === taskId);
         const defaults = meta?.defaultModelsByProvider?.[value] || [];
         if (value === "ai_agent") {
-          nextModel = aiAgents[0]?.id || aiAgents[0]?.name || "";
+          nextModel = taskId === "live_translator_stt" ? "" : (aiAgents[0]?.id || aiAgents[0]?.name || "");
         } else if (value === "ollama" && statusData?.ollama?.models?.length > 0 && taskId !== "rag_embeddings") {
           const nonEmbed = statusData.ollama.models.find((m) => !m.name.includes("embed"));
           nextModel = nonEmbed ? nonEmbed.name : defaults[0] || "qwen2.5:1.5b";
@@ -1225,6 +1250,40 @@ export default function AITaskRoutingSettings() {
                               : "⚠ Sunucuda Local TTS henüz kurulu değil — aşağıdan kurulum komutunu çalıştırın."}
                           </p>
                         )}
+                        {item.id === "live_translator_stt" && selectedProv === "ai_agent" && (() => {
+                          const ttsLinkedRef =
+                            config.tasks?.live_translator_tts?.provider === "ai_agent"
+                              ? config.tasks?.live_translator_tts?.model
+                              : "";
+                          const refTarget = currentTask.model || ttsLinkedRef;
+                          const linkedAg =
+                            aiAgents.find(
+                              (a) => String(a.id) === String(refTarget) || String(a.name) === String(refTarget)
+                            ) || aiAgents[0];
+                          if (!linkedAg) {
+                            return (
+                              <p className="text-[10px] font-semibold mt-1 text-amber-600 dark:text-amber-400">
+                                ⚠ Henüz tanımlı AI Asistan bulunamadı.
+                              </p>
+                            );
+                          }
+                          const agStt = String(linkedAg.stt_provider || "google").toLowerCase();
+                          const agSttLabel =
+                            agStt === "elevenlabs"
+                              ? "ElevenLabs Scribe STT"
+                              : agStt === "deepgram"
+                              ? "Deepgram Nova-3 STT"
+                              : agStt === "openai"
+                              ? "OpenAI Whisper STT"
+                              : agStt === "groq"
+                              ? "Groq Whisper STT"
+                              : "Google Gemini STT";
+                          return (
+                            <p className={`text-[10px] font-semibold mt-1 ${text}`}>
+                              ✓ Bağlı STT Profili: <strong>{linkedAg.name}</strong> • {agSttLabel}
+                            </p>
+                          );
+                        })()}
                         {item.id === "live_translator_tts" && selectedProv === "ai_agent" && (() => {
                           const linkedAg = aiAgents.find(
                             (a) => String(a.id) === String(currentTask.model) || String(a.name) === String(currentTask.model)
@@ -1271,7 +1330,33 @@ export default function AITaskRoutingSettings() {
 
                     {/* Model / AI Agent Voice Profile Selector */}
                     <div className={item.id === "live_translator_tts" ? "lg:col-span-2" : "lg:col-span-3"}>
-                      {item.id === "live_translator_tts" && selectedProv === "ai_agent" ? (
+                      {item.id === "live_translator_stt" && selectedProv === "ai_agent" ? (
+                        <select
+                          aria-label="Bağlı AI Asistan STT Profili"
+                          disabled={!canWrite}
+                          value={currentTask.model || ""}
+                          onChange={(e) => updateTaskField(item.id, "model", e.target.value)}
+                          className={`w-full px-3 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border ${borderLight} text-slate-900 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                        >
+                          <option value="">Bağlı TTS Asistanı ile Aynı (Otomatik)</option>
+                          {aiAgents.map((a) => {
+                            const aStt = String(a.stt_provider || "google").toLowerCase();
+                            const aTag =
+                              aStt === "elevenlabs"
+                                ? "ElevenLabs Scribe"
+                                : aStt === "deepgram"
+                                ? "Deepgram Nova-3"
+                                : aStt === "openai"
+                                ? "OpenAI Whisper"
+                                : "Google Gemini";
+                            return (
+                              <option key={a.id || a.name} value={a.id || a.name}>
+                                {a.name} ({aTag})
+                              </option>
+                            );
+                          })}
+                        </select>
+                      ) : item.id === "live_translator_tts" && selectedProv === "ai_agent" ? (
                         <select
                           aria-label="Bağlı AI Asistan Ses Profili"
                           disabled={!canWrite}
@@ -1295,7 +1380,7 @@ export default function AITaskRoutingSettings() {
                             })
                           )}
                         </select>
-                      ) : item.id === "live_translator_tts" && selectedProv === "auto" ? (
+                      ) : (item.id === "live_translator_tts" || item.id === "live_translator_stt") && selectedProv === "auto" ? (
                         <div className="px-3 py-2 rounded-xl text-[11px] font-medium bg-slate-50/70 dark:bg-slate-800/60 border border-dashed border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
                           Otomatik API sırası
                         </div>

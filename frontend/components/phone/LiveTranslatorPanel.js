@@ -512,7 +512,7 @@ export default function LiveTranslatorPanel({
     };
 
     const flushUtterance = (keepTailFrames = 2) => {
-      if (activeChunks.length === 0 || activeSamples < 3200 || voicedMs < 200) {
+      if (activeChunks.length === 0 || activeSamples < 4000 || voicedMs < 260) {
         activeChunks = [];
         activeSamples = 0;
         isSpeaking = false;
@@ -622,8 +622,8 @@ export default function LiveTranslatorPanel({
         noiseFloor = Math.max(45, Math.min(360, noiseFloor * 0.96 + rms * 0.04));
       }
 
-      const minRms = role === "customer" ? 190 : 220;
-      const minPeak = role === "customer" ? 580 : 650;
+      const minRms = role === "customer" ? 210 : 250;
+      const minPeak = role === "customer" ? 650 : 760;
       const hasVoice =
         rms > Math.max(minRms, noiseFloor * 2.25) &&
         peak > Math.max(minPeak, noiseFloor * 3.8);
@@ -897,7 +897,7 @@ export default function LiveTranslatorPanel({
           isPlayingTtsRef.current = false;
           isPlayingLocalOnlyTtsRef.current = false;
           setPlayingTtsId((cur) => (cur === itemId ? null : cur));
-        }, 200);
+        }, 450);
       }
     })();
 
@@ -961,6 +961,7 @@ export default function LiveTranslatorPanel({
           originalText: data.original_text || "",
           translatedText: data.translated_text || data.original_text || "",
           suggestedReplyTr: data.suggested_reply_tr || "",
+          providerUsed: data.provider_used || "",
           ttsAudioBase64: data.tts_audio_base64 || "",
           ttsMimeType: data.tts_mime_type || "audio/mpeg",
           timestamp: new Date().toLocaleTimeString("tr-TR", {
@@ -1038,6 +1039,7 @@ export default function LiveTranslatorPanel({
           targetLang: activeTargetLang,
           originalText: data.original_text || "",
           translatedText: data.translated_text || "",
+          providerUsed: data.provider_used || "",
           ttsAudioBase64: data.tts_audio_base64 || "",
           ttsMimeType: data.tts_mime_type || "audio/mpeg",
           timestamp: new Date().toLocaleTimeString("tr-TR", {
@@ -1588,7 +1590,10 @@ export default function LiveTranslatorPanel({
                     </span>
                     <div className="flex items-center gap-1.5">
                       {hasDifferentTranslation && (
-                        <span className="inline-flex items-center gap-1 text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                        <span
+                          className="inline-flex items-center gap-1 text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                          title={item.providerUsed ? `STT Motoru: ${item.providerUsed}` : undefined}
+                        >
                           <Languages size={10} aria-hidden="true" />
                           {langBadge}
                         </span>

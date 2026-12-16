@@ -2581,6 +2581,7 @@ DEFAULT_SETTINGS = {
             "custom_report_generator": {"provider": "gemini", "model": "gemini-2.5-flash", "enabled": True},
             "pbx_config_assistant": {"provider": "gemini", "model": "gemini-2.5-flash", "enabled": True},
             "announcement_tts": {"provider": "edge_tts", "model": "tr-TR-EmelNeural", "enabled": True},
+            "live_translator_stt": {"provider": "ai_agent", "model": "", "enabled": True},
             "live_translator_tts": {"provider": "auto", "model": "", "enabled": True}
         }
     }
@@ -15166,7 +15167,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.59"
+CURRENT_SYSTEM_VERSION = "v3.16.60"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -30175,6 +30176,47 @@ async def test_ai_task_routing_endpoint(payload: dict, user_info: dict = Depends
                 "status": "error",
                 "latency_ms": ms,
                 "message": "Canlı çeviri TTS sesi üretilemedi. Seçili sağlayıcının API anahtarını kontrol ediniz.",
+            }
+
+        if task_id == "live_translator_stt":
+            test_user_info = {"tenant_id": target_tenant}
+            stt_route = _resolve_live_translator_stt_route(test_user_info)
+            keys_meta = _resolve_translator_ai_keys(test_user_info)
+            want_p = stt_route.get("provider") or "auto"
+            ag_nm = stt_route.get("agent_name") or ""
+            key_check = {
+                "elevenlabs": ("elevenlabs_key", "ElevenLabs Scribe STT"),
+                "deepgram": ("deepgram_key", "Deepgram Nova-3 STT"),
+                "google": ("gemini_key", "Google Gemini 2.5 STT"),
+                "gemini": ("gemini_key", "Google Gemini 2.5 STT"),
+                "openai": ("openai_key", "OpenAI Whisper STT"),
+                "groq": ("groq_key", "Groq Whisper STT"),
+            }
+            ms = int((time.time() - t0) * 1000)
+            kc = key_check.get(want_p)
+            if kc and not keys_meta.get(kc[0]):
+                return {
+                    "status": "error",
+                    "latency_ms": ms,
+                    "message": f"Seçili '{kc[1]}'{f' ({ag_nm})' if ag_nm else ''} için API anahtarı tanımlı değil. Ayarlar > AI Sağlayıcılar ekranından ilgili anahtarı girin.",
+                }
+            active_avail = [
+                lbl for pk, (kfield, lbl) in [
+                    ("elevenlabs", ("elevenlabs_key", "ElevenLabs Scribe")),
+                    ("deepgram", ("deepgram_key", "Deepgram Nova-3")),
+                    ("google", ("gemini_key", "Google Gemini")),
+                    ("openai", ("openai_key", "OpenAI Whisper")),
+                    ("groq", ("groq_key", "Groq Whisper")),
+                ]
+                if keys_meta.get(kfield)
+            ]
+            label_p = kc[1] if kc else ("Otomatik (" + (", ".join(active_avail) if active_avail else "Anahtar Yok") + ")")
+            return {
+                "status": "success",
+                "latency_ms": ms,
+                "provider_used": f"{want_p}{f' ({ag_nm})' if ag_nm else ''}",
+                "model_used": stt_route.get("model") or ("scribe_v1" if want_p == "elevenlabs" else "nova-3" if want_p == "deepgram" else "auto"),
+                "preview": f"Canlı Çeviri STT hazır: {label_p}{f' — Bağlı AI Asistan: {ag_nm}' if ag_nm else ''}. Aktif anahtarlı STT motorları: {', '.join(active_avail) if active_avail else 'Yok'}.",
             }
 
         # Standard LLM text/JSON task test
@@ -63631,9 +63673,30 @@ async def get_system_version_info():
             {
                 "version": CURRENT_SYSTEM_VERSION,
                 "commit_hash": live_commit,
-                "release_date": "16 Aralık 2026",
+                "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Web Telefon Canlı Çeviri STT Bağlantısı (ElevenLabs Scribe, Deepgram Nova-3 & Halüsinasyon Koruması)",
+                "summary": "Web Telefon Canlı Çeviri artık bağlı AI Asistanın STT sağlayıcısını (ElevenLabs Scribe, Deepgram Nova-3, Google Gemini, OpenAI/Groq Whisper) doğrudan kullanır. Düşük güvenli chromium_stt halüsinasyonları ve TTS sonrası akustik yankılar engellendi.",
+                "features": [
+                    {
+                        "category": "Canlı Çeviri & STT",
+                        "title": "ElevenLabs Scribe & Deepgram Nova-3 Canlı Çeviri STT Entegrasyonu",
+                        "desc": "AI Asistan içinden seçilen STT motoru (ElevenLabs Scribe, Deepgram Nova-3, Gemini, OpenAI/Groq) Web Telefon Canlı Çeviri'ye doğrudan uygulanır; AI Görev Yönlendirme ekranından da bağımsız seçilip test edilebilir."
+                    },
+                    {
+                        "category": "Canlı Çeviri & Ses Kalitesi",
+                        "title": "Halüsinasyon ve Akustik Yankı Koruması",
+                        "desc": "Whisper no_speech_prob, Deepgram/Chromium güven skoru (confidence) filtresi, Gemini anti-halüsinasyon kuralı ve 450ms TTS sonrası yankı kalkanı ile söylenmemiş kelimelerin çevrilmesi engellendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.59",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "ElevenLabs Ücretsiz Plan Ses Kısıtı (HTTP 402) Otomatik İzinli Ses Çözümleme & Güncel Ses Listesi",
                 "summary": "ElevenLabs ücretsiz API planında eski kütüphane seslerinde (örn. Josh) oluşan HTTP 402 'paid_plan_required' hatası tespit edilip hesabınızda izinli olan aynı cinsiyetteki aktif premade/klonlanmış sese otomatik geçiş eklendi; AI Asistan varsayılan ElevenLabs ses listesi güncel premade seslerle yenilendi.",
                 "features": [
@@ -72140,6 +72203,7 @@ def _resolve_translator_ai_keys(user_info: Optional[dict] = None) -> dict:
     any_tenant_groq = ""
     any_tenant_openai = ""
     any_tenant_el = ""
+    any_tenant_dg = ""
     if isinstance(settings_db.get("tenant_ai_providers"), dict):
         for _, tp in settings_db["tenant_ai_providers"].items():
             if isinstance(tp, dict):
@@ -72147,9 +72211,10 @@ def _resolve_translator_ai_keys(user_info: Optional[dict] = None) -> dict:
                 any_tenant_groq = any_tenant_groq or _dec(tp.get("groq_api_key"))
                 any_tenant_openai = any_tenant_openai or _dec(tp.get("openai_api_key"))
                 any_tenant_el = any_tenant_el or _dec(tp.get("elevenlabs_api_key"))
+                any_tenant_dg = any_tenant_dg or _dec(tp.get("deepgram_api_key"))
 
     # Read backend/.env and project-root/.env as fallback (matches _resolve_tts_provider_keys)
-    env_file_map = {"google": "", "groq": "", "openai": "", "elevenlabs": ""}
+    env_file_map = {"google": "", "groq": "", "openai": "", "elevenlabs": "", "deepgram": ""}
     for env_path in (os.path.join(BASE_DIR, ".env"), os.path.join(BASE_DIR, "..", ".env")):
         if os.path.exists(env_path):
             try:
@@ -72171,6 +72236,8 @@ def _resolve_translator_ai_keys(user_info: Optional[dict] = None) -> dict:
                             env_file_map["openai"] = v
                         elif k == "ELEVENLABS_API_KEY" and not env_file_map["elevenlabs"]:
                             env_file_map["elevenlabs"] = v
+                        elif k == "DEEPGRAM_API_KEY" and not env_file_map["deepgram"]:
+                            env_file_map["deepgram"] = v
             except Exception:
                 pass
 
@@ -72215,11 +72282,21 @@ def _resolve_translator_ai_keys(user_info: Optional[dict] = None) -> dict:
         or ""
     ).strip()
 
+    deepgram_key = (
+        _dec(tenant_prov.get("deepgram_api_key"))
+        or _dec(global_prov.get("deepgram_api_key"))
+        or any_tenant_dg
+        or (os.getenv("DEEPGRAM_API_KEY") or "").strip()
+        or env_file_map["deepgram"]
+        or ""
+    ).strip()
+
     return {
         "gemini_key": gemini_key,
         "groq_key": groq_key,
         "openai_key": openai_key,
         "elevenlabs_key": elevenlabs_key,
+        "deepgram_key": deepgram_key,
         "elevenlabs_voice_id": global_prov.get("elevenlabs_voice_id") or "EXAVITQu4vr4xnSDxMaL"
     }
 
@@ -72323,6 +72400,90 @@ _MULTILINGUAL_EDGE_TTS_VOICE_MAP = {
     "ar": "ar-SA-ZariyahNeural",
     "ru": "ru-RU-SvetlanaNeural",
 }
+
+
+def _resolve_live_translator_stt_route(user_info: Optional[dict] = None) -> dict:
+    """
+    Resolves the configured STT engine for WebPhone Live Translation from
+    `ai_task_routing.tasks.live_translator_stt`.
+    When `provider == 'ai_agent'` (default), automatically reads `stt_provider`
+    from the selected AI Agent (or inherits the AI Agent already linked in `live_translator_tts`).
+    """
+    tenant_id = (user_info or {}).get("tenant_id") or "tenant-default"
+    try:
+        from backend.services.ai_task_router import get_ai_task_routing_config
+        rt_cfg = get_ai_task_routing_config(tenant_id)
+        tasks_map = rt_cfg.get("tasks") or {}
+        stt_cfg = tasks_map.get("live_translator_stt") or {}
+        tts_cfg = tasks_map.get("live_translator_tts") or {}
+    except Exception:
+        stt_cfg = {}
+        tts_cfg = {}
+
+    cfg_provider = str(stt_cfg.get("provider") or "ai_agent").strip().lower()
+    cfg_model = str(stt_cfg.get("model") or "").strip()
+    out = {
+        "mode": cfg_provider,
+        "provider": cfg_provider,
+        "model": cfg_model,
+        "agent_name": "",
+    }
+
+    if cfg_provider == "ai_agent":
+        agents = settings_db.get("ai_agents", []) or []
+        target_agent_ref = cfg_model
+        if not target_agent_ref and str(tts_cfg.get("provider") or "").strip().lower() == "ai_agent":
+            target_agent_ref = str(tts_cfg.get("model") or "").strip()
+
+        matched = None
+        if target_agent_ref:
+            for a in agents:
+                if not isinstance(a, dict):
+                    continue
+                if str(a.get("id") or "") == target_agent_ref or str(a.get("name") or "").strip().lower() == target_agent_ref.lower():
+                    matched = a
+                    break
+        if not matched and agents:
+            matched = next((a for a in agents if isinstance(a, dict) and a.get("status") != "disabled"), agents[0])
+
+        if isinstance(matched, dict):
+            out["agent_name"] = str(matched.get("name") or "").strip()
+            raw_stt = str(matched.get("stt_provider") or "google").strip().lower()
+            if raw_stt in ("elevenlabs", "elevenlabs_scribe", "scribe"):
+                out["provider"] = "elevenlabs"
+                out["model"] = "scribe_v1"
+            elif raw_stt in ("deepgram", "deepgram_nova", "nova-3"):
+                out["provider"] = "deepgram"
+                out["model"] = "nova-3"
+            elif raw_stt in ("openai", "openai_whisper", "whisper"):
+                out["provider"] = "openai"
+                out["model"] = "whisper-1"
+            elif raw_stt in ("groq", "groq_whisper"):
+                out["provider"] = "groq"
+                out["model"] = "whisper-large-v3-turbo"
+            else:
+                out["provider"] = "google"
+                out["model"] = "gemini-2.5-flash"
+        else:
+            out["provider"] = "auto"
+    elif cfg_provider in ("gemini", "google"):
+        out["provider"] = "google"
+    elif cfg_provider in ("elevenlabs", "elevenlabs_scribe"):
+        out["provider"] = "elevenlabs"
+        out["model"] = cfg_model or "scribe_v1"
+    elif cfg_provider in ("deepgram", "deepgram_nova"):
+        out["provider"] = "deepgram"
+        out["model"] = cfg_model or "nova-3"
+    elif cfg_provider in ("openai", "openai_whisper"):
+        out["provider"] = "openai"
+        out["model"] = cfg_model or "whisper-1"
+    elif cfg_provider in ("groq", "groq_whisper"):
+        out["provider"] = "groq"
+        out["model"] = cfg_model or "whisper-large-v3-turbo"
+    else:
+        out["provider"] = "auto"
+
+    return out
 
 
 def _resolve_live_translator_tts_route(user_info: Optional[dict] = None) -> dict:
@@ -72888,8 +73049,16 @@ async def _keyless_chromium_stt_from_audio(
                 if results and results[0].get("alternative"):
                     alts = results[0]["alternative"]
                     best = alts[0].get("transcript", "").strip()
+                    conf = alts[0].get("confidence")
+                    if conf is not None:
+                        try:
+                            if float(conf) < 0.74:
+                                print(f"[LiveTranslator Chromium STT Dropped Low-Conf] ({lang_tag}, conf={conf:.2f}, rms={rms}) -> '{best}'")
+                                return ""
+                        except Exception:
+                            pass
                     if best:
-                        print(f"[LiveTranslator Chromium STT] ({lang_tag}, rms={rms}, peak={peak}) -> '{best}'")
+                        print(f"[LiveTranslator Chromium STT] ({lang_tag}, conf={conf}, rms={rms}, peak={peak}) -> '{best}'")
                         return best
     except Exception as stt_err:
         print(f"[LiveTranslator Chromium STT Warning]: {stt_err}")
@@ -73092,7 +73261,12 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
     gemini_key = keys["gemini_key"]
     groq_key = keys["groq_key"]
     openai_key = keys["openai_key"]
+    elevenlabs_key = keys["elevenlabs_key"]
+    deepgram_key = keys["deepgram_key"]
     client = _get_translator_http_client()
+    stt_route = _resolve_live_translator_stt_route(user_info)
+    primary_stt = stt_route["provider"]
+    stt_agent_suffix = f" ({stt_route['agent_name']})" if stt_route.get("agent_name") else ""
 
     original_text = ""
     translated_text = ""
@@ -73101,46 +73275,194 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
     detected_lang = "en" if is_auto_src else src_code
     provider_used = ""
     provider_warnings: list[str] = []
-    gemini_confirmed = False
+    stt_confirmed_empty = False
     now_mono = time.monotonic()
 
-    # 1. Ultra-Fast Hardware Whisper Path (Groq ~200ms) if configured
-    if groq_key and audio_bytes and _GEMINI_MODEL_COOLDOWN_UNTIL.get("groq_whisper", 0.0) < now_mono:
+    _ISO3_TO_ISO1 = {
+        "tur": "tr", "eng": "en", "deu": "de", "ger": "de", "rus": "ru",
+        "ara": "ar", "fra": "fr", "fre": "fr", "spa": "es", "ita": "it",
+        "nld": "nl", "dut": "nl",
+    }
+
+    def _clean_stt_text(raw_t: str) -> str:
+        t = re.sub(r"\([^)]{1,40}\)|\[[^\]]{1,40}\]", " ", str(raw_t or ""))
+        return re.sub(r"\s+", " ", t).strip()
+
+    async def _run_stt_elevenlabs() -> bool:
+        nonlocal original_text, detected_lang, provider_used, stt_confirmed_empty
+        if not elevenlabs_key or not audio_bytes or _GEMINI_MODEL_COOLDOWN_UNTIL.get("elevenlabs_scribe", 0.0) >= now_mono:
+            return False
         try:
             ext = "wav" if audio_bytes[:4] == b"RIFF" else "webm"
-            groq_data = {"model": "whisper-large-v3-turbo"}
+            scribe_mod = stt_route.get("model") if stt_route.get("model") in ("scribe_v1", "scribe_v2") else "scribe_v1"
+            el_data = {"model_id": scribe_mod, "tag_audio_events": "false"}
+            if not is_auto_src and src_code:
+                el_data["language_code"] = src_code.split("-")[0]
+            r_el = await client.post(
+                "https://api.elevenlabs.io/v1/speech-to-text",
+                headers={"xi-api-key": elevenlabs_key},
+                data=el_data,
+                files={"file": (f"speech.{ext}", audio_bytes, payload.mime_type or f"audio/{ext}")},
+                timeout=14.0,
+            )
+            if r_el.status_code == 200:
+                ej = r_el.json()
+                txt = _clean_stt_text(ej.get("text") or "")
+                lc_raw = str(ej.get("language_code") or "").strip().lower()
+                lc_norm = _ISO3_TO_ISO1.get(lc_raw, lc_raw[:2] if len(lc_raw) >= 2 else "")
+                if txt:
+                    original_text = txt
+                    provider_used = f"elevenlabs_scribe{stt_agent_suffix}"
+                    if is_auto_src and lc_norm:
+                        detected_lang = _normalize_detected_lang_code(lc_norm, default="en")
+                    print(f"[LiveTranslator ElevenLabs Scribe STT] ({lc_norm or src_code}, rms={rms}) -> '{txt}'")
+                    return True
+                stt_confirmed_empty = True
+                return True
+            print(f"[LiveTranslator ElevenLabs Scribe HTTP {r_el.status_code}]: {r_el.text[:220]}")
+            if r_el.status_code in (401, 402, 403, 429):
+                _GEMINI_MODEL_COOLDOWN_UNTIL["elevenlabs_scribe"] = now_mono + 60.0
+                provider_warnings.append(f"ElevenLabs Scribe HTTP {r_el.status_code}")
+        except Exception as el_stt_err:
+            print(f"[LiveTranslator ElevenLabs Scribe Warning]: {el_stt_err}")
+        return False
+
+    async def _run_stt_deepgram() -> bool:
+        nonlocal original_text, detected_lang, provider_used, stt_confirmed_empty
+        if not deepgram_key or not audio_bytes or _GEMINI_MODEL_COOLDOWN_UNTIL.get("deepgram_stt", 0.0) >= now_mono:
+            return False
+        try:
+            dg_params = {
+                "model": "nova-3",
+                "smart_format": "true",
+                "punctuate": "true",
+            }
             if is_auto_src:
-                groq_data["response_format"] = "verbose_json"
+                dg_params["detect_language"] = "true"
             else:
+                dg_params["language"] = src_code.split("-")[0]
+            mime_hdr = "audio/wav" if audio_bytes[:4] == b"RIFF" else (payload.mime_type or "audio/webm").split(";")[0]
+            r_dg = await client.post(
+                "https://api.deepgram.com/v1/listen",
+                params=dg_params,
+                headers={"Authorization": f"Token {deepgram_key}", "Content-Type": mime_hdr},
+                content=audio_bytes,
+                timeout=12.0,
+            )
+            if r_dg.status_code == 200:
+                dg_j = r_dg.json()
+                ch0 = ((dg_j.get("results") or {}).get("channels") or [{}])[0]
+                alt0 = (ch0.get("alternatives") or [{}])[0]
+                txt = _clean_stt_text(alt0.get("transcript") or "")
+                conf = float(alt0.get("confidence") or 0.0)
+                if txt and conf >= 0.58:
+                    original_text = txt
+                    provider_used = f"deepgram_nova3{stt_agent_suffix}"
+                    if is_auto_src and ch0.get("detected_language"):
+                        detected_lang = _normalize_detected_lang_code(ch0.get("detected_language"), default="en")
+                    print(f"[LiveTranslator Deepgram Nova-3 STT] (conf={conf:.2f}, det={detected_lang}, rms={rms}) -> '{txt}'")
+                    return True
+                if txt and conf < 0.58:
+                    print(f"[LiveTranslator Deepgram Dropped Low-Conf] (conf={conf:.2f}) -> '{txt}'")
+                stt_confirmed_empty = True
+                return True
+            print(f"[LiveTranslator Deepgram STT HTTP {r_dg.status_code}]: {r_dg.text[:200]}")
+            if r_dg.status_code in (401, 402, 403, 429):
+                _GEMINI_MODEL_COOLDOWN_UNTIL["deepgram_stt"] = now_mono + 60.0
+                provider_warnings.append(f"Deepgram HTTP {r_dg.status_code}")
+        except Exception as dg_err:
+            print(f"[LiveTranslator Deepgram STT Warning]: {dg_err}")
+        return False
+
+    async def _run_stt_groq() -> bool:
+        nonlocal original_text, detected_lang, provider_used, stt_confirmed_empty
+        if not groq_key or not audio_bytes or _GEMINI_MODEL_COOLDOWN_UNTIL.get("groq_whisper", 0.0) >= now_mono:
+            return False
+        try:
+            ext = "wav" if audio_bytes[:4] == b"RIFF" else "webm"
+            groq_data = {"model": "whisper-large-v3-turbo", "response_format": "verbose_json"}
+            if not is_auto_src:
                 groq_data["language"] = src_code.split("-")[0]
             r_w = await client.post(
                 "https://api.groq.com/openai/v1/audio/transcriptions",
                 headers={"Authorization": f"Bearer {groq_key}"},
                 data=groq_data,
                 files={"file": (f"speech.{ext}", audio_bytes, payload.mime_type or f"audio/{ext}")},
-                timeout=12.0
+                timeout=12.0,
             )
             if r_w.status_code == 200:
                 gw_json = r_w.json()
-                original_text = (gw_json.get("text") or "").strip()
-                if original_text:
-                    provider_used = "groq_whisper"
+                segs = gw_json.get("segments") or []
+                if segs and all(float(s.get("no_speech_prob") or 0.0) > 0.72 for s in segs if isinstance(s, dict)):
+                    stt_confirmed_empty = True
+                    return True
+                txt = _clean_stt_text(gw_json.get("text") or "")
+                if txt:
+                    original_text = txt
+                    provider_used = f"groq_whisper{stt_agent_suffix}"
                     if is_auto_src and gw_json.get("language"):
                         detected_lang = _normalize_detected_lang_code(gw_json.get("language"), default="en")
+                    return True
+                stt_confirmed_empty = True
+                return True
             elif r_w.status_code in (401, 403, 429):
                 _GEMINI_MODEL_COOLDOWN_UNTIL["groq_whisper"] = now_mono + 60.0
                 provider_warnings.append(f"Groq Whisper HTTP {r_w.status_code}")
         except Exception as gw_err:
             print(f"[LiveTranslator Groq Fast Path Warning]: {gw_err}")
+        return False
 
-    # 2. Gemini Multimodal Flash (Zero-Thinking Real-Time Configuration)
-    if not original_text and gemini_key and raw_b64:
+    async def _run_stt_openai() -> bool:
+        nonlocal original_text, detected_lang, provider_used, stt_confirmed_empty
+        if not openai_key or not audio_bytes or _GEMINI_MODEL_COOLDOWN_UNTIL.get("openai_whisper", 0.0) >= now_mono:
+            return False
+        try:
+            ext = "wav" if audio_bytes[:4] == b"RIFF" else "webm"
+            oa_data = {"model": "whisper-1", "response_format": "verbose_json"}
+            if not is_auto_src:
+                oa_data["language"] = src_code.split("-")[0]
+            r_w = await client.post(
+                "https://api.openai.com/v1/audio/transcriptions",
+                headers={"Authorization": f"Bearer {openai_key}"},
+                data=oa_data,
+                files={"file": (f"speech.{ext}", audio_bytes, payload.mime_type or f"audio/{ext}")},
+                timeout=12.0,
+            )
+            if r_w.status_code == 200:
+                oa_json = r_w.json()
+                segs = oa_json.get("segments") or []
+                if segs and all(float(s.get("no_speech_prob") or 0.0) > 0.72 for s in segs if isinstance(s, dict)):
+                    stt_confirmed_empty = True
+                    return True
+                txt = _clean_stt_text(oa_json.get("text") or "")
+                if txt:
+                    original_text = txt
+                    provider_used = f"openai_whisper{stt_agent_suffix}"
+                    if is_auto_src and oa_json.get("language"):
+                        detected_lang = _normalize_detected_lang_code(oa_json.get("language"), default="en")
+                    return True
+                stt_confirmed_empty = True
+                return True
+            elif r_w.status_code in (401, 403, 429):
+                _GEMINI_MODEL_COOLDOWN_UNTIL["openai_whisper"] = now_mono + 60.0
+                provider_warnings.append(f"OpenAI Whisper HTTP {r_w.status_code}")
+        except Exception as w_err:
+            print(f"[LiveTranslator OpenAI Whisper Warning]: {w_err}")
+        return False
+
+    async def _run_stt_gemini() -> bool:
+        nonlocal original_text, translated_text, suggested_reply_tr, suggested_reply_target, detected_lang, provider_used, stt_confirmed_empty
+        if not gemini_key or not raw_b64:
+            return False
+        anti_halluc = (
+            " STRICT ANTI-HALLUCINATION RULE: If the audio contains only silence, static, breathing, coughs, "
+            "indistinct mumble, or background noise, you MUST return empty strings \"\". NEVER invent or guess unspoken words."
+        )
         if is_auto_src:
             if effective_direction == "customer_to_agent":
                 prompt_text = (
                     f"Real-time call center interpreter. Automatically detect the spoken language in the audio "
-                    f"(return its 2-letter ISO-639-1 code such as en, de, ru, ar, fr, es, it, nl, tr in `detected_lang`). "
-                    f"If silence or noise only, return empty strings. "
+                    f"(return its 2-letter ISO-639-1 code such as en, de, ru, ar, fr, es, it, nl, tr in `detected_lang`).{anti_halluc} "
                     f"Transcribe exact speech into `original_text`, translate naturally into {tgt_name} as `translated_text`, "
                     f"and give one short polite Turkish agent reply suggestion (`suggested_reply_tr`, max 10 words).{ctx_instruction} "
                     f'Return JSON: {{"detected_lang": "en", "original_text": "...", "translated_text": "...", "suggested_reply_tr": "..."}}'
@@ -73148,23 +73470,20 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
             else:
                 prompt_text = (
                     f"Real-time call center interpreter. Automatically detect the spoken language in the audio "
-                    f"(return its 2-letter ISO-639-1 code in `detected_lang`). "
-                    f"If silence or noise only, return empty strings. "
+                    f"(return its 2-letter ISO-639-1 code in `detected_lang`).{anti_halluc} "
                     f"Transcribe exact speech into `original_text` and translate naturally into {tgt_name} as `translated_text`.{ctx_instruction} "
                     f'Return JSON: {{"detected_lang": "tr", "original_text": "...", "translated_text": "..."}}'
                 )
         elif effective_direction == "customer_to_agent":
             prompt_text = (
-                f"Real-time call center interpreter. Audio is spoken in {src_name}. "
-                f"If silence or noise only, return empty strings. "
+                f"Real-time call center interpreter. Audio is spoken in {src_name}.{anti_halluc} "
                 f"Transcribe exact speech into `original_text`, translate naturally into {tgt_name} as `translated_text`, "
                 f"and give one short polite Turkish agent reply suggestion (`suggested_reply_tr`, max 10 words).{ctx_instruction} "
                 f'Return JSON: {{"detected_lang": "{src_code}", "original_text": "...", "translated_text": "...", "suggested_reply_tr": "..."}}'
             )
         else:
             prompt_text = (
-                f"Real-time call center interpreter. Audio is spoken in {src_name}. "
-                f"If silence or noise only, return empty strings. "
+                f"Real-time call center interpreter. Audio is spoken in {src_name}.{anti_halluc} "
                 f"Transcribe exact speech into `original_text` and translate naturally into {tgt_name} as `translated_text`.{ctx_instruction} "
                 f'Return JSON: {{"detected_lang": "{src_code}", "original_text": "...", "translated_text": "..."}}'
             )
@@ -73174,9 +73493,8 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
                 continue
             try:
                 g_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
-                gen_cfg = {"temperature": 0.05, "responseMimeType": "application/json"}
+                gen_cfg = {"temperature": 0.02, "responseMimeType": "application/json"}
                 if "2.5" in model_name:
-                    # Disable hidden chain-of-thought reasoning tokens (~4s overhead) for instant live captioning
                     gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
                 req_body = {
                     "contents": [
@@ -73206,17 +73524,17 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
                     if cand_text:
                         cleaned = cand_text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
                         parsed = json.loads(cleaned)
-                        original_text = (parsed.get("original_text") or "").strip()
-                        translated_text = (parsed.get("translated_text") or "").strip()
+                        original_text = _clean_stt_text(parsed.get("original_text") or "")
+                        translated_text = _clean_stt_text(parsed.get("translated_text") or "")
                         suggested_reply_tr = (parsed.get("suggested_reply_tr") or "").strip()
                         suggested_reply_target = (parsed.get("suggested_reply_target") or "").strip()
                         detected_lang = _normalize_detected_lang_code(
                             parsed.get("detected_lang"),
                             default=("en" if is_auto_src else src_code)
                         )
-                        provider_used = model_name
-                        gemini_confirmed = True
-                        break
+                        provider_used = f"{model_name}{stt_agent_suffix}"
+                        stt_confirmed_empty = not bool(original_text)
+                        return True
                 else:
                     if resp.status_code in (400, 403, 404, 429):
                         _GEMINI_MODEL_COOLDOWN_UNTIL[model_name] = now_mono + (300.0 if resp.status_code == 404 else 45.0)
@@ -73225,66 +73543,55 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
                     print(f"[LiveTranslator Audio Gemini ({model_name}) HTTP {resp.status_code}]: {resp.text[:160]}")
             except Exception as g_err:
                 print(f"[LiveTranslator Audio Gemini ({model_name}) Warning]: {g_err}")
+        return False
 
-    # 3. Secondary Audio STT Fallback (only if Gemini did NOT already inspect & confirm empty/speech)
-    if not original_text and not gemini_confirmed and audio_bytes:
-        if openai_key and _GEMINI_MODEL_COOLDOWN_UNTIL.get("openai_whisper", 0.0) < now_mono:
-            try:
-                ext = "wav" if audio_bytes[:4] == b"RIFF" else "webm"
-                oa_data = {"model": "whisper-1"}
-                if is_auto_src:
-                    oa_data["response_format"] = "verbose_json"
-                else:
-                    oa_data["language"] = src_code.split("-")[0]
-                r_w = await client.post(
-                    "https://api.openai.com/v1/audio/transcriptions",
-                    headers={"Authorization": f"Bearer {openai_key}"},
-                    data=oa_data,
-                    files={"file": (f"speech.{ext}", audio_bytes, payload.mime_type or f"audio/{ext}")},
-                    timeout=12.0
-                )
-                if r_w.status_code == 200:
-                    oa_json = r_w.json()
-                    original_text = (oa_json.get("text") or "").strip()
-                    if original_text:
-                        provider_used = "openai_whisper"
-                        if is_auto_src and oa_json.get("language"):
-                            detected_lang = _normalize_detected_lang_code(oa_json.get("language"), default="en")
-                elif r_w.status_code in (401, 403, 429):
-                    _GEMINI_MODEL_COOLDOWN_UNTIL["openai_whisper"] = now_mono + 60.0
-                    provider_warnings.append(f"OpenAI Whisper HTTP {r_w.status_code}")
-            except Exception as w_err:
-                print(f"[LiveTranslator OpenAI Whisper Warning]: {w_err}")
+    stt_runners = {
+        "elevenlabs": _run_stt_elevenlabs,
+        "deepgram": _run_stt_deepgram,
+        "google": _run_stt_gemini,
+        "groq": _run_stt_groq,
+        "openai": _run_stt_openai,
+    }
+    default_stt_order = ["deepgram", "elevenlabs", "google", "groq", "openai"]
+    if primary_stt in stt_runners:
+        stt_order = [primary_stt] + [p for p in default_stt_order if p != primary_stt]
+    else:
+        stt_order = default_stt_order
 
-        if not original_text:
-            original_text = await _keyless_chromium_stt_from_audio(
+    for stt_k in stt_order:
+        handled = await stt_runners[stt_k]()
+        if handled or original_text or stt_confirmed_empty:
+            break
+
+    # Last-resort keyless Chromium STT only if NO configured AI STT engine inspected the audio AND speech energy is clearly above noise
+    if not original_text and not stt_confirmed_empty and audio_bytes and rms >= 240:
+        original_text = await _keyless_chromium_stt_from_audio(
+            audio_bytes,
+            payload.mime_type or "audio/wav",
+            src_code,
+            precomputed_pcm=pcm_bytes,
+            precomputed_rate=sample_rate
+        )
+        if original_text:
+            provider_used = "chromium_stt"
+        if (
+            not original_text
+            and effective_direction == "agent_to_customer"
+            and tgt_code
+            and tgt_code != src_code
+            and peak > 2500
+        ):
+            alt_text = await _keyless_chromium_stt_from_audio(
                 audio_bytes,
                 payload.mime_type or "audio/wav",
-                src_code,
+                tgt_code,
                 precomputed_pcm=pcm_bytes,
                 precomputed_rate=sample_rate
             )
-            if original_text:
+            if alt_text:
+                original_text = alt_text
+                detected_lang = tgt_code
                 provider_used = "chromium_stt"
-            # Only attempt opposite-language recognition for agent direct foreign speech when audio energy is high
-            if (
-                not original_text
-                and effective_direction == "agent_to_customer"
-                and tgt_code
-                and tgt_code != src_code
-                and peak > 2500
-            ):
-                alt_text = await _keyless_chromium_stt_from_audio(
-                    audio_bytes,
-                    payload.mime_type or "audio/wav",
-                    tgt_code,
-                    precomputed_pcm=pcm_bytes,
-                    precomputed_rate=sample_rate
-                )
-                if alt_text:
-                    original_text = alt_text
-                    detected_lang = tgt_code
-                    provider_used = "chromium_stt"
 
     # 4. Browser SpeechRecognition fallback if provided
     if not original_text and fallback_stt:
@@ -73315,8 +73622,36 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
             original_text = tr_text or original_text
             detected_lang = src_code
         else:
-            # If previous_context is available and a fast LLM key exists, translate with context continuity first
-            if prev_ctx and groq_key and _GEMINI_MODEL_COOLDOWN_UNTIL.get("groq_llm", 0.0) < now_mono:
+            # High-accuracy contextual LLM translation (Gemini Flash zero-thinking -> Groq LLM -> Google Translate)
+            if gemini_key and _GEMINI_MODEL_COOLDOWN_UNTIL.get("gemini_tr_text", 0.0) < now_mono:
+                try:
+                    g_tr_prompt = (
+                        f"You are a natural real-time call center translator. Translate ONLY the speaker's new text into {tgt_name}. "
+                        f"Preserve exact meaning, names, numbers, and polite tone; NEVER invent or add information.{ctx_instruction} "
+                        f"Output ONLY the translated text.\n\nText: {original_text}"
+                    )
+                    r_gtr = await client.post(
+                        f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
+                        json={
+                            "contents": [{"parts": [{"text": g_tr_prompt}]}],
+                            "generationConfig": {"temperature": 0.05, "thinkingConfig": {"thinkingBudget": 0}},
+                        },
+                        timeout=7.0,
+                    )
+                    if r_gtr.status_code == 200:
+                        gtr_txt = (
+                            r_gtr.json().get("candidates", [{}])[0]
+                            .get("content", {})
+                            .get("parts", [{}])[0]
+                            .get("text", "")
+                        ).strip().strip('"')
+                        if gtr_txt:
+                            translated_text = gtr_txt
+                    elif r_gtr.status_code in (401, 403, 429):
+                        _GEMINI_MODEL_COOLDOWN_UNTIL["gemini_tr_text"] = now_mono + 60.0
+                except Exception:
+                    pass
+            if not translated_text and groq_key and _GEMINI_MODEL_COOLDOWN_UNTIL.get("groq_llm", 0.0) < now_mono:
                 try:
                     r_gllm = await client.post(
                         "https://api.groq.com/openai/v1/chat/completions",
@@ -73335,7 +73670,7 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
                                 },
                                 {
                                     "role": "user",
-                                    "content": f'Prior context: "{prev_ctx}"\nNew utterance to translate: "{original_text}"',
+                                    "content": (f'Prior context: "{prev_ctx}"\n' if prev_ctx else "") + f'New utterance to translate: "{original_text}"',
                                 },
                             ],
                         },

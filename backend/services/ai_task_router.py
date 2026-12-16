@@ -102,6 +102,11 @@ DEFAULT_AI_TASK_ROUTING = {
             "model": "tr-TR-EmelNeural",
             "enabled": True,
         },
+        "live_translator_stt": {
+            "provider": "ai_agent",
+            "model": "",
+            "enabled": True,
+        },
         "live_translator_tts": {
             "provider": "auto",
             "model": "",
