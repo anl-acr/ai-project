@@ -28,9 +28,12 @@ import TablePagination from "../ui/TablePagination";
 import InfoTooltip from "../common/InfoTooltip";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 
 export default function DialerSettings({ backendHost = "localhost:8000" }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "dialers");
   
   const [campaigns, setCampaigns] = useState([]);
   const [trunks, setTrunks] = useState([]);
@@ -318,7 +321,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
           </div>
 
           <button
-            onClick={handleOpenCreateModal}
+            onClick={() => guardQuota(() => handleOpenCreateModal(), { currentCount: campaigns.length })}
             className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-md shadow-primary/20 transition-colors"
             title="Yeni Dış Arama Kampanyası Ekle"
           >
@@ -341,7 +344,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
             <AlertCircle size={36} className="mx-auto text-slate-400 mb-2" />
             <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Henüz kaydedilmiş bir dış arama kampanyası bulunmuyor.</p>
             <button
-              onClick={handleOpenCreateModal}
+              onClick={() => guardQuota(() => handleOpenCreateModal(), { currentCount: campaigns.length })}
               className="mt-3 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition"
             >
               <Plus size={14} /> Yeni Kampanya Oluştur
@@ -798,6 +801,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
         title="Kampanyayı Sil"
         message="Bu Dış Arama Kampanyasını ve kampanya listesindeki tüm arama verilerini silmek istediğinize emin misiniz? Bu işlem geri alınamaz."
       />
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

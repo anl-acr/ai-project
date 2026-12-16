@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { Shield, Plus, Trash2, Edit2, Search, X, Check, AlertCircle, AlertTriangle, FileText, Type, Download, Upload } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ExcelImportModal from "../common/ExcelImportModal";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import TablePagination from "../ui/TablePagination";
 import { useTheme } from "../../utils/theme";
@@ -9,6 +11,7 @@ import { getApiBaseUrl } from "../../utils/apiHost";
 
 export default function BlacklistSettings({ backendHost }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "blacklist_entries");
   const [activeTab, setActiveTab] = useState("list"); // list, words
   const [blacklist, setBlacklist] = useState([]);
   const [blockWords, setBlockWords] = useState([]);
@@ -135,12 +138,17 @@ export default function BlacklistSettings({ backendHost }) {
   };
 
   const handleOpenAddModal = () => {
-    setEditingItem(null);
-    setFormType("phone");
-    setFormValue("");
-    setFormReason("");
-    setError("");
-    setShowAddModal(true);
+    guardQuota(
+      () => {
+        setEditingItem(null);
+        setFormType("phone");
+        setFormValue("");
+        setFormReason("");
+        setError("");
+        setShowAddModal(true);
+      },
+      { currentCount: blacklist.length }
+    );
   };
 
   const handleOpenEditModal = (item) => {
@@ -847,6 +855,7 @@ export default function BlacklistSettings({ backendHost }) {
           message={`${deleteTarget.value} kaydının suistimal koruma listesinden kaldırılmasını onaylıyor musunuz?`}
         />
       )}
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

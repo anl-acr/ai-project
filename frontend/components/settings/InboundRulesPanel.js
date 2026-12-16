@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import {
   Plus,
   Search,
@@ -634,6 +636,7 @@ const TimeRouteEditor = ({
 
 export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "inbound_rules");
 
   const apiHost = getBackendHost(backendHost);
 
@@ -1320,7 +1323,7 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
 
           <button
             type="button"
-            onClick={() => handleOpenModal()}
+            onClick={() => guardQuota(() => handleOpenModal(), { currentCount: rules.length })}
             className={`rounded-xl h-8 w-8 flex items-center justify-center shrink-0 ${bg} ${hover} text-white transition-all shadow-sm`}
             title="Yeni Kural Ekle"
           >
@@ -2549,6 +2552,7 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
         onConfirm={handleDelete}
         onCancel={() => setDeleteConfirm({ show: false, id: null })}
       />
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

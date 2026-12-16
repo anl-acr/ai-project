@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { Plus, Search, Edit2, Trash2, X, Users, CheckCircle, ChevronRight, ChevronLeft, AlertTriangle, Download, Upload, Sliders } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ExcelImportModal from "../common/ExcelImportModal";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import TablePagination from "../ui/TablePagination";
 import BulkConfigPanel from "./BulkConfigPanel";
@@ -192,6 +194,7 @@ const DualListBox = ({
 
 export default function SubscriberGroupsPanel({ backendHost }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "subscriber_groups");
 
   const API_BASE = getApiBaseUrl(backendHost);
 
@@ -512,7 +515,7 @@ export default function SubscriberGroupsPanel({ backendHost }) {
           </button>
 
           <button
-            onClick={() => handleOpenModal()}
+            onClick={() => guardQuota(() => handleOpenModal(), { currentCount: groups.length })}
             className={`rounded-xl h-8 w-8 flex items-center justify-center shrink-0 ${bg} ${hover} text-white transition-all shadow-sm`}
             title="Yeni Grup Ekle"
           >
@@ -817,6 +820,7 @@ export default function SubscriberGroupsPanel({ backendHost }) {
           }}
         />
       )}
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

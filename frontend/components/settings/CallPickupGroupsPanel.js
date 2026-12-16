@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { Plus, Search, Edit2, Trash2, X, Users, CheckCircle, ChevronRight, ChevronLeft, AlertTriangle, Download, Upload, Bell, Volume2, Monitor, Clock, Info } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ExcelImportModal from "../common/ExcelImportModal";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import TablePagination from "../ui/TablePagination";
 import { useTheme } from "../../utils/theme";
@@ -192,6 +194,7 @@ import { getBackendHost } from "../../utils/apiHost";
 
 export default function CallPickupGroupsPanel({ backendHost }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "pickup_groups");
   
   const API_BASE = getApiBaseUrl(backendHost);
 
@@ -632,7 +635,7 @@ export default function CallPickupGroupsPanel({ backendHost }) {
           </button>
 
           <button
-            onClick={() => handleOpenModal()}
+            onClick={() => guardQuota(() => handleOpenModal(), { currentCount: groups.length })}
             className={`rounded-xl h-8 w-8 flex items-center justify-center shrink-0 ${bg} ${hover} text-white transition-all shadow-sm`}
             title="Yeni Grup Ekle"
           >
@@ -1032,6 +1035,7 @@ export default function CallPickupGroupsPanel({ backendHost }) {
         onConfirm={handleDelete}
         onCancel={() => setDeleteConfirm({ show: false, id: null })}
       />
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

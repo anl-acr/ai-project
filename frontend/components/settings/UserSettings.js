@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { Plus, Trash2, Edit2, X, User, Mail, Phone, PhoneIncoming, Shield, Check, CheckCircle, ToggleLeft, ToggleRight, Search, Copy, RefreshCw, KeyRound, PhoneCall, Settings, Image as ImageIcon, Monitor, Smartphone, AlertTriangle, PhoneOutgoing, Users, Forward, Mic, MicOff, Download, Upload, Building2, Eye, EyeOff, Cable, ExternalLink, Database, Play, LayoutGrid, ChevronRight, Lock, Unlock, Terminal, Wifi, Cpu, ArrowUp, ArrowDown, Power, Sparkles, Layers, Sliders, Palette, Sun, Moon, Clock, Volume2, Square, BellRing, BellOff, GripVertical, RotateCcw, List, PanelTop, Keyboard, Pin, FileCode } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ExcelImportModal from "../common/ExcelImportModal";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import {
   UnifiedListCard,
@@ -164,6 +166,7 @@ const detectBrandByMac = (macStr) => {
 
 export default function UserSettings({ backendHost = "localhost:8000", currentUser, userPermissions, licenseStatus = null }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "users");
   const isAdmin = currentUser?.role === "admin";
   const resolvedRolePerms = Array.isArray(userPermissions)
     ? userPermissions
@@ -2528,62 +2531,67 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   };
 
   const openAddModal = () => {
-    resetForm();
-    const initialTenant = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
-    const nextExt = getNextAvailableExtension(initialTenant);
-    const initWebSu = generateSipUsernameStr();
-    const initSu = generateSipUsernameStr();
-    const initPwd = generateSipPasswordStr();
-    setExtension(nextExt);
-    setSipUsername(initSu);
-    setSipPassword(initPwd);
-    setSipDevices([
-      createSipDeviceItem(1, {
-        id: `dev-web-${nextExt}`,
-        name: "Web Telefonu",
-        device_type: "web_phone",
-        sip_username: initWebSu === initSu ? generateSipUsernameStr() : initWebSu,
-        sip_password: initPwd,
-        max_activations: 5,
-        transport: "WSS",
-        is_active: true,
-        is_deletable: false
-      }),
-      createSipDeviceItem(2, {
-        id: `dev-${nextExt}-1`,
-        name: "Masa Telefonu 1",
-        device_type: "desk_phone",
-        sip_username: initSu,
-        sip_password: initPwd,
-        max_activations: 1,
-        transport: "UDP",
-        is_active: true
-      })
-    ]);
-    setShowModal(true);
-    // Live cross-tenant refresh so even brand-new / empty tenants immediately get the globally free extension
-    safeFetch(`/api/settings/users/next-extension`)
-      .then((r) => (r?.ok ? r.json() : null))
-      .then((nx) => {
-        if (!nx || typeof nx !== "object") return;
-        if (Array.isArray(nx.occupied_extensions)) {
-          setGlobalOccupiedExts(nx.occupied_extensions);
-        }
-        const liveNext = String(nx.next_extension || "").trim();
-        if (liveNext && liveNext !== nextExt) {
-          setExtension((prevExt) => (String(prevExt || "").trim() === nextExt ? liveNext : prevExt));
-          setSipDevices((prevDevs) =>
-            Array.isArray(prevDevs)
-              ? prevDevs.map((d) => {
-                  if (d?.id === `dev-web-${nextExt}`) return { ...d, id: `dev-web-${liveNext}` };
-                  if (d?.id === `dev-${nextExt}-1`) return { ...d, id: `dev-${liveNext}-1` };
-                  return d;
-                })
-              : prevDevs
-          );
-        }
-      })
-      .catch(() => {});
+    guardQuota(
+      () => {
+        resetForm();
+        const initialTenant = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
+        const nextExt = getNextAvailableExtension(initialTenant);
+        const initWebSu = generateSipUsernameStr();
+        const initSu = generateSipUsernameStr();
+        const initPwd = generateSipPasswordStr();
+        setExtension(nextExt);
+        setSipUsername(initSu);
+        setSipPassword(initPwd);
+        setSipDevices([
+          createSipDeviceItem(1, {
+            id: `dev-web-${nextExt}`,
+            name: "Web Telefonu",
+            device_type: "web_phone",
+            sip_username: initWebSu === initSu ? generateSipUsernameStr() : initWebSu,
+            sip_password: initPwd,
+            max_activations: 5,
+            transport: "WSS",
+            is_active: true,
+            is_deletable: false
+          }),
+          createSipDeviceItem(2, {
+            id: `dev-${nextExt}-1`,
+            name: "Masa Telefonu 1",
+            device_type: "desk_phone",
+            sip_username: initSu,
+            sip_password: initPwd,
+            max_activations: 1,
+            transport: "UDP",
+            is_active: true
+          })
+        ]);
+        setShowModal(true);
+        // Live cross-tenant refresh so even brand-new / empty tenants immediately get the globally free extension
+        safeFetch(`/api/settings/users/next-extension`)
+          .then((r) => (r?.ok ? r.json() : null))
+          .then((nx) => {
+            if (!nx || typeof nx !== "object") return;
+            if (Array.isArray(nx.occupied_extensions)) {
+              setGlobalOccupiedExts(nx.occupied_extensions);
+            }
+            const liveNext = String(nx.next_extension || "").trim();
+            if (liveNext && liveNext !== nextExt) {
+              setExtension((prevExt) => (String(prevExt || "").trim() === nextExt ? liveNext : prevExt));
+              setSipDevices((prevDevs) =>
+                Array.isArray(prevDevs)
+                  ? prevDevs.map((d) => {
+                      if (d?.id === `dev-web-${nextExt}`) return { ...d, id: `dev-web-${liveNext}` };
+                      if (d?.id === `dev-${nextExt}-1`) return { ...d, id: `dev-${liveNext}-1` };
+                      return d;
+                    })
+                  : prevDevs
+              );
+            }
+          })
+          .catch(() => {});
+      },
+      { currentCount: users.length }
+    );
   };
 
   const checkIsUserActive = (userItem) => {
@@ -11858,6 +11866,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
           />
         );
       })()}
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { Plus, Search, Trash2, Edit2, X, Users, Check, AlertCircle, Mic, AlertTriangle, Download, Upload, BookOpen, Phone, ChevronDown } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ExcelImportModal from "../common/ExcelImportModal";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import TransferList from "../ui/TransferList";
@@ -10,6 +12,7 @@ import { useTheme } from "../../utils/theme";
 
 export default function ConferencesPanel({ backendHost = "localhost:8000" }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "conference_rooms");
   const [conferences, setConferences] = useState([]);
   const [users, setUsers] = useState([]);
   const [contacts, setContacts] = useState([]);
@@ -222,17 +225,22 @@ export default function ConferencesPanel({ backendHost = "localhost:8000" }) {
   };
 
   const openAddModal = () => {
-    setError("");
-    setEditingId(null);
-    setRoomNumber("");
-    setRoomName("");
-    setSelectedInternals([]);
-    setExternalNumbers([]);
-    setCurrentExternal("");
-    setShowContactPicker(false);
-    setContactSearchQuery("");
-    setRecordingEnabled(false);
-    setShowModal(true);
+    guardQuota(
+      () => {
+        setError("");
+        setEditingId(null);
+        setRoomNumber("");
+        setRoomName("");
+        setSelectedInternals([]);
+        setExternalNumbers([]);
+        setCurrentExternal("");
+        setShowContactPicker(false);
+        setContactSearchQuery("");
+        setRecordingEnabled(false);
+        setShowModal(true);
+      },
+      { currentCount: conferences.length }
+    );
   };
 
   const openEditModal = (item) => {
@@ -878,6 +886,7 @@ export default function ConferencesPanel({ backendHost = "localhost:8000" }) {
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
       />
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

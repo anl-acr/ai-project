@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import TablePagination from "../ui/TablePagination";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import { 
   PhoneCall, 
   Save, 
@@ -301,6 +303,7 @@ function CodecDualListBox({ selectedIds = [], onChange, theme }) {
 export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost:8000" }) {
   const theme = useTheme();
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight, colorCode } = theme;
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "trunks");
   // PBX & AMI Config States
   const [settings, setSettings] = useState({
     ami_host: "127.0.0.1",
@@ -699,11 +702,16 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
   };
 
   const openAddTrunkModal = () => {
-    setTrunkError("");
-    setActiveModalTab("general");
-    setShowTrunkPassword(false);
-    setNewTrunk(getDefaultNewTrunk());
-    setShowModal(true);
+    guardQuota(
+      () => {
+        setTrunkError("");
+        setActiveModalTab("general");
+        setShowTrunkPassword(false);
+        setNewTrunk(getDefaultNewTrunk());
+        setShowModal(true);
+      },
+      { currentCount: trunks.length }
+    );
   };
 
   const handleEditTrunk = (t) => {
@@ -3017,6 +3025,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
         title="Bağlantıyı Sil"
         message="Bu dış hat bağlantısını silmek istediğinize emin misiniz? Bu işlem geri alınamaz."
       />
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

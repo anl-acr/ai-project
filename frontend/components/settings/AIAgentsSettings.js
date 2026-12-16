@@ -6,6 +6,8 @@ import {
   UnifiedListRow
 } from "../common/UnifiedListCard";
 import TablePagination from "../ui/TablePagination";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import { 
   Bot, 
   Plus, 
@@ -44,6 +46,7 @@ import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 
 export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "agents");
   const [viewMode, setViewMode] = useState("list"); // list, edit, scenario
   const [editTab, setEditTab] = useState("general_prompt"); // general_prompt, voice_tts, ambient_test, barge_in_vad, llm_brain, behavior_guardrails
   const [selectedAgentForScenario, setSelectedAgentForScenario] = useState(null);
@@ -1068,7 +1071,7 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
 
             <button
               type="button"
-              onClick={handleCreateNewAgent}
+              onClick={() => guardQuota(() => handleCreateNewAgent(), { currentCount: agents.length })}
               className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm"
               title="Yeni Temsilci Ekle"
             >
@@ -1234,6 +1237,7 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
           title="Yapay Zeka Temsilcisini Sil"
           message="Bu yapay zeka sanal temsilci profilini silmek istediğinize emin misiniz? Bu işlem geri alınamaz."
         />
+        <LicenseQuotaModal {...quotaModalProps} />
       </div>
     );
   }

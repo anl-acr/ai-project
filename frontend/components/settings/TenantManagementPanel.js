@@ -2,6 +2,8 @@ import React, { useState, useEffect } from "react";
 import { Building2, Plus, Trash2, Edit3, Shield, CheckCircle, AlertTriangle, Calendar, Clock, Lock, ShieldAlert, Key, Bot, PhoneCall, Cpu, Network, GitMerge, PhoneOutgoing, Users, Volume2, BookOpen, Ban, MapPin, Briefcase, Zap, Copy, Check } from "lucide-react";
 import { getApiBaseUrl } from "../../utils/apiHost";
 import { useTheme } from "../../utils/theme";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 
 const PROVIDER_LABELS = {
   google: "Google Gemini",
@@ -103,6 +105,7 @@ function recommendConcurrentCalls(userCount, planTier = "starter") {
 
 export default function TenantManagementPanel({ backendHost }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "tenants");
   const [tenants, setTenants] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [editingTenant, setEditingTenant] = useState(null);
@@ -286,18 +289,23 @@ export default function TenantManagementPanel({ backendHost }) {
   };
 
   const handleOpenAddModal = () => {
-    setEditingTenant(null);
-    setName("");
-    setCode("");
-    setStatus("active");
-    setLicenseExpiresAt("");
-    setIsUnlimited(true);
-    setLicenseKey("");
-    setUsage({});
-    applyPlanPreset("professional");
+    guardQuota(
+      () => {
+        setEditingTenant(null);
+        setName("");
+        setCode("");
+        setStatus("active");
+        setLicenseExpiresAt("");
+        setIsUnlimited(true);
+        setLicenseKey("");
+        setUsage({});
+        applyPlanPreset("professional");
 
-    setErrorMsg("");
-    setShowModal(true);
+        setErrorMsg("");
+        setShowModal(true);
+      },
+      { currentCount: tenants.length }
+    );
   };
 
   const handleOpenEditModal = (t) => {
@@ -1242,6 +1250,7 @@ export default function TenantManagementPanel({ backendHost }) {
           </div>
         </div>
       )}
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

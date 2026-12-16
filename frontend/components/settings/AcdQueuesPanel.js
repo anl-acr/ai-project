@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { Users, Search, Plus, Trash2, Edit2, CheckCircle, HeadphonesIcon, ShieldAlert, X, Settings, Download, Upload, Shuffle, Star, Sliders, LogOut } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ExcelImportModal from "../common/ExcelImportModal";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import QueueEditModal from "./QueueEditModal";
 import TablePagination from "../ui/TablePagination";
@@ -17,6 +19,7 @@ import { getBackendHost, getApiBaseUrl } from "../../utils/apiHost";
 
 export default function AcdQueuesPanel({ backendHost }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "queues");
   
   const apiHost = getBackendHost(backendHost);
   const API_BASE = getApiBaseUrl(backendHost);
@@ -436,8 +439,13 @@ export default function AcdQueuesPanel({ backendHost }) {
 
           <button
             onClick={() => {
-              setSelectedQueue(null);
-              setShowModal(true);
+              guardQuota(
+                () => {
+                  setSelectedQueue(null);
+                  setShowModal(true);
+                },
+                { currentCount: queues.length }
+              );
             }}
             className={`p-2 ${bg} ${hover} text-white rounded-xl font-bold transition-all shadow-sm flex items-center justify-center h-8 w-8 shrink-0`}
             title="Yeni Kuyruk Ekle"
@@ -697,6 +705,7 @@ export default function AcdQueuesPanel({ backendHost }) {
           }}
         />
       )}
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

@@ -2,9 +2,12 @@ import React, { useState, useEffect } from "react";
 import { Sliders, Plus, Trash2, Save, HelpCircle, CornerDownRight, CheckCircle, Edit2, X } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 
 export default function RuleEditor({ backendHost = "localhost:8000" }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "scenarios");
   const [rules, setRules] = useState([]);
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
@@ -55,6 +58,11 @@ export default function RuleEditor({ backendHost = "localhost:8000" }) {
   const handleAddRule = async (e) => {
     e.preventDefault();
     setSuccessMsg("");
+
+    if (!editingId) {
+      const okQuota = await guardQuota(null, { currentCount: rules.length });
+      if (!okQuota) return;
+    }
 
     const payload = {
       rule_type: ruleType,
@@ -331,6 +339,7 @@ export default function RuleEditor({ backendHost = "localhost:8000" }) {
           </div>
         </div>
       )}
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

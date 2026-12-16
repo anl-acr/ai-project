@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { Plus, Trash2, Edit2, Check, X, MapPin, Save, CheckCircle, Map, Building2 } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import { useTheme } from "../../utils/theme";
 
 export default function LocationsDepartmentsPanel({ backendHost = "localhost:8000" }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "locations");
   const [locations, setLocations] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -97,17 +100,30 @@ export default function LocationsDepartmentsPanel({ backendHost = "localhost:800
   const handleAddLocation = (e) => {
     e.preventDefault();
     if (!newLocationName.trim()) return;
-    const newList = [...locations, { name: newLocationName.trim() }];
-    handleSaveLocations(newList);
-    setNewLocationName("");
+    const locName = newLocationName.trim();
+    guardQuota(
+      () => {
+        const newList = [...locations, { name: locName }];
+        handleSaveLocations(newList);
+        setNewLocationName("");
+      },
+      { resource: "locations", currentCount: locations.length }
+    );
   };
 
   const handleAddDepartment = (e) => {
     e.preventDefault();
     if (!newDepartmentName.trim() || !selectedLocationForDept) return;
-    const newList = [...departments, { name: newDepartmentName.trim(), location_id: selectedLocationForDept }];
-    handleSaveDepartments(newList);
-    setNewDepartmentName("");
+    const deptName = newDepartmentName.trim();
+    const locId = selectedLocationForDept;
+    guardQuota(
+      () => {
+        const newList = [...departments, { name: deptName, location_id: locId }];
+        handleSaveDepartments(newList);
+        setNewDepartmentName("");
+      },
+      { resource: "departments", currentCount: departments.length }
+    );
   };
 
   const startEditLocation = (loc) => {
@@ -318,6 +334,7 @@ export default function LocationsDepartmentsPanel({ backendHost = "localhost:800
         title={deleteTargetType === "location" ? "Lokasyonu Sil" : "Departmanı Sil"}
         message={deleteTargetType === "location" ? "Bu lokasyonu silmek istediğinize emin misiniz? (Bağlı departmanları da manuel silmeniz gerekebilir)" : "Bu departmanı silmek istediğinize emin misiniz?"}
       />
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

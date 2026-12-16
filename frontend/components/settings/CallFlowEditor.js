@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import {
   UnifiedListCard,
   UnifiedListHeader,
@@ -49,6 +51,7 @@ import { useTheme } from "../../utils/theme";
 
 export default function CallFlowEditor({ backendHost = "localhost:8000", onEditStateChange, onOpenWorkHours, hasQueuesLicense = true, hasAiLicense = true, hasOmnichannelLicense = true }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight, colorCode } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "call_flows");
   const [viewMode, setViewMode] = useState("list"); // list, edit
   const [workflows, setWorkflows] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -1159,7 +1162,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
             </div>
 
             <button
-              onClick={handleCreateNewWorkflow}
+              onClick={() => guardQuota(() => handleCreateNewWorkflow(), { currentCount: workflows.length })}
               className={`p-2 ${bg} ${hover} text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center h-8 w-8 shrink-0`}
               title="Yeni Akış Ekle"
             >
@@ -1326,6 +1329,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
           title="Akış Şemasını Sil"
           message="Bu arama akış şemasını silmek istediğinize emin misiniz? Bu işlem geri alınamaz."
         />
+        <LicenseQuotaModal {...quotaModalProps} />
       </div>
     );
   }

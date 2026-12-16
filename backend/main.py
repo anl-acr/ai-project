@@ -13680,6 +13680,8 @@ async def save_dialer_campaign(request: Request, user_info: dict = Depends(get_u
     campaigns = list(settings_db.get("dialer_campaigns", []))
     
     if not c_id:
+        tenant_dialer_cnt = len([c for c in campaigns if _tenant_owns_record(c.get("tenant_id"), target_tenant)])
+        check_tenant_quota_limit(target_tenant, "dialers", tenant_dialer_cnt)
         c_id = f"campaign-{int(datetime.datetime.now().timestamp() * 1000)}"
         data["id"] = c_id
         if "records" not in data:
@@ -13699,6 +13701,8 @@ async def save_dialer_campaign(request: Request, user_info: dict = Depends(get_u
                 updated = True
                 break
         if not updated:
+            tenant_dialer_cnt = len([c for c in campaigns if _tenant_owns_record(c.get("tenant_id"), target_tenant)])
+            check_tenant_quota_limit(target_tenant, "dialers", tenant_dialer_cnt)
             campaigns.append(data)
             
     settings_db["dialer_campaigns"] = campaigns
@@ -13935,6 +13939,8 @@ async def save_workflow(payload: WorkflowSchema, user_info: dict = Depends(get_u
             updated = True
             break
     if not updated:
+        tenant_wf_cnt = len([w for w in wfs if isinstance(w, dict) and _tenant_owns_record(w.get("tenant_id"), target_tenant)])
+        check_tenant_quota_limit(target_tenant, "call_flows", tenant_wf_cnt)
         wfs.append(new_wf)
     settings_db["workflows"] = wfs
     save_settings(settings_db)
@@ -14544,7 +14550,9 @@ async def save_locations_endpoint(payload: Union[List[LocationSchema], LocationS
         check_name_uniqueness(data.get("name"), "locations", data.get("id"), label="Lokasyon")
 
     existing_locs = settings_db.get("locations", [])
+    existing_tenant_locs = [l for l in existing_locs if isinstance(l, dict) and _tenant_owns_record(l.get("tenant_id"), target_tenant)]
     if not is_single:
+        check_tenant_quota_limit(target_tenant, "locations", len(existing_tenant_locs), new_total=len(items_list))
         # Preserve other tenants' locations when saving a tenant's list
         other_locs = [l for l in existing_locs if not _tenant_owns_record(l.get("tenant_id"), target_tenant)]
         settings_db["locations"] = other_locs
@@ -14562,6 +14570,7 @@ async def save_locations_endpoint(payload: Union[List[LocationSchema], LocationS
             if existing_idx is not None:
                 settings_db["locations"][existing_idx] = data
             else:
+                check_tenant_quota_limit(target_tenant, "locations", len(existing_tenant_locs))
                 settings_db.setdefault("locations", []).append(data)
         else:
             settings_db["locations"].append(data)
@@ -14590,7 +14599,9 @@ async def save_departments_endpoint(payload: Union[List[DepartmentSchema], Depar
         check_name_uniqueness(data.get("name"), "departments", data.get("id"), label="Departman")
 
     existing_deps = settings_db.get("departments", [])
+    existing_tenant_deps = [d for d in existing_deps if isinstance(d, dict) and _tenant_owns_record(d.get("tenant_id"), target_tenant)]
     if not is_single:
+        check_tenant_quota_limit(target_tenant, "departments", len(existing_tenant_deps), new_total=len(items_list))
         other_deps = [d for d in existing_deps if not _tenant_owns_record(d.get("tenant_id"), target_tenant)]
         settings_db["departments"] = other_deps
     for item in items_list:
@@ -14607,6 +14618,7 @@ async def save_departments_endpoint(payload: Union[List[DepartmentSchema], Depar
             if existing_idx is not None:
                 settings_db["departments"][existing_idx] = data
             else:
+                check_tenant_quota_limit(target_tenant, "departments", len(existing_tenant_deps))
                 settings_db.setdefault("departments", []).append(data)
         else:
             settings_db["departments"].append(data)
@@ -15040,7 +15052,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.40"
+CURRENT_SYSTEM_VERSION = "v3.16.41"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -18364,6 +18376,15 @@ async def create_announcement(
     if builtin_match:
         resolved_type = builtin_match.get("type", "system")
 
+    if not existing_ann and not builtin_match:
+        custom_ann_cnt = len([
+            a for a in settings_db.get("announcements", [])
+            if isinstance(a, dict)
+            and not a.get("is_builtin")
+            and _tenant_owns_record(a.get("tenant_id"), target_tenant)
+        ])
+        check_tenant_quota_limit(target_tenant, "announcements", custom_ann_cnt)
+
     ann_id = existing_ann["id"] if existing_ann else (builtin_match["id"] if builtin_match else str(uuid.uuid4()))
 
     if file and file.filename:
@@ -18782,6 +18803,15 @@ async def create_tts_announcement(payload: dict, user_info: dict = Depends(get_u
 
     if not text:
         raise HTTPException(status_code=400, detail="Okunacak metin boş olamaz.")
+
+    if not existing_id:
+        custom_ann_cnt = len([
+            a for a in settings_db.get("announcements", [])
+            if isinstance(a, dict)
+            and not a.get("is_builtin")
+            and _tenant_owns_record(a.get("tenant_id"), target_tenant)
+        ])
+        check_tenant_quota_limit(target_tenant, "announcements", custom_ann_cnt)
 
     os.makedirs("uploads/announcements", exist_ok=True)
     if "announcements" not in settings_db:
@@ -24504,6 +24534,8 @@ async def save_outbound_rule(request: Request, user_info: dict = Depends(get_use
             )
 
     if not rule_id:
+        tenant_ob_cnt = len([r for r in settings_db["outbound_rules"] if isinstance(r, dict) and _tenant_owns_record(r.get("tenant_id"), target_tenant)])
+        check_tenant_quota_limit(target_tenant, "outbound_rules", tenant_ob_cnt)
         payload["id"] = str(uuid.uuid4())
         settings_db["outbound_rules"].append(payload)
     else:
@@ -24514,6 +24546,8 @@ async def save_outbound_rule(request: Request, user_info: dict = Depends(get_use
                 updated = True
                 break
         if not updated:
+            tenant_ob_cnt = len([r for r in settings_db["outbound_rules"] if isinstance(r, dict) and _tenant_owns_record(r.get("tenant_id"), target_tenant)])
+            check_tenant_quota_limit(target_tenant, "outbound_rules", tenant_ob_cnt)
             settings_db["outbound_rules"].append(payload)
             
     save_settings(settings_db)
@@ -24658,6 +24692,8 @@ async def save_inbound_rule(request: Request, user_info: dict = Depends(get_user
     
     rule_id = payload.get("id")
     if not rule_id:
+        tenant_ib_cnt = len([r for r in settings_db["inbound_rules"] if isinstance(r, dict) and _tenant_owns_record(r.get("tenant_id"), target_tenant)])
+        check_tenant_quota_limit(target_tenant, "inbound_rules", tenant_ib_cnt)
         payload["id"] = str(uuid.uuid4())
         settings_db["inbound_rules"].append(payload)
     else:
@@ -25040,8 +25076,12 @@ async def save_call_pickup_group(request: Request, user_info: dict = Depends(get
         if idx is not None:
             settings_db["call_pickup_groups"][idx] = data
         else:
+            tenant_pg_cnt = len([g for g in settings_db["call_pickup_groups"] if isinstance(g, dict) and _tenant_owns_record(g.get("tenant_id"), target_tenant)])
+            check_tenant_quota_limit(target_tenant, "pickup_groups", tenant_pg_cnt)
             settings_db["call_pickup_groups"].append(data)
     else:
+        tenant_pg_cnt = len([g for g in settings_db["call_pickup_groups"] if isinstance(g, dict) and _tenant_owns_record(g.get("tenant_id"), target_tenant)])
+        check_tenant_quota_limit(target_tenant, "pickup_groups", tenant_pg_cnt)
         data["id"] = str(uuid.uuid4())
         settings_db["call_pickup_groups"].append(data)
         
@@ -25537,8 +25577,12 @@ async def save_subscriber_group(payload: dict, user_info: dict = Depends(get_use
         if idx is not None:
             settings_db["subscriber_groups"][idx] = data
         else:
+            tenant_sg_cnt = len([g for g in settings_db["subscriber_groups"] if isinstance(g, dict) and _tenant_owns_record(g.get("tenant_id"), target_tenant)])
+            check_tenant_quota_limit(target_tenant, "subscriber_groups", tenant_sg_cnt)
             settings_db["subscriber_groups"].append(data)
     else:
+        tenant_sg_cnt = len([g for g in settings_db["subscriber_groups"] if isinstance(g, dict) and _tenant_owns_record(g.get("tenant_id"), target_tenant)])
+        check_tenant_quota_limit(target_tenant, "subscriber_groups", tenant_sg_cnt)
         data["id"] = max([g.get("id", 0) for g in settings_db["subscriber_groups"]] + [0]) + 1
         settings_db["subscriber_groups"].append(data)
         
@@ -28739,6 +28783,8 @@ async def save_speed_dial(request: Request, user_info: dict = Depends(get_user_i
                 settings_db["speed_dials"][idx] = data
                 break
     else:
+        tenant_sd_cnt = len([s for s in settings_db["speed_dials"] if isinstance(s, dict) and _tenant_owns_record(s.get("tenant_id"), target_tenant)])
+        check_tenant_quota_limit(target_tenant, "speed_dials", tenant_sd_cnt)
         data["id"] = str(uuid.uuid4())
         settings_db["speed_dials"].append(data)
         
@@ -28784,6 +28830,8 @@ async def save_conference(request: Request, user_info: dict = Depends(get_user_i
                 settings_db["conferences"][idx] = data
                 break
     else:
+        tenant_cf_cnt = len([c for c in settings_db["conferences"] if isinstance(c, dict) and _tenant_owns_record(c.get("tenant_id"), target_tenant)])
+        check_tenant_quota_limit(target_tenant, "conference_rooms", tenant_cf_cnt)
         data["id"] = str(uuid.uuid4())
         settings_db["conferences"].append(data)
         
@@ -29372,6 +29420,12 @@ async def list_rules(user_info: dict = Depends(get_user_info), db: AsyncSession 
 @app.post("/api/rules")
 async def create_rule(rule: RuleCreateSchema, user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
     target_tenant = user_info.get("tenant_id") or "tenant-default"
+    try:
+        res_rc = await db.execute(select(Rule))
+        existing_rules_cnt = len([r for r in res_rc.scalars().all() if _tenant_owns_record(getattr(r, "tenant_id", None), target_tenant)])
+    except Exception:
+        existing_rules_cnt = len([r for r in (settings_db.get("rules") or []) if isinstance(r, dict) and _tenant_owns_record(r.get("tenant_id"), target_tenant)])
+    check_tenant_quota_limit(target_tenant, "scenarios", existing_rules_cnt)
     db_rule = Rule(
         tenant_id=target_tenant,
         rule_type=rule.rule_type,
@@ -29480,6 +29534,7 @@ async def upload_pdf(file: UploadFile = File(...), user_info: dict = Depends(get
         raise HTTPException(status_code=400, detail="Sadece PDF dosyaları yüklenebilir.")
 
     target_tenant = user_info.get("tenant_id") or "tenant-default"
+    check_tenant_quota_limit(target_tenant, "rag_docs", _count_tenant_rag_docs_sync(target_tenant))
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     job_id = f"rag-{uuid.uuid4().hex[:12]}"
     temp_path = os.path.join(UPLOAD_DIR, f"{job_id}_{safe_filename}")
@@ -29544,6 +29599,7 @@ async def get_rag_job_status(job_id: str, user_info: dict = Depends(get_user_inf
 @app.post("/api/rag/crawl")
 async def crawl_url(payload: CrawlRequestSchema, user_info: dict = Depends(get_user_info)):
     target_tenant = user_info.get("tenant_id") or "tenant-default"
+    check_tenant_quota_limit(target_tenant, "rag_docs", _count_tenant_rag_docs_sync(target_tenant))
     try:
         await index_website_url(payload.url, tenant_id=target_tenant)
         return {"status": "success", "message": f"'{payload.url}' tarandı ve indekslendi."}
@@ -31888,56 +31944,146 @@ def get_tenant_concurrent_call_info(tenant_id: str = "tenant-default", current_s
     }
 
 
-def check_tenant_quota_limit(tenant_id: str, resource_type: str, current_count: int):
-    """Enforces license quota limits for all 19 system resources."""
+_QUOTA_RESOURCE_LABELS = {
+    "agents": "AI Temsilcileri",
+    "rag_docs": "Bilgi Bankası (RAG) Doküman",
+    "scenarios": "Kural & Senaryo Editörü",
+    "users": "Dahili Kullanıcılar",
+    "announcements": "Anonslar",
+    "queues": "ACD Kuyruklar",
+    "inbound_rules": "Gelen Arama Kuralı",
+    "outbound_rules": "Giden Arama Kuralı",
+    "pickup_groups": "Çağrı Toplama Grubu",
+    "subscriber_groups": "Abone Grubu",
+    "phonebook_contacts": "Rehber Kişileri",
+    "trunks": "SIP Trunk Dış Hat",
+    "conference_rooms": "Konferans Odaları",
+    "emergency_alerts": "Acil Durum Bildirim Profilleri",
+    "speed_dials": "Hızlı Arama Kayıtları",
+    "blacklist_entries": "Numara Engelleme (Karaliste)",
+    "locations": "Lokasyonlar",
+    "departments": "Departmanlar",
+    "call_flows": "Arama Akış Yönetimi",
+    "dialers": "Dış Arama (Dialer) Kampanyaları",
+    "tenants": "Müşteri (Tenant)",
+}
 
-    if not tenant_id or tenant_id == "tenant-default":
-        return
+
+def _count_tenant_rag_docs_sync(tenant_id: str) -> int:
+    """Counts distinct indexed RAG document sources for a tenant."""
+    try:
+        from backend.database.config import SyncSessionLocal
+        from backend.database.models import DocumentChunk
+        with SyncSessionLocal() as _s:
+            q = _s.query(DocumentChunk.filename).distinct()
+            if is_global_tenant(tenant_id):
+                pass
+            elif is_default_tenant(tenant_id):
+                q = q.filter(or_(DocumentChunk.tenant_id.in_(["tenant-default", "default"]), DocumentChunk.tenant_id.is_(None)))
+            else:
+                q = q.filter(DocumentChunk.tenant_id == tenant_id)
+            return len(q.all())
+    except Exception:
+        return len([
+            d for d in (settings_db.get("rag_docs") or settings_db.get("documents") or [])
+            if isinstance(d, dict) and _tenant_owns_record(d.get("tenant_id"), tenant_id)
+        ])
+
+
+def _resolve_tenant_quota_limit(matched: dict, resource_type: str, ev: Optional[dict] = None, plan_limits: Optional[dict] = None) -> tuple:
+    """
+    Returns (max_allowed: Optional[int], is_unlimited: bool) for a tenant & resource_type,
+    checking matched tenant dict -> embedded license key custom_quotas -> plan defaults.
+    """
+    if not isinstance(matched, dict):
+        return (None, False)
+    if ev is None:
+        from backend.services.license_service import evaluate_tenant_effective_license
+        ev = evaluate_tenant_effective_license(matched)
+    plan_tier = str(matched.get("plan_tier") or "professional").strip().lower()
+    is_unlim = bool(ev.get("is_unlimited")) or plan_tier == "unlimited"
+    if is_unlim:
+        return (999999, True)
+
+    embedded_q = ev.get("custom_quotas") if isinstance(ev.get("custom_quotas"), dict) else {}
+    limit_key = f"max_{resource_type}"
+    alias_keys = [limit_key]
+    if resource_type == "agents":
+        alias_keys.append("max_ai_agents")
+    elif resource_type == "ai_agents":
+        alias_keys.append("max_agents")
+
+    raw_val = None
+    for ak in alias_keys:
+        if matched.get(ak) is not None:
+            raw_val = matched.get(ak)
+            break
+    if raw_val is None:
+        for ak in alias_keys:
+            if embedded_q.get(ak) is not None:
+                raw_val = embedded_q.get(ak)
+                break
+    if raw_val is None:
+        if plan_limits is None:
+            from backend.services.license_service import get_plan_limits
+            plan_limits = get_plan_limits(plan_tier)
+        for ak in alias_keys:
+            if isinstance(plan_limits, dict) and plan_limits.get(ak) is not None:
+                raw_val = plan_limits.get(ak)
+                break
+
+    if raw_val is None:
+        return (None, False)
+    try:
+        return (max(0, int(raw_val)), False)
+    except Exception:
+        return (None, False)
+
+
+def check_tenant_quota_limit(tenant_id: str, resource_type: str, current_count: int, new_total: Optional[int] = None):
+    """
+    Enforces license quota limits for ALL tenants (including tenant-default) across all 21 system resources.
+    - Single creation (new_total=None): blocks when current_count >= max_allowed.
+    - Batch save (new_total provided): blocks ONLY when new_total > max_allowed AND new_total > current_count,
+      so editing or deleting existing items remains possible even if a license was downgraded below current count.
+    """
+    eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    if is_global_tenant(eff_tid):
+        eff_tid = "tenant-default"
+
     current = load_settings()
     tenants = current.get("tenants", [])
-    matched = next((t for t in tenants if t.get("id") == tenant_id), None)
+    matched = next((t for t in tenants if isinstance(t, dict) and t.get("id") == eff_tid), None)
+    if not matched and is_default_tenant(eff_tid) and tenants:
+        matched = tenants[0]
     if not matched:
         return
-        
-    limit_key = f"max_{resource_type}"
-    max_allowed = matched.get(limit_key, 9999)
-    if current_count >= max_allowed:
-        resource_labels = {
-            "agents": "AI Temsilcileri",
-            "rag_docs": "Bilgi Bankası (RAG) Doküman",
-            "scenarios": "Kural & Senaryo Editörü",
-            "users": "Dahili Kullanıcılar",
-            "announcements": "Anonslar",
-            "queues": "PBX Kuyruklar",
-            "inbound_rules": "Gelen Arama Kuralı",
-            "outbound_rules": "Giden Arama Kuralı",
-            "pickup_groups": "Çağrı Toplama Grubu",
-            "subscriber_groups": "Abone Grubu",
-            "phonebook_contacts": "Rehber Kişileri",
-            "trunks": "SIP Trunk Dış Hat",
-            "conference_rooms": "Konferans Odaları",
-            "speed_dials": "Hızlı Arama Kayıtları",
-            "blacklist_entries": "Karaliste Numara Engelleme",
-            "locations": "Lokasyonlar",
-            "departments": "Departmanlar",
-            "call_flows": "Arama Akış Yönetimi",
-            "dialers": "Dış Arama Dialer"
-        }
-        label = resource_labels.get(resource_type, resource_type)
+
+    max_allowed, is_unlim = _resolve_tenant_quota_limit(matched, resource_type)
+    if is_unlim or max_allowed is None:
+        return
+
+    if new_total is not None:
+        exceeded = (new_total > max_allowed) and (new_total > current_count)
+    else:
+        exceeded = current_count >= max_allowed
+
+    if exceeded:
+        label = _QUOTA_RESOURCE_LABELS.get(resource_type, resource_type)
         try:
             from backend.services.notification_service import trigger_notification_bg
             trigger_notification_bg(
                 "license_limit_reached",
-                f"Lisans Kotası Son Limite Ulaştı: {label}",
-                f"'{matched.get('name')}' müşterisi için {label} lisans kotası ({current_count}/{max_allowed}) son limite ulaştı ve yeni kayıt engellendi.",
+                f"Lisans Kotası Doldu: {label}",
+                f"'{matched.get('name')}' müşterisi için {label} lisans kotası ({current_count}/{max_allowed}) dolmuştur ve yeni kayıt engellenmiştir.",
                 severity="warning",
-                tenant_id=tenant_id
+                tenant_id=eff_tid
             )
         except Exception:
             pass
         raise HTTPException(
             status_code=400,
-            detail=f"Lisans adetiniz yetersiz. '{matched.get('name')}' müşterisi için {label} lisans kotası ({max_allowed}) dolmuştur. Lütfen lisans paketinizi veya kotanızı yükseltiniz."
+            detail=f"Lisans kotası dolmuştur! {label} limiti: {max_allowed} (Mevcut: {current_count}). Yeni kayıt ekleyebilmek için lütfen lisans paketinizi veya kotanızı yükseltiniz."
         )
 
 
@@ -32056,6 +32202,7 @@ async def create_tenant(payload: TenantCreateSchema, request: Request):
     require_provider_root(request)
     current = load_settings()
     tenants = current.get("tenants", DEFAULT_SETTINGS["tenants"])
+    check_tenant_quota_limit("tenant-default", "tenants", len(tenants))
     
     tenant_code = payload.code.strip().lower().replace(" ", "-")
     tenant_id = f"tenant-{tenant_code}"
@@ -32462,6 +32609,66 @@ async def get_license_status(request: Request):
     ])
     used_tenants = len(current.get("tenants", [])) if is_default_tenant(matched_tid) else 1
 
+    # Compute unified live usage & quota status for ALL 21 license-controlled resources
+    usage_map = compute_tenant_usage_dict(current, matched_tid)
+    # Use accurate DB/filtered counts where applicable
+    custom_anns_used = len([
+        a for a in (current.get("announcements") or [])
+        if isinstance(a, dict) and not a.get("is_builtin") and _tenant_owns_record(a.get("tenant_id"), matched_tid)
+    ])
+    rag_docs_used = _count_tenant_rag_docs_sync(matched_tid)
+    rules_used = len([
+        r for r in (current.get("rules") or [])
+        if isinstance(r, dict) and _tenant_owns_record(r.get("tenant_id"), matched_tid)
+    ])
+    try:
+        from backend.database.config import SyncSessionLocal
+        with SyncSessionLocal() as _s_q:
+            db_contacts_rows = _s_q.query(Contact.tenant_id).all()
+            contacts_used = len([r for r in db_contacts_rows if _tenant_owns_record(r[0], matched_tid)])
+            db_rules_rows = _s_q.query(Rule.tenant_id).all()
+            rules_used = max(rules_used, len([r for r in db_rules_rows if _tenant_owns_record(r[0], matched_tid)]))
+    except Exception:
+        contacts_used = int(usage_map.get("max_phonebook_contacts", 0))
+
+    resource_used_counts = {
+        "users": used_users,
+        "trunks": int(usage_map.get("max_trunks", 0)),
+        "queues": int(usage_map.get("max_queues", 0)),
+        "announcements": custom_anns_used,
+        "inbound_rules": int(usage_map.get("max_inbound_rules", 0)),
+        "outbound_rules": int(usage_map.get("max_outbound_rules", 0)),
+        "pickup_groups": int(usage_map.get("max_pickup_groups", 0)),
+        "subscriber_groups": int(usage_map.get("max_subscriber_groups", 0)),
+        "phonebook_contacts": contacts_used,
+        "conference_rooms": int(usage_map.get("max_conference_rooms", 0)),
+        "emergency_alerts": used_emergency_alerts,
+        "speed_dials": int(usage_map.get("max_speed_dials", 0)),
+        "blacklist_entries": int(usage_map.get("max_blacklist_entries", 0)),
+        "locations": int(usage_map.get("max_locations", 0)),
+        "departments": int(usage_map.get("max_departments", 0)),
+        "call_flows": int(usage_map.get("max_call_flows", 0)),
+        "dialers": int(usage_map.get("max_dialers", 0)),
+        "agents": used_ai_agents,
+        "rag_docs": rag_docs_used,
+        "scenarios": rules_used,
+        "tenants": used_tenants,
+    }
+
+    quotas_status = {}
+    for res_k, used_v in resource_used_counts.items():
+        lim_v, is_res_unlim = _resolve_tenant_quota_limit(matched, res_k, ev=ev, plan_limits=limits)
+        if lim_v is not None and not is_res_unlim:
+            limits[f"max_{res_k}"] = lim_v
+        quotas_status[res_k] = {
+            "limit": None if is_res_unlim else lim_v,
+            "used": int(used_v),
+            "remaining": 999999 if (is_res_unlim or lim_v is None) else max(0, int(lim_v) - int(used_v)),
+            "exceeded": bool((not is_res_unlim) and (lim_v is not None) and (int(used_v) >= int(lim_v))),
+            "is_unlimited": bool(is_res_unlim or lim_v is None),
+            "label": _QUOTA_RESOURCE_LABELS.get(res_k, res_k),
+        }
+
     return {
         "tenant_id": matched.get("id"),
         "tenant_name": matched.get("name"),
@@ -32498,6 +32705,7 @@ async def get_license_status(request: Request):
         "enforced_retention_days": enforced_retention_days,
         "enforced_max_backups": enforced_max_backups,
         "limits": limits,
+        "quotas": quotas_status,
         "usage": {
             "used_users": used_users,
             "used_channels": used_channels,
@@ -33622,6 +33830,7 @@ async def tts_test_endpoint(payload: dict, user_info: dict = Depends(get_user_in
 @app.post("/api/rag/manual")
 async def add_manual_text(payload: ManualTextSchema, user_info: dict = Depends(get_user_info)):
     target_tenant = user_info.get("tenant_id") or "tenant-default"
+    check_tenant_quota_limit(target_tenant, "rag_docs", _count_tenant_rag_docs_sync(target_tenant))
     try:
         await index_manual_text(payload.title, payload.text, tenant_id=target_tenant)
         return {"status": "success", "message": f"'{payload.title}' başarıyla indekslendi."}
@@ -45502,6 +45711,8 @@ async def create_contact(payload: ContactSchema, user_info: dict = Depends(get_u
                     c_name = f"{existing_c.first_name} {existing_c.last_name}".strip() or "Rehber Kaydı"
                     raise HTTPException(status_code=400, detail=f"Bu e-posta adresine ait '{c_name}' isimli bir kayıt zaten mevcut.")
 
+            check_tenant_quota_limit(caller_tid, "phonebook_contacts", len(all_db_contacts))
+
             vip_flag = bool(payload.is_vip)
             vip_prio = max(1, min(100, int(payload.vip_priority or 10)))
             vip_ext = str(payload.vip_assigned_extension or "").strip() or None
@@ -45893,9 +46104,11 @@ async def add_to_blacklist(payload: BlacklistItemSchema, user_info: dict = Depen
     val_last10 = val_digits[-10:] if (payload.type == "phone" and len(val_digits) >= 10) else None
 
     current_list = settings_db.setdefault("blacklist", [])
+    tenant_bl_cnt = 0
     for b in current_list:
         if isinstance(b, dict) and not _tenant_owns_record(b.get("tenant_id"), target_tenant):
             continue
+        tenant_bl_cnt += 1
         b_val = (b.get("value") if isinstance(b, dict) else getattr(b, "value", "")).strip()
         if b_val.lower() == val.lower():
             raise HTTPException(status_code=400, detail=f"Bu {label.lower()} ({val}) zaten kara listede mevcut.")
@@ -45903,6 +46116,8 @@ async def add_to_blacklist(payload: BlacklistItemSchema, user_info: dict = Depen
             b_digits = re.sub(r"\D", "", b_val)
             if len(b_digits) >= 10 and b_digits[-10:] == val_last10:
                 raise HTTPException(status_code=400, detail=f"Bu {label.lower()} ({val}) zaten kara listede mevcut ({b_val}).")
+
+    check_tenant_quota_limit(target_tenant, "blacklist_entries", tenant_bl_cnt)
 
     new_item = {
         "id": int(datetime.datetime.now().timestamp() * 1000),
@@ -58098,6 +58313,26 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
         existing_disk_by_id = {str(u.get("id")): u for u in current_users_list if isinstance(u, dict) and u.get("id") is not None}
         existing_disk_by_ext = {str(u.get("extension")): u for u in current_users_list if isinstance(u, dict) and u.get("extension")}
 
+        # License Quota Check for Users (enforced for ALL tenants including tenant-default)
+        existing_tenant_users_cnt = len([
+            u for u in (existing_users_db or current_users_list)
+            if _tenant_owns_record(
+                getattr(u, "tenant_id", None) if not isinstance(u, dict) else u.get("tenant_id"),
+                target_tenant,
+            )
+        ])
+        new_user_creations = 0
+        for item in items_list:
+            item_d = item.model_dump() if hasattr(item, "model_dump") else item
+            i_id = item_d.get("id")
+            if i_id is None or (str(i_id) not in existing_by_id and str(i_id) not in existing_disk_by_id):
+                new_user_creations += 1
+        if new_user_creations > 0:
+            if is_single:
+                check_tenant_quota_limit(target_tenant, "users", existing_tenant_users_cnt)
+            else:
+                check_tenant_quota_limit(target_tenant, "users", existing_tenant_users_cnt, new_total=len(items_list))
+
         for item in items_list:
             item_data = item.model_dump() if hasattr(item, "model_dump") else item
             ext_val = str(item_data.get("extension") or "").strip()
@@ -59563,6 +59798,19 @@ async def new_save_queues_endpoint(payload: Union[List[Dict[str, Any]], Dict[str
             existing_queues_db = [q for q in result.scalars().all() if _tenant_owns_record(getattr(q, "tenant_id", None), target_tenant)]
             existing_by_num = {str(getattr(q, 'extension', '')): q for q in existing_queues_db if getattr(q, 'extension', None)}
             existing_by_id = {q.id: q for q in existing_queues_db if q.id is not None}
+
+            new_queue_creations = sum(
+                1 for it in items_list
+                if not (
+                    ((it.model_dump() if hasattr(it, "model_dump") else it).get("id") in existing_by_id)
+                    or (str((it.model_dump() if hasattr(it, "model_dump") else it).get("extension") or (it.model_dump() if hasattr(it, "model_dump") else it).get("queue_number") or "") in existing_by_num)
+                )
+            )
+            if new_queue_creations > 0:
+                if is_single:
+                    check_tenant_quota_limit(target_tenant, "queues", len(existing_queues_db))
+                else:
+                    check_tenant_quota_limit(target_tenant, "queues", len(existing_queues_db), new_total=len(items_list))
 
             for idx, item in enumerate(items_list):
                 data = item.model_dump() if hasattr(item, "model_dump") else item.copy()
@@ -61679,6 +61927,22 @@ async def new_add_or_update_trunk(payload: Union[List[Dict[str, Any]], Dict[str,
     except Exception:
         all_existing_trunks = list(settings_db.get("trunks", []))
 
+    existing_tenant_trunks = [tr for tr in all_existing_trunks if isinstance(tr, dict) and _tenant_owns_record(tr.get("tenant_id"), target_tenant)]
+    existing_trunk_ids = {str(tr.get("id")) for tr in existing_tenant_trunks if tr.get("id") is not None}
+    existing_trunk_names = {str(tr.get("trunk_name") or "").strip().lower() for tr in existing_tenant_trunks if tr.get("trunk_name")}
+    new_trunk_creations = 0
+    for it_tr in items_list:
+        d_tr = it_tr.model_dump() if hasattr(it_tr, "model_dump") else (it_tr if isinstance(it_tr, dict) else {})
+        tr_id_s = str(d_tr.get("id") or "")
+        tr_nm_s = str(d_tr.get("trunk_name") or "").strip().lower()
+        if (not tr_id_s or tr_id_s not in existing_trunk_ids) and (not tr_nm_s or tr_nm_s not in existing_trunk_names):
+            new_trunk_creations += 1
+    if new_trunk_creations > 0:
+        if is_single:
+            check_tenant_quota_limit(target_tenant, "trunks", len(existing_tenant_trunks))
+        else:
+            check_tenant_quota_limit(target_tenant, "trunks", len(existing_tenant_trunks), new_total=len(items_list))
+
     seen_batch_bind_ips: Dict[str, str] = {}
     for item in items_list:
         data = item.model_dump() if hasattr(item, "model_dump") else (item.copy() if isinstance(item, dict) else {})
@@ -62584,6 +62848,27 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "21 Modülde Eksiksiz Lisans Kotası Denetimi & '+' Butonunda Anlık Kota Uyarı Penceresi",
+                "summary": "Ana müşteri (tenant-default) dahil tüm tenant'larda 21 lisanslı kaynağın (Kullanıcılar, Dış Hatlar, Kuyruklar, Anonslar, Gelen/Giden Kurallar, Rehber, Konferans, Karaliste, AI Temsilcileri, RAG, Dialer, Akışlar, Lokasyon/Departman, Tenant vb.) tamamında hem backend API hem de arayüz '+' butonuna basıldığı anda lisans kota kontrolü zorunlu hale getirildi.",
+                "features": [
+                    {
+                        "category": "Lisans & Kota Koruma",
+                        "title": "Backend 21 Kaynakta Tam Kota Zorunluluğu",
+                        "desc": "check_tenant_quota_limit içindeki tenant-default istisnası kaldırıldı; mevcut kayıtların düzenlenmesi/silinmesi serbest bırakılırken limitin üzerinde yeni kayıt eklenmesi tüm POST uç noktalarında HTTP 400 ile engellenir."
+                    },
+                    {
+                        "category": "Arayüz & Deneyim",
+                        "title": "'+' Butonuna Basıldığı Anda Canlı Lisans Kotası Kontrolü",
+                        "desc": "useLicenseQuotaGuard ve LicenseQuotaModal ile tüm ekranların '+' butonları canlı /api/settings/license/status kotasını kontrol eder; kota doluysa ekleme formu açılmadan önce kullanılan/maksimum bilgisini gösteren uyarı penceresi açılır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.40",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Lisans Merkezi Heartbeat Çoklu Uç Nokta & WireGuard Tünel Yedekleme (Anlık Kota Senkronizasyonu)",
                 "summary": "Yerel IP ile yapılandırılmış Nornia Connect Hub bağlantılarında telemetry_worker yalnızca engelli 8050 portunu denediği için Panel kota değişikliklerinin santrale ulaşmaması giderildi; Port 80 (Nginx), Port 443, Port 8050 ve WireGuard Hub (10.200.0.1:8050) otomatik geçiş + çalışan uç nokta önbellekleme eklendi.",
                 "features": [

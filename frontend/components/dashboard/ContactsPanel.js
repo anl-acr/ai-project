@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import {
   Search,
   Plus,
@@ -450,6 +452,7 @@ const PhonebookDualListBox = ({
 
 export default function ContactsPanel({ backendHost }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "phonebook_contacts");
   const [activeSubTab, setActiveSubTab] = useState("contacts"); // "contacts" | "phonebooks"
 
   const [contacts, setContacts] = useState([]);
@@ -1091,7 +1094,7 @@ export default function ContactsPanel({ backendHost }) {
 
               {hasWritePermission && (
                 <button
-                  onClick={() => openFormModal()}
+                  onClick={() => guardQuota(() => openFormModal(), { currentCount: contacts.length })}
                   className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm cursor-pointer"
                   title="Yeni Kişi Ekle"
                 >
@@ -1752,6 +1755,7 @@ export default function ContactsPanel({ backendHost }) {
         title="Telefon Rehberini Sil"
         message="Bu telefon rehberi grubunu silmek istediğinize emin misiniz? Bu işlem geri alınamaz."
       />
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

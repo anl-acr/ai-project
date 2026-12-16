@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Plus, Trash2, Search, Volume2, Info, X, Check, FileAudio, PlayCircle, StopCircle, Download, Play, Square, Edit2, Bot, Sparkles, Music, ShieldCheck, RotateCcw } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import { createPortal } from "react-dom";
@@ -113,6 +115,7 @@ const DEFAULT_ELEVENLABS_VOICES = [
 
 export default function AnnouncementsPanel({ backendHost = "localhost:8000", userPermissions }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "announcements");
   const canWrite = !Array.isArray(userPermissions) || userPermissions.includes("announcements:write");
   const canDelete = !Array.isArray(userPermissions) || userPermissions.includes("announcements:delete");
   
@@ -416,26 +419,32 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
 
   const openCreateModal = () => {
     if (!canWrite) return;
-    stopPreviewAudio();
-    setEditingAnn(null);
-    setNewAnnName("");
-    const initialCat = normalizeCategoryType(categoryTab);
-    setAnnType(initialCat);
-    setSelectedFile(null);
-    setTtsText("");
-    setSelectedAgentId("");
-    const defProv = normalizeAnnouncementTtsProvider(routedAnnouncementTts?.provider);
-    setTtsProvider(defProv);
-    setTtsVoice(routedAnnouncementTts?.model || defaultVoiceForAnnouncementProvider(defProv));
-    setTtsTone("normal");
-    setTtsSpeakingRate(1.0);
-    setElevenlabsVoiceId("");
-    setElevenlabsStability(0.5);
-    setElevenlabsSimilarity(0.75);
-    setElevenlabsStyle(0.0);
-    setModalError("");
-    setActiveTab("upload");
-    setShowModal(true);
+    const customCount = (announcements || []).filter((a) => !a?.is_builtin).length;
+    guardQuota(
+      () => {
+        stopPreviewAudio();
+        setEditingAnn(null);
+        setNewAnnName("");
+        const initialCat = normalizeCategoryType(categoryTab);
+        setAnnType(initialCat);
+        setSelectedFile(null);
+        setTtsText("");
+        setSelectedAgentId("");
+        const defProv = normalizeAnnouncementTtsProvider(routedAnnouncementTts?.provider);
+        setTtsProvider(defProv);
+        setTtsVoice(routedAnnouncementTts?.model || defaultVoiceForAnnouncementProvider(defProv));
+        setTtsTone("normal");
+        setTtsSpeakingRate(1.0);
+        setElevenlabsVoiceId("");
+        setElevenlabsStability(0.5);
+        setElevenlabsSimilarity(0.75);
+        setElevenlabsStyle(0.0);
+        setModalError("");
+        setActiveTab("upload");
+        setShowModal(true);
+      },
+      { currentCount: customCount }
+    );
   };
 
   const openEditModal = (ann) => {
@@ -1525,6 +1534,7 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
             : "Bu ses kaydını kalıcı olarak silmek istediğinize emin misiniz? Eğer bu kayıt aktif bir kuyruk veya çağrı akışında kullanılıyorsa ilgili kural varsayılan sese dönebilir."
         }
       />
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

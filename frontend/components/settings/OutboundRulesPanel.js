@@ -6,6 +6,8 @@ import {
 } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ExcelImportModal from "../common/ExcelImportModal";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import TablePagination from "../ui/TablePagination";
 import BulkConfigPanel from "./BulkConfigPanel";
@@ -229,6 +231,7 @@ const DualListBox = ({
 
 export default function OutboundRulesPanel({ backendHost }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "outbound_rules");
 
   const apiHost = getBackendHost(backendHost);
 
@@ -919,7 +922,7 @@ export default function OutboundRulesPanel({ backendHost }) {
           </button>
 
           <button
-            onClick={() => handleOpenModal()}
+            onClick={() => guardQuota(() => handleOpenModal(), { currentCount: rules.length })}
             className="bg-primary hover:bg-primary/90 rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white transition-all shadow-sm"
             title="Yeni Kural Ekle"
           >
@@ -1713,6 +1716,7 @@ export default function OutboundRulesPanel({ backendHost }) {
           }}
         />
       )}
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

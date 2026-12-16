@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { Plus, Search, Trash2, Edit2, X, PhoneCall, Check, AlertCircle, AlertTriangle, Download, Upload } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ExcelImportModal from "../common/ExcelImportModal";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import TablePagination from "../ui/TablePagination";
@@ -9,6 +11,7 @@ import { useTheme } from "../../utils/theme";
 
 export default function SpeedDialsPanel({ backendHost = "localhost:8000" }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "speed_dials");
   const [speedDials, setSpeedDials] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -184,12 +187,17 @@ export default function SpeedDialsPanel({ backendHost = "localhost:8000" }) {
   };
 
   const openAddModal = () => {
-    setError("");
-    setEditingId(null);
-    setShortCode("");
-    setLongNumber("");
-    setDescription("");
-    setShowModal(true);
+    guardQuota(
+      () => {
+        setError("");
+        setEditingId(null);
+        setShortCode("");
+        setLongNumber("");
+        setDescription("");
+        setShowModal(true);
+      },
+      { currentCount: speedDials.length }
+    );
   };
 
   const openEditModal = (item) => {
@@ -536,6 +544,7 @@ export default function SpeedDialsPanel({ backendHost = "localhost:8000" }) {
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
       />
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

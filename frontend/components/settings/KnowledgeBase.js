@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import {
   Database,
   FileText,
@@ -94,6 +96,7 @@ export default function KnowledgeBase({
   userPermissions = ["*"]
 }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "rag_docs");
 
   const hasPerm = (code) => {
     if (!Array.isArray(userPermissions)) return true;
@@ -689,7 +692,7 @@ export default function KnowledgeBase({
           {canWrite && activeKbTab !== "ingest" && (
             <button
               type="button"
-              onClick={() => setActiveKbTab("ingest")}
+              onClick={() => guardQuota(() => setActiveKbTab("ingest"), { currentCount: sources.length })}
               className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
               title="Yeni Veri Kaynağı Ekle"
               aria-label="Yeni Veri Kaynağı Ekle"
@@ -854,7 +857,7 @@ export default function KnowledgeBase({
                   {canWrite && (
                     <button
                       type="button"
-                      onClick={() => setActiveKbTab("ingest")}
+                      onClick={() => guardQuota(() => setActiveKbTab("ingest"), { currentCount: sources.length })}
                       className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                       title="Yeni Veri Kaynağı Ekle"
                       aria-label="Yeni Veri Kaynağı Ekle"
@@ -1844,6 +1847,7 @@ export default function KnowledgeBase({
         title="Medya Dosyasını Sil"
         message={`"${deleteMediaTarget?.title}" dosyasını AI Medya Kütüphanesinden silmek istediğinize emin misiniz? Yapay zeka artık bu dosyayı müşterilere gönderemeyecektir.`}
       />
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }

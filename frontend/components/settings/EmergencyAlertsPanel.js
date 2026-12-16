@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import {
   Plus,
   Edit2,
@@ -94,6 +96,7 @@ const STATUS_META = {
 
 export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", userPermissions = [] }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { guardQuota, quotaModalProps } = useLicenseQuotaGuard(backendHost, "emergency_alerts");
   const API_BASE = getApiBaseUrl(backendHost);
 
   const hasWildcard = Array.isArray(userPermissions) && userPermissions.includes("*");
@@ -261,33 +264,34 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
   const isQuotaReached = maxAlertsQuota !== null && maxAlertsQuota < 999 && profiles.length >= maxAlertsQuota;
 
   const openCreateModal = () => {
-    if (isQuotaReached) {
-      showBanner(false, `Lisans Acil Durum Bildirimi kotanız (${maxAlertsQuota} adet) doldu. Daha fazla bildirim eklemek için lisans kotanızı yükseltin.`);
-      return;
-    }
-    const usedExts = new Set(profiles.map((p) => String(p.extension)));
-    let suggested = 9000;
-    while (usedExts.has(String(suggested))) suggested += 1;
-    setForm({
-      ...EMPTY_FORM,
-      dtmf_enabled: true,
-      dtmf_options: { ...DEFAULT_DTMF_OPTS },
-      dtmf_actions: {},
-      extension: String(suggested),
-      announcement_file: announcements[0]?.filename || announcements[0]?.id || ""
-    });
-    setModalTab("general");
-    setModalError("");
-    setEditingDtmfKey(null);
-    setTargetSearch("");
-    setManualGsmName("");
-    setManualGsmNum("");
-    setAllowedSearch("");
-    setManualAllowedName("");
-    setManualAllowedNum("");
-    setAllowedPickerTab("internal");
-    setNewDtmfLabel("");
-    setIsModalOpen(true);
+    guardQuota(
+      () => {
+        const usedExts = new Set(profiles.map((p) => String(p.extension)));
+        let suggested = 9000;
+        while (usedExts.has(String(suggested))) suggested += 1;
+        setForm({
+          ...EMPTY_FORM,
+          dtmf_enabled: true,
+          dtmf_options: { ...DEFAULT_DTMF_OPTS },
+          dtmf_actions: {},
+          extension: String(suggested),
+          announcement_file: announcements[0]?.filename || announcements[0]?.id || ""
+        });
+        setModalTab("general");
+        setModalError("");
+        setEditingDtmfKey(null);
+        setTargetSearch("");
+        setManualGsmName("");
+        setManualGsmNum("");
+        setAllowedSearch("");
+        setManualAllowedName("");
+        setManualAllowedNum("");
+        setAllowedPickerTab("internal");
+        setNewDtmfLabel("");
+        setIsModalOpen(true);
+      },
+      { currentCount: profiles.length }
+    );
   };
 
   const openEditModal = (prof) => {
@@ -2390,6 +2394,7 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
         title="Acil Durum Bildirimini Sil"
         message={deleteTarget ? `"${deleteTarget.name}" (${deleteTarget.extension}) bildirim profilini silmek istediğinize emin misiniz?` : ""}
       />
+      <LicenseQuotaModal {...quotaModalProps} />
     </div>
   );
 }
