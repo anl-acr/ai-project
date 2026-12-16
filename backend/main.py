@@ -15167,7 +15167,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.66"
+CURRENT_SYSTEM_VERSION = "v3.16.67"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63676,6 +63676,27 @@ async def get_system_version_info():
                 "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Google Meet Tarzı Her Zaman Üstte (Document PiP) Mini Web Telefon & Dikey Genişleyen Canlı Çeviri",
+                "summary": "Farklı tarayıcı sekmesine veya başka bir masaüstü uygulamasına (Excel, CRM, ERP) geçildiğinde ekranın üstünde sabit kalan Document Picture-in-Picture mini Web Telefon eklendi. Aktif çağrıda sekme değiştirince otomatik açılır; içinde Sessiz, Beklet, KVKK, Tuşlar, Çeviri, Kapat ve Ana Sekme kontrolleri bulunur. Çeviri butonuna basıldığında pencere yukarı doğru dikey olarak genişleyip canlı çeviri metin akışını gösterir.",
+                "features": [
+                    {
+                        "category": "Web Telefon & Çoklu Görev",
+                        "title": "Her Zaman Üstte (Always-on-Top) Document PiP Mini Web Telefon",
+                        "desc": "Chrome/Edge'de Document Picture-in-Picture (Firefox/Safari'de bağımsız mini pencere fallback'i) ile tüm uygulamaların üstünde kalır; aktif çağrıda sekme değiştirince Google Meet gibi otomatik açılır ve ana sekmeye dönünce kapanır."
+                    },
+                    {
+                        "category": "Canlı Çeviri & KVKK",
+                        "title": "Dikey Genişleyen PiP Canlı Çeviri Akışı & Senkron KVKK Kontrolü",
+                        "desc": "Yüzer pencerede Çeviri'ye basıldığında pencere dikey olarak yukarı doğru büyür (400x680) ve mevcut çağrının tüm çeviri geçmişiyle canlı akışı gösterir; KVKK ses kaydı duraklatma/devam ettirme ana ekranla anlık senkron çalışır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.66",
+                "commit_hash": live_commit,
+                "release_date": "17 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "AI Asistan 4'lü Akıllı Rehber (Personel + Kuyruk + Çalma Grubu + AI→AI Sıcak Devir)",
                 "summary": "AI Temsilci İsimle Transfer (directory_lookup) modülü artık sadece personel dahililerini değil; ACD Kuyruklarını, Çalma Gruplarını ve diğer AI Temsilcileri de tanır. Arayan 'Muhasebe' dediğinde Muhasebe kuyruğuna, 'Teknik Destek' dediğinde Teknik Destek AI Asistanına hat kesilmeden kanal içi sıcak devir (AI → AI handoff) ile bağlanır.",
                 "features": [

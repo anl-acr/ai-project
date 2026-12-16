@@ -211,6 +211,7 @@ export default function LiveTranslatorPanel({
   isActiveInstance = true,
   isPanelOpen = true,
   fullHeight = false,
+  compactPip = false,
   hideCloseButton = false,
   onClose = null
 }) {
@@ -231,7 +232,13 @@ export default function LiveTranslatorPanel({
   const [isListeningCustomer, setIsListeningCustomer] = useState(false);
   const [isCustomerSpeaking, setIsCustomerSpeaking] = useState(false);
   const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
-  const [items, setItems] = useState([]);
+  const [isPipTranslatorTakingOver, setIsPipTranslatorTakingOver] = useState(false);
+  const [items, setItems] = useState(() => {
+    if (typeof window !== "undefined" && callId && window.__aidaLiveTranslatorCache?.[callId]) {
+      return [...window.__aidaLiveTranslatorCache[callId]];
+    }
+    return [];
+  });
   const [processingCustomerChunk, setProcessingCustomerChunk] = useState(false);
   const [processingAgentSpeech, setProcessingAgentSpeech] = useState(false);
   const [translatorNotice, setTranslatorNotice] = useState(null); // { type: "error" | "warning", text: string } | null
@@ -440,7 +447,7 @@ export default function LiveTranslatorPanel({
 
   // Apply customer raw audio volume to agent's headset (1.0 = original, 0.25 = original+TR background, 0.0 = TR-only mute)
   useEffect(() => {
-    if (callStatus === "InCall" && isActiveInstance && isPanelOpen && canVoiceInterpret) {
+    if (callStatus === "InCall" && effectiveIsActiveInstance && isPanelOpen && canVoiceInterpret) {
       if (customerAudioMode === "tr_only") {
         webphoneManager.setRemoteAudioBaseVolume(0.0);
       } else if (customerAudioMode === "original_plus_tr") {
@@ -448,11 +455,11 @@ export default function LiveTranslatorPanel({
       } else {
         webphoneManager.setRemoteAudioBaseVolume(1.0);
       }
-    } else {
+    } else if (!isPipTranslatorTakingOver) {
       webphoneManager.setRemoteAudioBaseVolume(1.0);
       webphoneManager.setRemoteAudioDucking(false);
     }
-  }, [customerAudioMode, callStatus, isActiveInstance, isPanelOpen, canVoiceInterpret]);
+  }, [customerAudioMode, callStatus, effectiveIsActiveInstance, isPanelOpen, canVoiceInterpret, isPipTranslatorTakingOver]);
 
   useEffect(() => {
     ttsOutputModeRef.current = ttsOutputMode;
@@ -484,14 +491,26 @@ export default function LiveTranslatorPanel({
     }
   }, [speechPaceMode]);
 
+  // Ensure only ONE VAD instance runs when PiP Translator takes over from the main tab
+  useEffect(() => {
+    if (typeof window === "undefined" || compactPip) return;
+    const handlePipTakeover = (e) => {
+      setIsPipTranslatorTakingOver(Boolean(e?.detail?.active));
+    };
+    window.addEventListener("WEBPHONE_PIP_TRANSLATOR_STATE", handlePipTakeover);
+    return () => window.removeEventListener("WEBPHONE_PIP_TRANSLATOR_STATE", handlePipTakeover);
+  }, [compactPip]);
+
+  const effectiveIsActiveInstance = compactPip ? isActiveInstance : Boolean(isActiveInstance && !isPipTranslatorTakingOver);
+
   useEffect(() => {
     autoVoiceTtsRef.current = autoVoiceTts;
-    if (callStatus === "InCall" && isActiveInstance && isPanelOpen) {
+    if (callStatus === "InCall" && effectiveIsActiveInstance && isPanelOpen) {
       webphoneManager.setRawMicSuppressed(autoVoiceTts && ttsOutputMode !== "agent_only");
-    } else {
+    } else if (!isPipTranslatorTakingOver) {
       webphoneManager.setRawMicSuppressed(false);
     }
-  }, [autoVoiceTts, ttsOutputMode, callStatus, isActiveInstance, isPanelOpen]);
+  }, [autoVoiceTts, ttsOutputMode, callStatus, effectiveIsActiveInstance, isPanelOpen, isPipTranslatorTakingOver]);
 
   // Sync translation items & settings across multiple mounted panels (e.g. AgentWebphoneTab and CallChatWidget)
   useEffect(() => {
@@ -542,17 +561,27 @@ export default function LiveTranslatorPanel({
 
   // Start continuous VAD capture strictly when call is established ("InCall"), active instance AND panel is open
   useEffect(() => {
-    if (callStatus !== "InCall" || !isActiveInstance || !isPanelOpen) {
+    if (callStatus !== "InCall" || !effectiveIsActiveInstance || !isPanelOpen) {
       stopAllVadListeners();
-      webphoneManager.setRawMicSuppressed(false);
+      if (!isPipTranslatorTakingOver) {
+        webphoneManager.setRawMicSuppressed(false);
+      }
     } else if (canLiveTranslate || canVoiceInterpret) {
       startAllVadListeners();
       webphoneManager.setRawMicSuppressed(autoVoiceTtsRef.current && ttsOutputModeRef.current !== "agent_only");
     }
-  }, [callStatus, canLiveTranslate, canVoiceInterpret, isActiveInstance, isPanelOpen]);
+  }, [callStatus, canLiveTranslate, canVoiceInterpret, effectiveIsActiveInstance, isPanelOpen, isPipTranslatorTakingOver]);
 
   const emitLiveTurn = (newItem) => {
-    setItems((prev) => (prev.some((x) => x.id === newItem.id) ? prev : [...prev, newItem]));
+    setItems((prev) => {
+      if (prev.some((x) => x.id === newItem.id)) return prev;
+      const next = [...prev, newItem];
+      if (typeof window !== "undefined" && callIdRef.current) {
+        window.__aidaLiveTranslatorCache = window.__aidaLiveTranslatorCache || {};
+        window.__aidaLiveTranslatorCache[callIdRef.current] = next.slice(-80);
+      }
+      return next;
+    });
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("LIVE_TRANSLATOR_SYNC_ITEM", { detail: newItem }));
       if (newItem.direction === "system_disclosure") return;
@@ -1501,6 +1530,9 @@ export default function LiveTranslatorPanel({
 
   const handleClearStream = () => {
     setItems([]);
+    if (typeof window !== "undefined" && callIdRef.current && window.__aidaLiveTranslatorCache) {
+      delete window.__aidaLiveTranslatorCache[callIdRef.current];
+    }
     recentCustomerContextRef.current = [];
     recentAgentContextRef.current = [];
   };

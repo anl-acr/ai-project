@@ -43,7 +43,8 @@ import {
   Fingerprint,
   RefreshCw,
   Hand,
-  Send
+  Send,
+  PictureInPicture2
 } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
 import { findContactByPhone, maskPhoneLast4 } from "../../../utils/contactUtils";
@@ -724,6 +725,17 @@ export default function AgentWebphoneTab({
     prevCallStatusRef.current = callStatus;
   }, [callStatus, lines.length, defaultAcwSeconds, canAiNoteAssistant, activeCallId]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleKvkkSync = (e) => {
+      if (typeof e?.detail?.paused === "boolean") {
+        setIsRecordingPaused(e.detail.paused);
+      }
+    };
+    window.addEventListener("WEBPHONE_KVKK_STATE_SYNC", handleKvkkSync);
+    return () => window.removeEventListener("WEBPHONE_KVKK_STATE_SYNC", handleKvkkSync);
+  }, []);
+
   const toggleRecordingPause = async () => {
     if (!canPauseRecording || callStatus !== "InCall" || recordingPauseBusy) return;
     setRecordingPauseBusy(true);
@@ -751,6 +763,9 @@ export default function AgentWebphoneTab({
       if (res.ok && data.status !== "error" && affectedChannels.length > 0) {
         const nextState = typeof data.paused === "boolean" ? data.paused : !isRecordingPaused;
         setIsRecordingPaused(nextState);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("WEBPHONE_KVKK_STATE_SYNC", { detail: { paused: nextState } }));
+        }
         setCallNotification({
           type: "info",
           message: nextState
@@ -1573,6 +1588,18 @@ export default function AgentWebphoneTab({
                   </span>
                 </button>
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      typeof window !== "undefined" &&
+                      window.dispatchEvent(new CustomEvent("OPEN_WEBPHONE_PIP", { detail: { toggle: true } }))
+                    }
+                    aria-label="Yüzer Pencere (Her Zaman Üstte)"
+                    title="Yüzer Pencere (PiP): Başka sekme veya uygulamaya (Excel, CRM vb.) geçerken Web Telefonu ekranın üstünde sabit tut"
+                    className="h-7 w-7 rounded-lg border bg-slate-50 border-slate-200/80 text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white flex items-center justify-center shrink-0 transition-all cursor-pointer"
+                  >
+                    <PictureInPicture2 size={13} />
+                  </button>
                   <button
                     type="button"
                     onClick={() => webphoneManager.setAutoAnswerConfig(!wpState.autoAnswerEnabled)}

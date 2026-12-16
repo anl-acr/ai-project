@@ -25,12 +25,14 @@ import {
   Delete,
   PhoneIncoming,
   Sparkles,
-  ArrowLeftRight
+  ArrowLeftRight,
+  PictureInPicture2
 } from "lucide-react";
 import { findContactByPhone, maskPhoneLast4 } from "../../utils/contactUtils";
 import { webphoneManager } from "../../utils/webphoneManager";
 import { useTheme } from "../../utils/theme";
 import CallQualityIcon from "../common/CallQualityIcon";
+import FloatingPipPhonePortal from "../phone/FloatingPipPhonePortal";
 
 function generateCallFaviconDataUrl(bgColor = "#10b981", ringColor = "#ffffff") {
   if (typeof document === "undefined") return null;
@@ -171,6 +173,18 @@ export default function CallChatWidget({
     !Array.isArray(rolePermissions) ||
     rolePermissions.length === 0 ||
     rolePermissions.includes("call_panel:call_flip");
+  const canPauseRecording =
+    String(currentUser?.role || "").toLowerCase() === "admin" ||
+    !hasWebphoneSubPerms ||
+    rolePermissions.includes("call_panel:webphone_pause_recording");
+  const canLiveTranslate =
+    String(currentUser?.role || "").toLowerCase() === "admin" ||
+    !hasWebphoneSubPerms ||
+    rolePermissions.includes("call_panel:live_translation");
+  const canVoiceInterpret =
+    String(currentUser?.role || "").toLowerCase() === "admin" ||
+    !hasWebphoneSubPerms ||
+    rolePermissions.includes("call_panel:voice_interpreter");
   const [callFlipBusy, setCallFlipBusy] = useState(false);
   const [callFlipMsg, setCallFlipMsg] = useState(null);
   const callFlipTimerRef = useRef(null);
@@ -601,12 +615,38 @@ export default function CallChatWidget({
 
   const isCallActive = callStatus !== "Idle";
 
-  // Web Telefon sekmesindeyken sağ alttaki mini kısayol/pencereyi gösterme (yalnızca başka ekrana geçince belirsin)
+  const openFloatingPip = (e) => {
+    if (e) {
+      e.stopPropagation();
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("OPEN_WEBPHONE_PIP", { detail: { toggle: true } }));
+    }
+  };
+
+  const pipPortalEl = (
+    <FloatingPipPhonePortal
+      backendHost={backendHost}
+      currentUser={currentUser}
+      wpState={wpState}
+      callerDisplayName={callerDisplayName}
+      displayCallerNum={displayCallerNum}
+      canRejectCall={canRejectCall}
+      canPauseRecording={canPauseRecording}
+      canLiveTranslate={canLiveTranslate}
+      canVoiceInterpret={canVoiceInterpret}
+      onReturnToMain={handleOpenFullScreenWebphone}
+    />
+  );
+
+  // Web Telefon sekmesindeyken sağ alttaki mini kısayol/pencereyi gösterme (ama yüzer PiP portalı aktif kalsın)
   if (isWebphoneScreenActive) {
-    return null;
+    return pipPortalEl;
   }
 
   return (
+    <>
+    {pipPortalEl}
     <div className="fixed bottom-5 right-5 z-[9999] font-sans antialiased">
       {/* =====================================================================
           1. COLLAPSED MODE: Interactive Live Call Bar OR Idle Status Pill
@@ -762,6 +802,14 @@ export default function CallChatWidget({
                 )}
                 <button
                   type="button"
+                  onClick={openFloatingPip}
+                  className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white ml-0.5 cursor-pointer"
+                  title="Yüzer Pencere (PiP): Başka sekme veya uygulamadayken ekranın üstünde sabit tut"
+                >
+                  <PictureInPicture2 size={14} />
+                </button>
+                <button
+                  type="button"
                   onClick={() => setIsOpen(true)}
                   className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white ml-0.5"
                   title="Mini Web Telefon Penceresini Aç"
@@ -807,6 +855,17 @@ export default function CallChatWidget({
                   ? `Web Telefon (${agentExtension})`
                   : `Web Telefon (${agentExtension || "X"}) - Bağlı Değil`}
               </span>
+
+              {!isLoadingConfig && (
+                <button
+                  type="button"
+                  onClick={openFloatingPip}
+                  title="Yüzer Pencere (PiP): Başka sekme veya uygulamaya geçince her zaman en üstte sabit tut"
+                  className={`p-1 rounded-full border border-transparent hover:${lightBg} ${text} transition-colors cursor-pointer`}
+                >
+                  <PictureInPicture2 size={13} />
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -884,6 +943,14 @@ export default function CallChatWidget({
                     ? "Standart"
                     : "Ham Ses"}
                 </span>
+              </button>
+              <button
+                type="button"
+                onClick={openFloatingPip}
+                className="p-1.5 text-white/85 hover:text-white rounded-xl hover:bg-white/15 transition-colors cursor-pointer"
+                title="Yüzer Pencere (PiP): Başka sekme veya uygulamadayken ekranın üstünde sabit tut"
+              >
+                <PictureInPicture2 size={14} />
               </button>
               <button
                 type="button"
@@ -1529,5 +1596,6 @@ export default function CallChatWidget({
         </div>
       )}
     </div>
+    </>
   );
 }
