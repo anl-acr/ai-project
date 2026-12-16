@@ -15052,7 +15052,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.41"
+CURRENT_SYSTEM_VERSION = "v3.16.42"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -31994,6 +31994,9 @@ def _resolve_tenant_quota_limit(matched: dict, resource_type: str, ev: Optional[
     """
     Returns (max_allowed: Optional[int], is_unlimited: bool) for a tenant & resource_type,
     checking matched tenant dict -> embedded license key custom_quotas -> plan defaults.
+    IMPORTANT: Explicit numeric quotas (e.g. max_users=7, max_trunks=2) are ALWAYS enforced
+    even when license duration is 'unlimited' (Süresiz Lisans) or plan_tier == 'unlimited'.
+    A resource is treated as unlimited only when no finite numeric quota (< 9999) is configured.
     """
     if not isinstance(matched, dict):
         return (None, False)
@@ -32001,9 +32004,7 @@ def _resolve_tenant_quota_limit(matched: dict, resource_type: str, ev: Optional[
         from backend.services.license_service import evaluate_tenant_effective_license
         ev = evaluate_tenant_effective_license(matched)
     plan_tier = str(matched.get("plan_tier") or "professional").strip().lower()
-    is_unlim = bool(ev.get("is_unlimited")) or plan_tier == "unlimited"
-    if is_unlim:
-        return (999999, True)
+    duration_or_plan_unlim = bool(ev.get("is_unlimited")) or plan_tier == "unlimited"
 
     embedded_q = ev.get("custom_quotas") if isinstance(ev.get("custom_quotas"), dict) else {}
     limit_key = f"max_{resource_type}"
@@ -32013,31 +32014,43 @@ def _resolve_tenant_quota_limit(matched: dict, resource_type: str, ev: Optional[
     elif resource_type == "ai_agents":
         alias_keys.append("max_agents")
 
-    raw_val = None
+    # 1. Explicit quota on tenant record or embedded in signed license key ALWAYS takes precedence
+    raw_explicit = None
     for ak in alias_keys:
         if matched.get(ak) is not None:
-            raw_val = matched.get(ak)
+            raw_explicit = matched.get(ak)
             break
-    if raw_val is None:
+    if raw_explicit is None:
         for ak in alias_keys:
             if embedded_q.get(ak) is not None:
-                raw_val = embedded_q.get(ak)
-                break
-    if raw_val is None:
-        if plan_limits is None:
-            from backend.services.license_service import get_plan_limits
-            plan_limits = get_plan_limits(plan_tier)
-        for ak in alias_keys:
-            if isinstance(plan_limits, dict) and plan_limits.get(ak) is not None:
-                raw_val = plan_limits.get(ak)
+                raw_explicit = embedded_q.get(ak)
                 break
 
-    if raw_val is None:
-        return (None, False)
-    try:
-        return (max(0, int(raw_val)), False)
-    except Exception:
-        return (None, False)
+    if raw_explicit is not None:
+        try:
+            explicit_int = max(0, int(raw_explicit))
+            if explicit_int >= 9999 and duration_or_plan_unlim:
+                return (999999, True)
+            return (explicit_int, False)
+        except Exception:
+            pass
+
+    # 2. No explicit quota set -> if plan/duration is unlimited, allow unlimited
+    if duration_or_plan_unlim:
+        return (999999, True)
+
+    # 3. Fallback to plan tier defaults
+    if plan_limits is None:
+        from backend.services.license_service import get_plan_limits
+        plan_limits = get_plan_limits(plan_tier)
+    for ak in alias_keys:
+        if isinstance(plan_limits, dict) and plan_limits.get(ak) is not None:
+            try:
+                return (max(0, int(plan_limits.get(ak))), False)
+            except Exception:
+                pass
+
+    return (None, False)
 
 
 def check_tenant_quota_limit(tenant_id: str, resource_type: str, current_count: int, new_total: Optional[int] = None):
@@ -32624,6 +32637,8 @@ async def get_license_status(request: Request):
     try:
         from backend.database.config import SyncSessionLocal
         with SyncSessionLocal() as _s_q:
+            db_users_rows = _s_q.query(SystemUser.tenant_id).all()
+            used_users = max(used_users, len([r for r in db_users_rows if _tenant_owns_record(r[0], matched_tid)]))
             db_contacts_rows = _s_q.query(Contact.tenant_id).all()
             contacts_used = len([r for r in db_contacts_rows if _tenant_owns_record(r[0], matched_tid)])
             db_rules_rows = _s_q.query(Rule.tenant_id).all()
@@ -62848,6 +62863,27 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Süresiz Lisanslarda Sayısal Kota Zorunluluğu & Arayüz Same-Origin Kota Kontrolü",
+                "summary": "Süresiz (unlimited expiry/plan) lisanslarda tanımlı sayısal kotaların (örn. max_users=7) is_unlimited bayrağı yüzünden 999999 sınırsız olarak geçilmesi düzeltildi; useLicenseQuotaGuard artık tenantFetch üzerinden same-origin çağrı yaparak tüm domain/tünel kurulumlarında '+' butonunda anlık kota denetimi yapar.",
+                "features": [
+                    {
+                        "category": "Lisans & Kota Koruma",
+                        "title": "Süresiz Lisanslarda Açık Sayısal Kota Önceliği",
+                        "desc": "_resolve_tenant_quota_limit artık tanımlı sayısal kotaları (max_users, max_trunks vb.) süre/paket unlimited olsa bile kesin olarak uygular."
+                    },
+                    {
+                        "category": "Arayüz",
+                        "title": "Same-Origin tenantFetch Kota Kontrolü",
+                        "desc": "useLicenseQuotaGuard varsayılan localhost:8000 host'una düşmeden doğrudan tenantFetch ile /api/settings/license/status verisini çeker."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.41",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "21 Modülde Eksiksiz Lisans Kotası Denetimi & '+' Butonunda Anlık Kota Uyarı Penceresi",
                 "summary": "Ana müşteri (tenant-default) dahil tüm tenant'larda 21 lisanslı kaynağın (Kullanıcılar, Dış Hatlar, Kuyruklar, Anonslar, Gelen/Giden Kurallar, Rehber, Konferans, Karaliste, AI Temsilcileri, RAG, Dialer, Akışlar, Lokasyon/Departman, Tenant vb.) tamamında hem backend API hem de arayüz '+' butonuna basıldığı anda lisans kota kontrolü zorunlu hale getirildi.",
                 "features": [

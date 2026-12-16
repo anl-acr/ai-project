@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { getApiBaseUrl, tenantFetch } from "./apiHost";
 
 const RESOURCE_FALLBACK_LABELS = {
   users: "Dahili Kullanıcılar",
@@ -25,12 +26,7 @@ const RESOURCE_FALLBACK_LABELS = {
 };
 
 function buildLicenseStatusUrl(backendHost) {
-  if (typeof window === "undefined") return "/api/settings/license/status";
-  const protocol = window.location.protocol;
-  const host = backendHost || window.location.host;
-  const base = host.startsWith("http://") || host.startsWith("https://")
-    ? host.replace(/\/+$/, "")
-    : `${protocol}//${host}`;
+  const base = getApiBaseUrl(backendHost);
   return `${base}/api/settings/license/status?t=${Date.now()}`;
 }
 
@@ -49,14 +45,10 @@ export function useLicenseQuotaGuard(backendHost, defaultResourceKey = null) {
   const fetchLiveLicenseStatus = useCallback(async () => {
     if (typeof window === "undefined") return null;
     try {
-      const activeTenant = localStorage.getItem("active_tenant_id") || "tenant-default";
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2500);
-      const res = await fetch(buildLicenseStatusUrl(backendHost), {
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const res = await tenantFetch(buildLicenseStatusUrl(backendHost), {
         credentials: "include",
-        headers: {
-          "X-Tenant-ID": activeTenant,
-        },
         signal: controller.signal,
       });
       clearTimeout(timer);
