@@ -2770,9 +2770,10 @@ export default function Home() {
       );
       setCurrentUser((prev) => {
         if (!prev) return prev;
-        const matchesSelf =
-          (detail.userId !== undefined && String(prev.id) === String(detail.userId)) ||
-          (detail.extension && String(prev.extension) === String(detail.extension));
+        const hasDetailId = detail.userId !== undefined && detail.userId !== null && String(detail.userId).trim() !== "";
+        const matchesSelf = hasDetailId
+          ? String(prev.id) === String(detail.userId)
+          : Boolean(detail.extension && String(prev.extension) === String(detail.extension));
         if (!matchesSelf) return prev;
         setAgentAvatar(nextAvatar);
         setCallPanelPrefs((prevPrefs) => ({ ...(prevPrefs || {}), profileAvatar: nextAvatar }));
@@ -2800,19 +2801,25 @@ export default function Home() {
       const patch = detail.patch;
       setSystemUsers((prev) =>
         Array.isArray(prev)
-          ? prev.map((u) =>
-              (detail.userId !== undefined && detail.userId !== null && String(u.id) === String(detail.userId)) ||
-              (detail.extension && String(u.extension) === String(detail.extension))
-                ? { ...u, ...patch }
-                : u
-            )
+          ? prev.map((u) => {
+              const hasDetailId = detail.userId !== undefined && detail.userId !== null && String(detail.userId).trim() !== "";
+              const matchU = hasDetailId
+                ? String(u.id) === String(detail.userId)
+                : Boolean(detail.extension && String(u.extension) === String(detail.extension));
+              return matchU ? { ...u, ...patch } : u;
+            })
           : prev
       );
       setCurrentUser((prev) => {
         if (!prev) return prev;
-        const matchesSelf =
-          (detail.userId !== undefined && detail.userId !== null && String(prev.id) === String(detail.userId)) ||
-          (detail.extension && String(prev.extension) === String(detail.extension));
+        const hasDetailId = detail.userId !== undefined && detail.userId !== null && String(detail.userId).trim() !== "";
+        const prevTid = String(prev.tenant_id || "tenant-default").trim().toLowerCase();
+        const patchTid = patch.tenant_id !== undefined && patch.tenant_id !== null
+          ? String(patch.tenant_id || "tenant-default").trim().toLowerCase()
+          : prevTid;
+        const matchesSelf = hasDetailId
+          ? String(prev.id) === String(detail.userId)
+          : Boolean(detail.extension && String(prev.extension) === String(detail.extension) && prevTid === patchTid);
         if (!matchesSelf) return prev;
         if (typeof window !== "undefined") {
           try {
@@ -2885,7 +2892,11 @@ export default function Home() {
             }
           } catch (err) {}
         }
-        return { ...prev, ...patch };
+        return {
+          ...prev,
+          ...patch,
+          is_provider_root: prev.is_provider_root,
+        };
       });
     };
     window.addEventListener("USER_PROFILE_SYNC", handleProfileStateSync);
@@ -6608,8 +6619,12 @@ export default function Home() {
               </div>
             )}
 
-            {!isDesktopMode && isProviderRootSession(currentUser) && (
-              <TenantSwitcher backendHost={backendHost} currentUser={currentUser} />
+            {!isDesktopMode && currentUser && (
+              <TenantSwitcher
+                backendHost={backendHost}
+                currentUser={currentUser}
+                currentRolePermissions={currentRolePermissions}
+              />
             )}
 
             {(topbarPrefs.layoutZones?.left || []).map((tok) => renderHeaderToken(tok, "left"))}

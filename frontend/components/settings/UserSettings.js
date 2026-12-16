@@ -692,6 +692,9 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   const [queuesList, setQueuesList] = useState([]);
   const [ringGroupsList, setRingGroupsList] = useState([]);
   const [aiAgentsList, setAiAgentsList] = useState([]);
+  const [globalOccupiedExts, setGlobalOccupiedExts] = useState([]);
+  const [globalExtRange, setGlobalExtRange] = useState({ min: 1000, max: 9999 });
+  const lastSavedUsersRef = useRef([]);
 
   const [systemRoles, setSystemRoles] = useState([]);
 
@@ -1021,7 +1024,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
         resRingGroups,
         resAgents,
         resAnns,
-        resTeamsSbc
+        resTeamsSbc,
+        resNextExt
       ] = await Promise.all([
         safeFetch(`/api/settings/tenants`).catch(() => null),
         safeFetch(`/api/settings/roles`).catch(() => null),
@@ -1035,7 +1039,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
         safeFetch(`/api/settings/ring-groups`).catch(() => null),
         safeFetch(`/api/settings/ai-agents`).catch(() => null),
         safeFetch(`/api/settings/announcements`).catch(() => null),
-        safeFetch(`/api/trunks/teams-sbc-status`).catch(() => null)
+        safeFetch(`/api/trunks/teams-sbc-status`).catch(() => null),
+        safeFetch(`/api/settings/users/next-extension`).catch(() => null)
       ]);
 
       if (resTenants?.ok) {
@@ -1094,6 +1099,19 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       if (resAnns?.ok) {
         const dataAnns = await resAnns.json().catch(() => null);
         if (dataAnns) setAnnouncementsList(Array.isArray(dataAnns) ? dataAnns : (dataAnns?.announcements || []));
+      }
+      if (resNextExt?.ok) {
+        const dataNextExt = await resNextExt.json().catch(() => null);
+        if (dataNextExt && typeof dataNextExt === "object") {
+          if (Array.isArray(dataNextExt.occupied_extensions)) {
+            setGlobalOccupiedExts(dataNextExt.occupied_extensions);
+          }
+          const rMin = Number(dataNextExt.range_min);
+          const rMax = Number(dataNextExt.range_max);
+          if (Number.isFinite(rMin) && rMin > 0) {
+            setGlobalExtRange({ min: rMin, max: Number.isFinite(rMax) && rMax >= rMin ? rMax : 9999 });
+          }
+        }
       }
     } catch (err) {
       console.error("İlişkisel veriler yüklenemedi:", err);
@@ -1274,7 +1292,19 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       if (res.ok) {
         const data = await res.json();
         lastSaveCompletedAtRef.current = Date.now();
-        if (data.users) setUsers(data.users);
+        if (Array.isArray(data.users)) {
+          lastSavedUsersRef.current = data.users;
+          setUsers(data.users);
+        }
+        // Refresh globally occupied extensions in background so next Add modal never collides across tenants
+        safeFetch(`/api/settings/users/next-extension`)
+          .then((r) => (r?.ok ? r.json() : null))
+          .then((nx) => {
+            if (nx && Array.isArray(nx.occupied_extensions)) {
+              setGlobalOccupiedExts(nx.occupied_extensions);
+            }
+          })
+          .catch(() => {});
         setSuccess(true);
         setTimeout(() => setSuccess(false), 3000);
         return true;
@@ -2476,36 +2506,23 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setPinCatalogSearch("");
   };
 
-  const getNextAvailableExtension = (targetTenantId = null) => {
-    const allUsedSet = new Set(
-      users
-        .map((u) => String(u.extension || "").trim())
-        .filter((ext) => /^\d+$/.test(ext))
-        .map((ext) => parseInt(ext, 10))
-    );
-
-    const activeTenant = targetTenantId || userTenantId || "tenant-default";
-    const tenantNumericExts = users
-      .filter((u) => !u.tenant_id || u.tenant_id === activeTenant)
-      .map((u) => String(u.extension || "").trim())
-      .filter((ext) => /^\d+$/.test(ext))
-      .map((ext) => parseInt(ext, 10))
-      .filter((num) => num >= 100);
-
-    const allNumericExts = Array.from(allUsedSet).filter((num) => num >= 100);
-    const referenceExts = tenantNumericExts.length > 0 ? tenantNumericExts : allNumericExts;
-
-    let candidate = 1000;
-    if (referenceExts.length > 0) {
-      const sorted = [...referenceExts].sort((a, b) => a - b);
-      candidate = sorted[0];
-      while (allUsedSet.has(candidate)) {
-        candidate += 1;
+  const getNextAvailableExtension = () => {
+    const allUsedSet = new Set();
+    const pushExt = (val) => {
+      const s = String(val || "").trim();
+      if (/^\d+$/.test(s)) {
+        allUsedSet.add(parseInt(s, 10));
       }
-    } else {
-      while (allUsedSet.has(candidate)) {
-        candidate += 1;
-      }
+    };
+    (globalOccupiedExts || []).forEach(pushExt);
+    (users || []).forEach((u) => pushExt(u?.extension));
+    (queuesList || []).forEach((q) => pushExt(q?.extension || q?.queue_number));
+    (ringGroupsList || []).forEach((rg) => pushExt(rg?.extension || rg?.number));
+
+    const rangeMin = Math.max(100, Number(globalExtRange?.min) || 1000);
+    let candidate = rangeMin;
+    while (allUsedSet.has(candidate)) {
+      candidate += 1;
     }
     return String(candidate);
   };
@@ -2544,6 +2561,29 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       })
     ]);
     setShowModal(true);
+    // Live cross-tenant refresh so even brand-new / empty tenants immediately get the globally free extension
+    safeFetch(`/api/settings/users/next-extension`)
+      .then((r) => (r?.ok ? r.json() : null))
+      .then((nx) => {
+        if (!nx || typeof nx !== "object") return;
+        if (Array.isArray(nx.occupied_extensions)) {
+          setGlobalOccupiedExts(nx.occupied_extensions);
+        }
+        const liveNext = String(nx.next_extension || "").trim();
+        if (liveNext && liveNext !== nextExt) {
+          setExtension((prevExt) => (String(prevExt || "").trim() === nextExt ? liveNext : prevExt));
+          setSipDevices((prevDevs) =>
+            Array.isArray(prevDevs)
+              ? prevDevs.map((d) => {
+                  if (d?.id === `dev-web-${nextExt}`) return { ...d, id: `dev-web-${liveNext}` };
+                  if (d?.id === `dev-${nextExt}-1`) return { ...d, id: `dev-${liveNext}-1` };
+                  return d;
+                })
+              : prevDevs
+          );
+        }
+      })
+      .catch(() => {});
   };
 
   const checkIsUserActive = (userItem) => {
@@ -3207,15 +3247,20 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
           await syncUserAssociations(editingUser.id);
         }
       } else {
-        // Add mode
-        const numericIds = users.map((u) => (Number.isFinite(Number(u.id)) ? Number(u.id) : 0));
-        const nextId = numericIds.length > 0 ? Math.max(...numericIds) + 1 : 1;
-        savedTargetId = nextId;
-        const newUser = { id: nextId, ...userData };
+        // Add mode: send id: null so PostgreSQL allocates a unique ID without colliding with other tenants' user #1
+        const newUser = { ...userData, id: null };
         const updated = [...users, newUser];
         ok = await handleSaveAll(updated);
         if (ok) {
-          await syncUserAssociations(newUser.id);
+          const savedMatch = (lastSavedUsersRef.current || []).find(
+            (u) =>
+              (extInput && String(u.extension) === String(extInput)) ||
+              (email.trim() && String(u.email || "").toLowerCase() === email.trim().toLowerCase())
+          );
+          savedTargetId = savedMatch?.id ?? null;
+          if (savedTargetId !== null) {
+            await syncUserAssociations(savedTargetId);
+          }
         }
       }
 

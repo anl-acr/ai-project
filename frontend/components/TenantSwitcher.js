@@ -1,21 +1,40 @@
 import React, { useState, useEffect } from "react";
-import { Building2, ChevronDown, Check, ShieldCheck, Lock, Globe } from "lucide-react";
+import { Building2, ChevronDown, Check, ShieldCheck, Globe } from "lucide-react";
 import useClickOutside from "../utils/useClickOutside";
 import { isProviderRootSession } from "../utils/authStorage";
+import { useTheme } from "../utils/theme";
 
 const ALL_TENANTS_OPTION = { id: "all", name: "Tüm Sistemler (Tümünü Gör)", code: "all", is_all: true };
 
-export default function TenantSwitcher({ backendHost, currentUser }) {
+export default function TenantSwitcher({ backendHost, currentUser, currentRolePermissions = null }) {
+  const { text, lightBg, lightText, borderLight } = useTheme();
   const [tenants, setTenants] = useState([]);
   const [activeTenant, setActiveTenant] = useState(null);
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useClickOutside(() => setIsOpen(false));
 
-  const isSuperAdmin = isProviderRootSession(currentUser);
-  const isAdmin = isSuperAdmin;
+  const isNorniaRoot =
+    typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true";
+  const userTidLow = String(currentUser?.tenant_id || "tenant-default").trim().toLowerCase();
+  const isDefaultTenantUser = userTidLow === "" || userTidLow === "tenant-default" || userTidLow === "default";
+
+  // Role-based permission check:
+  // - Secondary tenant users NEVER see or use the tenant switcher
+  // - Platform root (Nornia Root SSO) always has access
+  // - Default-tenant users (admin or custom roles) see it ONLY if their role has 'tenant_switcher:access' (or '*')
+  const hasRolePerm = Array.isArray(currentRolePermissions)
+    ? currentRolePermissions.includes("*") ||
+      currentRolePermissions.includes("tenant_switcher:access") ||
+      currentRolePermissions.includes("tenant_switcher")
+    : isProviderRootSession(currentUser);
+
+  const canSwitchTenants = Boolean(currentUser) && (isNorniaRoot || (isDefaultTenantUser && hasRolePerm));
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!canSwitchTenants) {
+      setTenants([]);
+      return;
+    }
     fetchTenants();
 
     const handleExternalTenantUpdate = () => {
@@ -25,11 +44,11 @@ export default function TenantSwitcher({ backendHost, currentUser }) {
       window.addEventListener("tenantChanged", handleExternalTenantUpdate);
       return () => window.removeEventListener("tenantChanged", handleExternalTenantUpdate);
     }
-  }, [isAdmin]);
+  }, [canSwitchTenants]);
 
-  // Lock tenant for non-admin users based on currentUser.tenant_id or tenant_name
+  // Lock tenant for non-switcher users based on currentUser.tenant_id or tenant_name
   useEffect(() => {
-    if (currentUser && !isSuperAdmin) {
+    if (currentUser && !canSwitchTenants) {
       const userTenantId = currentUser.tenant_id || "tenant-default";
       const matched = tenants.find(t => t.id === userTenantId || t.code === userTenantId) || {
         id: userTenantId,
@@ -41,7 +60,7 @@ export default function TenantSwitcher({ backendHost, currentUser }) {
         localStorage.setItem("active_tenant_id", matched.id);
       }
     }
-  }, [currentUser, isSuperAdmin, tenants]);
+  }, [currentUser, canSwitchTenants, tenants]);
 
   const fetchTenants = async () => {
     try {
@@ -75,7 +94,7 @@ export default function TenantSwitcher({ backendHost, currentUser }) {
   };
 
   const toggleDropdown = () => {
-    if (!isAdmin) return; // Non-admins cannot switch tenants!
+    if (!canSwitchTenants) return;
     if (!isOpen) {
       fetchTenants();
     }
@@ -83,7 +102,7 @@ export default function TenantSwitcher({ backendHost, currentUser }) {
   };
 
   const handleSelectTenant = (tenant) => {
-    if (!isAdmin) return;
+    if (!canSwitchTenants) return;
     setActiveTenant(tenant);
     if (typeof window !== "undefined") {
       localStorage.setItem("active_tenant_id", tenant.id);
@@ -95,12 +114,12 @@ export default function TenantSwitcher({ backendHost, currentUser }) {
     setIsOpen(false);
   };
 
-  // Hide topbar Tenant Switcher for non-admins or single-tenant installations
-  if (!isAdmin || !activeTenant || tenants.length <= 1) {
+  // Hide topbar Tenant Switcher when role lacks tenant_switcher:access OR in single-tenant installations
+  if (!canSwitchTenants || !activeTenant || tenants.length <= 1) {
     return null;
   }
 
-  // Super Admin view: Interactive Tenant Switcher dropdown
+  // Authorized multi-tenant view: Interactive Tenant Switcher dropdown
   return (
     <div ref={dropdownRef} className="relative z-30">
       <button
@@ -111,7 +130,7 @@ export default function TenantSwitcher({ backendHost, currentUser }) {
         {activeTenant.id === 'all' ? (
           <Globe size={15} className="text-indigo-600 dark:text-indigo-400" />
         ) : (
-          <Building2 size={15} className="text-rose-600 dark:text-rose-500" />
+          <Building2 size={15} className={text} />
         )}
         <div className="flex flex-col text-left leading-tight">
           <span className="text-[9px] text-slate-400 dark:text-slate-400 font-extrabold uppercase tracking-wider">Aktif Sistem</span>
@@ -124,10 +143,10 @@ export default function TenantSwitcher({ backendHost, currentUser }) {
         <div className="absolute left-0 mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 z-50">
           <div className="p-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
-              <ShieldCheck size={14} className="text-rose-500" />
-              <span>Müşteri Seçici (Superadmin)</span>
+              <ShieldCheck size={14} className={text} />
+              <span>Müşteri (Tenant) Seçici</span>
             </div>
-            <span className="text-[10px] bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 px-2 py-0.5 rounded-md font-extrabold">
+            <span className={`text-[10px] ${lightBg} ${lightText} px-2 py-0.5 rounded-md font-extrabold`}>
               {tenants.length} Tenant
             </span>
           </div>
@@ -162,7 +181,7 @@ export default function TenantSwitcher({ backendHost, currentUser }) {
                 onClick={() => handleSelectTenant(tenant)}
                 className={`w-full flex items-center justify-between p-2.5 rounded-xl text-xs font-bold transition-all text-left ${
                   activeTenant.id === tenant.id
-                    ? "bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-900/40 shadow-sm"
+                    ? `${lightBg} ${lightText} border ${borderLight} shadow-sm`
                     : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-white border border-transparent"
                 }`}
               >
@@ -172,7 +191,7 @@ export default function TenantSwitcher({ backendHost, currentUser }) {
                 </div>
 
                 {activeTenant.id === tenant.id && (
-                  <Check size={16} className="text-rose-600 dark:text-rose-400" />
+                  <Check size={16} className={`${text} shrink-0`} />
                 )}
               </button>
             ))}

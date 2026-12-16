@@ -305,6 +305,7 @@ const SYSTEM_FEATURES = [
   { id: "ai_providers", name: "Yapay Zeka API Ayarları", icon: Bot, type: "crud_partial", color: "purple" },
   { id: "ai_task_routing", name: "AI Görev & Model Yönlendirme (Yerel LLM & Token Tasarrufu)", icon: Sliders, type: "crud_partial", color: "indigo" },
   { id: "tenants", name: "Müşteri (Tenant) Yönetimi", icon: Users, type: "crud", color: "rose" },
+  { id: "tenant_switcher", name: "Üst Bar Müşteri (Tenant) Seçici", icon: Building2, type: "access", color: "rose" },
   { id: "tenant_license", name: "Lisans & Key Yönetimi", icon: Lock, type: "crud", color: "rose" },
   { id: "email_notifications", name: "E-Mail Bildirimleri", icon: Mail, type: "crud", color: "blue" },
   { id: "restore_points", name: "Geri Yükleme Noktası", icon: RotateCcw, type: "crud", color: "emerald" },
@@ -434,13 +435,17 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
   };
 
   const isNorniaRootSession = typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true";
-  const PROVIDER_INFRA_FEATURE_IDS = ["ras_settings", "server_ssh", "server_network", "server_control", "nat", "tenants", "sip_debugger"];
+  const PROVIDER_INFRA_FEATURE_IDS = ["ras_settings", "server_ssh", "server_network", "server_control", "nat", "tenants", "tenant_switcher", "sip_debugger"];
 
   const isFeatureAllowedByLicense = (featId) => {
     if (isNorniaRootSession) return true;
     if (hideProviderInfra && PROVIDER_INFRA_FEATURE_IDS.includes(featId)) return false;
     if (featId === "phone_firmware" || featId === "system_version" || featId === "tenant_license" || featId === "profile_settings") return true;
     if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
+    if (featId === "tenant_switcher") {
+      if (licensedFeatures.includes("-tenant_switcher") || licensedFeatures.includes("-tenants")) return false;
+      return licensedFeatures.includes("tenant_switcher") || licensedFeatures.includes("tenants");
+    }
     if (["ring_groups", "emergency_alerts", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
       if (licensedFeatures.includes(`-${featId}`)) return false;
       return (
@@ -745,6 +750,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         "universal_api",
         "api_management",
         "tenants",
+        "tenant_switcher",
         "tenant_license",
         "system_version"
       ]

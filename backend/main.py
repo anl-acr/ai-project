@@ -149,16 +149,68 @@ def require_provider_root(request: Request) -> None:
         )
 
 
+def _request_has_tenant_switcher_perm(request: Request) -> bool:
+    """
+    Returns True if the caller is allowed to list & switch tenants via the topbar Tenant Switcher.
+    - Secondary customer tenants (tid not in tenant-default/default) NEVER have tenant switcher access.
+    - Platform root (Nornia Root SSO) always has access.
+    - Default-tenant authenticated users (admin or custom roles) have access if their role in Roller
+      includes 'tenant_switcher:access' (or '*'), or if they are default-tenant provider root whose
+      role hasn't explicitly revoked it.
+    """
+    auth_user = getattr(request.state, "auth_user", None) if request is not None else None
+    if not isinstance(auth_user, dict) or not auth_user.get("uid"):
+        return is_request_provider_root(request)
+    role_low = str(auth_user.get("role") or "").strip().lower()
+    tid_val = str(auth_user.get("tid") or "tenant-default").strip().lower()
+    if role_low == "nornia_root":
+        return True
+    if tid_val not in ("", "tenant-default", "default"):
+        return False
+    # Respect license flag hiding provider infra from customer admin
+    try:
+        t_list = settings_db.get("tenants") or []
+        def_t = next((t for t in t_list if isinstance(t, dict) and t.get("id") in ("tenant-default", "default")), None)
+        if isinstance(def_t, dict) and def_t.get("hide_provider_infra_from_customer_admin"):
+            return False
+    except Exception:
+        pass
+    # Look up role permissions in settings_db["roles"]
+    try:
+        roles_list = settings_db.get("roles") or []
+        matched_role = next(
+            (
+                r for r in roles_list
+                if isinstance(r, dict)
+                and (
+                    str(r.get("role_code") or "").strip().lower() == role_low
+                    or str(r.get("id") or "").strip().lower() == role_low
+                    or str(r.get("name") or "").strip().lower() == role_low
+                )
+            ),
+            None,
+        )
+        if matched_role is not None:
+            perms = matched_role.get("permissions") or []
+            if any(str(p).strip() in ("*", "tenant_switcher:access", "tenant_switcher") for p in perms):
+                return True
+            return False
+    except Exception:
+        pass
+    return is_request_provider_root(request)
+
+
 def get_user_info(request: Request):
     auth_user = getattr(request.state, "auth_user", None)
     is_prov_root = is_request_provider_root(request)
+    can_switch_tenant = is_prov_root or _request_has_tenant_switcher_perm(request)
     auth_role = ""
     if isinstance(auth_user, dict) and auth_user.get("uid"):
         raw_user_id = str(auth_user["uid"])
         user_label = resolve_audit_user_label(raw_user_id)
         auth_role = str(auth_user.get("role") or "").strip().lower()
         req_tenant = request.headers.get("X-Tenant-ID") or request.headers.get("Tenant-ID") or request.query_params.get("tenant_id")
-        if is_prov_root and req_tenant:
+        if can_switch_tenant and req_tenant:
             tenant_id = str(req_tenant).strip()
         else:
             # Customer tenant admins & agents are strictly locked to their signed session tenant_id
@@ -260,10 +312,19 @@ async def security_auth_middleware(request: Request, call_next):
             or (req_p.startswith("/api/sip-debugger") and not req_p.startswith("/api/sip-debugger/ingest"))
         )
         if is_provider_infra_req and not is_request_provider_root(request):
-            # Allow default-tenant users with explicit RBAC role permissions on /api/server/control (e.g. local custom role)
+            # Allow default-tenant users with explicit RBAC role permissions on /api/server/control,
+            # /api/system/rate-limit, or read-only tenant list when granted tenant_switcher:access
             auth_tid_low = str(auth_payload.get("tid") or "tenant-default").strip().lower()
             is_def_tid = auth_tid_low in ("", "tenant-default", "default")
-            if not (is_def_tid and (req_p.startswith("/api/server/control") or req_p.startswith("/api/system/rate-limit"))):
+            is_tenant_list_get = (
+                request.method.upper() == "GET"
+                and req_p.rstrip("/") in ("/api/tenants", "/api/settings/tenants")
+                and _request_has_tenant_switcher_perm(request)
+            )
+            if not (
+                is_tenant_list_get
+                or (is_def_tid and (req_p.startswith("/api/server/control") or req_p.startswith("/api/system/rate-limit")))
+            ):
                 return JSONResponse(
                     status_code=403,
                     content={"detail": "Bu sunucu altyapı modülü yalnızca Platform Sağlayıcı (Ana Sunucu Yöneticisi) erişimine açıktır."},
@@ -2156,7 +2217,7 @@ DEFAULT_SETTINGS = {
                 "call_panel:tab_dashboard", "call_panel:tab_webphone", "call_panel:tab_deskphone", "call_panel:tab_agents", "call_panel:tab_speeddial",
                 "call_panel:tab_missed", "call_panel:tab_directory", "call_panel:tab_history", "call_panel:tab_voicemail", "call_panel:tab_chat",
                 "call_panel:webphone_save_contact", "call_panel:webphone_transfer", "call_panel:webphone_conference", "call_panel:webphone_reject", "call_panel:pause_recording", "call_panel:call_flip", "call_panel:noise_suppression", "call_panel:voice_dictation",
-                "call_panel:cti_screen_pop", "call_panel:ai_note_assistant", "cti_integration:read", "cti_integration:write", "user_tenant_assign:access",
+                "call_panel:cti_screen_pop", "call_panel:ai_note_assistant", "cti_integration:read", "cti_integration:write", "user_tenant_assign:access", "tenant_switcher:access",
                 "call_panel:agents_status", "call_panel:agents_duration", "call_panel:agents_call_counts", "call_panel:agents_login_logout",
                 # Yapay Zeka & Bilgi
                 "ai_agents:read", "ai_agents:write", "ai_agents:delete", "ai_agents:access",
@@ -3443,6 +3504,9 @@ def load_settings(force_reload: bool = False, persist: bool = False):
             if r.get("role_code") == "admin" and not db.get("_migrated_user_tenant_assign_perm"):
                 if "user_tenant_assign:access" not in new_perms:
                     new_perms.append("user_tenant_assign:access")
+            if r.get("role_code") in ("admin", "superadmin") and not db.get("_migrated_tenant_switcher_perm"):
+                if "tenant_switcher:access" not in new_perms:
+                    new_perms.append("tenant_switcher:access")
 
             # One-time migration: grant all Profile Settings tab permissions to existing roles once,
             # while preserving any explicit tab removals made later in Roller (RoleSettings).
@@ -3519,6 +3583,11 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 else:
                     r["_personal_ai_sec_migrated"] = True
                     changed = True
+                if r.get("_tenant_switcher_migrated"):
+                    one_time_guarded.add("tenant_switcher:access")
+                else:
+                    r["_tenant_switcher_migrated"] = True
+                    changed = True
 
                 for p in admin_defaults:
                     if p in one_time_guarded:
@@ -3543,6 +3612,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
         db["_migrated_call_flip_perm"] = True
         db["_migrated_webphone_audio_perms"] = True
         db["_migrated_user_tenant_assign_perm"] = True
+        db["_migrated_tenant_switcher_perm"] = True
 
         # Persist migrated role permissions back to PostgreSQL SystemRole table
         try:
@@ -14970,7 +15040,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.38"
+CURRENT_SYSTEM_VERSION = "v3.16.39"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -31926,7 +31996,8 @@ def compute_tenant_usage_dict(current_settings: dict, t_id: str) -> dict:
 @app.get("/api/settings/tenants/")
 async def get_tenants(request: Request):
     """Returns list of registered tenants with license expiration checks, numeric tenant_num_id assignment, and live usage metrics."""
-    require_provider_root(request)
+    if not _request_has_tenant_switcher_perm(request):
+        require_provider_root(request)
     current = load_settings()
     tenants = current.get("tenants", DEFAULT_SETTINGS["tenants"])
 
@@ -56847,6 +56918,83 @@ async def clear_notification_history_endpoint(user_info: dict = Depends(get_user
 
 # --- REFACTORED ENDPOINTS ---
 
+@app.get("/api/settings/users/next-extension")
+@app.get("/settings/users/next-extension")
+async def get_next_available_extension_endpoint(user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
+    """
+    Computes the next globally unoccupied numeric extension across ALL tenants
+    (PostgreSQL SystemUser + settings_db users, queues, ring_groups, conferences, speed_dials, call_pickup_groups)
+    respecting the configured numbering plan extension_range.
+    """
+    occupied_strs = set()
+    occupied_ints = set()
+
+    def _add_occ(raw_val):
+        s = str(raw_val or "").strip()
+        if not s:
+            return
+        occupied_strs.add(s)
+        if s.isdigit():
+            try:
+                occupied_ints.add(int(s))
+            except Exception:
+                pass
+
+    try:
+        res_exts = await db.execute(select(SystemUser.extension))
+        for ext_row in res_exts.scalars().all():
+            _add_occ(ext_row)
+    except Exception as e_ext:
+        print(f"[Next Extension DB Warning]: {e_ext}")
+
+    for u in (settings_db.get("users") or []):
+        if isinstance(u, dict):
+            _add_occ(u.get("extension"))
+    for q in (settings_db.get("queues") or []):
+        if isinstance(q, dict):
+            _add_occ(q.get("extension") or q.get("queue_number"))
+    for rg in (settings_db.get("ring_groups") or []):
+        if isinstance(rg, dict):
+            _add_occ(rg.get("extension") or rg.get("number"))
+    for c in (settings_db.get("conferences") or []):
+        if isinstance(c, dict):
+            _add_occ(c.get("room_number") or c.get("extension") or c.get("number"))
+    for sd in (settings_db.get("speed_dials") or []):
+        if isinstance(sd, dict):
+            _add_occ(sd.get("short_code") or sd.get("code"))
+    for pg in (settings_db.get("call_pickup_groups") or []):
+        if isinstance(pg, dict):
+            _add_occ(pg.get("code") or pg.get("extension"))
+
+    plan = (settings_db.get("pbx") or {}).get("numbering_plan") or {}
+    ext_range = plan.get("extension_range") if isinstance(plan, dict) else None
+    try:
+        range_min = int((ext_range or {}).get("start") or 1000)
+    except Exception:
+        range_min = 1000
+    try:
+        range_max = int((ext_range or {}).get("end") or 9999)
+    except Exception:
+        range_max = 9999
+    if range_min <= 0:
+        range_min = 1000
+    if range_max < range_min:
+        range_max = range_min + 8999
+
+    candidate = range_min
+    while candidate in occupied_ints and candidate <= range_max:
+        candidate += 1
+    while candidate in occupied_ints:
+        candidate += 1
+
+    return {
+        "next_extension": str(candidate),
+        "occupied_extensions": sorted(occupied_strs, key=lambda x: (0, int(x)) if x.isdigit() else (1, x)),
+        "range_min": range_min,
+        "range_max": range_max,
+    }
+
+
 @app.get("/api/settings/users")
 @app.get("/settings/users")
 async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
@@ -57958,7 +58106,7 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
             if not ext_val:
                 continue
             # System admin account may carry non-numeric extension ('admin'); skip numeric range validation
-            if item_role == "admin" or str(item_id or "").strip().lower() == "admin" or ext_val.lower() in ("admin", "superadmin", "system"):
+            if str(item_id or "").strip().lower() == "admin" or ext_val.lower() in ("admin", "superadmin", "system") or (item_role == "admin" and not ext_val.isdigit()):
                 continue
             # If editing an existing user whose extension has not changed, skip range check
             prev_db_u = existing_by_id.get(str(item_id)) if item_id is not None else None
@@ -57966,6 +58114,14 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
                 continue
             validate_number_range(ext_val, "extension")
             check_extension_uniqueness(ext_val, "user", item_id)
+            # Also verify directly against PostgreSQL SystemUser across ALL tenants
+            db_ext_conflict = existing_by_ext.get(ext_val)
+            if db_ext_conflict and (item_id is None or str(db_ext_conflict.id) != str(item_id)):
+                c_name = getattr(db_ext_conflict, "full_name", None) or "Kullanıcı"
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Bu dahili numara ({ext_val}) sistemde zaten '{c_name}' isimli kullanıcı tarafından kullanılıyor."
+                )
 
 
         payload_user_ids = set()
@@ -58021,15 +58177,23 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
             target_user = None
             if item_id_str and item_id_str in existing_by_id:
                 target_user = existing_by_id[item_id_str]
-            elif ext_str and ext_str in existing_by_ext:
-                target_user = existing_by_ext[ext_str]
+            elif item_id_str and ext_str and ext_str in existing_by_ext:
+                cand_u = existing_by_ext[ext_str]
+                if _tenant_owns_record(getattr(cand_u, "tenant_id", None), target_tenant):
+                    target_user = cand_u
             elif item_id_str in ("9999", "admin") or (str(data.get("role") or "").lower() == "admin" and not ext_str):
                 target_user = next(
                     (u for u in existing_users_db if str(getattr(u, "role", "") or "").lower() == "admin" and not str(getattr(u, "extension", "") or "").strip()),
                     None,
                 )
 
-            prev_disk = existing_disk_by_id.get(item_id_str) or (existing_disk_by_ext.get(ext_str) if ext_str else None) or {}
+            if not str(data.get("tenant_id") or "").strip():
+                if target_user is not None and getattr(target_user, "tenant_id", None):
+                    data["tenant_id"] = str(target_user.tenant_id)
+                else:
+                    data["tenant_id"] = target_tenant if not is_global_tenant(target_tenant) else "tenant-default"
+
+            prev_disk = (existing_disk_by_id.get(item_id_str) if item_id_str else None) or (existing_disk_by_ext.get(ext_str) if (target_user and ext_str) else None) or {}
             if raw_profiles_in is None and (target_user or prev_disk):
                 prev_act_p, prev_profs_p, prev_prof_ts = _extract_latest_user_profiles(prev_disk, target_user)
                 if prev_profs_p:
@@ -58610,6 +58774,8 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
             if not is_single:
                 payload_ids = {str(d.get("id")) for d in processed_items_data if d.get("id") is not None}
                 for uid in list(updated_dict.keys()):
+                    if not _tenant_owns_record(updated_dict[uid].get("tenant_id"), target_tenant):
+                        continue
                     if uid not in payload_ids and updated_dict[uid].get("role") != "admin" and str(uid) != "admin":
                         del updated_dict[uid]
 
@@ -58667,7 +58833,14 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
         except Exception as e_dp_adm:
             print(f"[Save Users DeskPhone Sync Warning]: {e_dp_adm}")
 
-        return {"status": "success", "users": new_users_out}
+        if is_global_tenant(target_tenant):
+            response_users = new_users_out
+        else:
+            response_users = [
+                u for u in new_users_out
+                if isinstance(u, dict) and _tenant_owns_record(u.get("tenant_id"), target_tenant)
+            ]
+        return {"status": "success", "users": response_users}
     except HTTPException:
         raise
     except Exception as e:
@@ -62411,6 +62584,27 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Çoklu Müşteri (Multi-Tenant) Global Dahili Önerisi, Kullanıcı Kayıt İzolasyonu & Rol Bazlı Tenant Seçici Yetkisi",
+                "summary": "Yeni tenant içinde kullanıcı eklerken tüm sistemdeki boş dahili numarasını (GET /api/settings/users/next-extension) otomatik atama sağlandı; POST /api/settings/users yanıtındaki çapraz tenant kullanıcı sızıntısı ve istemci-tarafı ID çakışması kapatıldı; kullanıcı düzenlerken üst bar Tenant Seçicisinin kaybolmasına yol açan oturum ezilme hatası giderildi ve Tenant Seçici rol bazlı (tenant_switcher:access) yetkiye bağlandı.",
+                "features": [
+                    {
+                        "category": "Çoklu Müşteri (Multi-Tenant)",
+                        "title": "Global Boş Dahili Önerisi & Çapraz Tenant Çakışma Koruması",
+                        "desc": "GET /api/settings/users/next-extension tüm tenant'lardaki kullanıcı, kuyruk, çalma grubu ve konferans numaralarını tarayarak boş ilk dahiliyi önerir; yeni kullanıcılar sahte ID olmadan kaydedilir ve POST yanıtı yalnızca aktif tenant kullanıcılarını döndürür."
+                    },
+                    {
+                        "category": "Roller & Üst Bar",
+                        "title": "Rol Bazlı Tenant Seçici Yetkisi (tenant_switcher:access) & Oturum Koruması",
+                        "desc": "Üst bar Müşteri (Tenant) Seçici artık Roller ekranından yönetilebilir; tek tenant varken gizli kalma kuralı korunur ve başka bir kullanıcının düzenlenmesi mevcut oturumun tenant bilgisini ezmez."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.38",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Rol Düzenleme Zombi Yetki Temizliği, Özel/Supervisor Rol Silme & Kesin Menü İzolasyonu",
                 "summary": "Rol düzenlenirken eski gizli/alias yetkilerin (*, system_settings, rag, rules vb.) silinmeden kalması giderildi; DELETE /api/settings/roles/{id} ile admin dışındaki tüm rollerin silinebilmesi sağlandı ve sol menüdeki çapraz yetki sızıntıları (users->pbx_board/bulk_config, omnichannel->chatbot vb.) tamamen kapatıldı.",
                 "features": [
