@@ -4481,11 +4481,11 @@ export default function Home() {
       if (!isFeatureLicensed(feat)) return false;
       if (
         currentUser?.role === "admin" ||
-        !Array.isArray(currentRolePermissions) ||
-        currentRolePermissions.includes("*")
+        (Array.isArray(currentRolePermissions) && currentRolePermissions.includes("*"))
       ) {
         return true;
       }
+      if (!Array.isArray(currentRolePermissions)) return false;
       if (hasGranularRep) {
         return currentRolePermissions.some((p) => p === feat || p.startsWith(`${feat}:`));
       }
@@ -4496,10 +4496,10 @@ export default function Home() {
   })();
 
   const allTopbarFeatureCatalog = [
-    { id: "pbx-board", group: "Panolar & Canlı İzleme", label: "Santral Panosu", shortLabel: "Santral", icon: Server, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && hasPermPrefix("pbx_board", "system_status", "pbx", "users") },
+    { id: "pbx-board", group: "Panolar & Canlı İzleme", label: "Santral Panosu", shortLabel: "Santral", icon: Server, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && hasPermPrefix("pbx_board") },
     { id: "dashboard", group: "Panolar & Canlı İzleme", label: "Gerçek Zamanlı AI Pano", shortLabel: "AI Pano", icon: Activity, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && hasPermPrefix("dashboard") },
     { id: "wallboard", group: "Panolar & Canlı İzleme", label: "Temsilci İzleme Paneli", shortLabel: "Temsilci İzleme", icon: Monitor, allowed: hasPermPrefix("wallboard") },
-    { id: "realtime-calls", group: "Panolar & Canlı İzleme", label: "Gerçek Zamanlı Çağrı İzleme", shortLabel: "Canlı Çağrılar", icon: PhoneCall, allowed: hasPermPrefix("realtime_calls", "wallboard", "supervisor") },
+    { id: "realtime-calls", group: "Panolar & Canlı İzleme", label: "Gerçek Zamanlı Çağrı İzleme", shortLabel: "Canlı Çağrılar", icon: PhoneCall, allowed: hasPermPrefix("realtime_calls") },
     { id: "call-center", group: "Operasyon & Canlı Ekranlar", label: callPanelMenuLabel, shortLabel: callPanelMenuLabel === "Web Telefon" ? "Web Telefon" : "Çağrı Paneli", icon: Phone, allowed: isAgentOnlyUser || hasPermPrefix("call_panel") },
     { id: "omnichannel", group: "Operasyon & Canlı Ekranlar", label: "Ortak Gelen Kutusu (Omnichannel)", shortLabel: "Omnichannel", icon: MessageSquare, allowed: hasOmnichannelPermission },
     { id: "contacts", group: "Operasyon & Canlı Ekranlar", label: "Rehber Yönetimi", shortLabel: "Rehber", icon: BookOpen, allowed: hasContactsPermission },
@@ -4507,7 +4507,7 @@ export default function Home() {
     { id: "dialer", group: "Operasyon & Canlı Ekranlar", label: "Dış Arama (Dialer)", shortLabel: "Dialer", icon: PhoneCall, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && isFeatureVisibleInMenu("dialer") },
 
     { id: "users", group: "Santral & Yönlendirme", label: "Kullanıcılar", shortLabel: "Kullanıcılar", icon: User, allowed: hasUsersPermission },
-    { id: "bulk-config", group: "Santral & Yönlendirme", label: "Toplu Konfigürasyon Merkezi", shortLabel: "Toplu Ayar", icon: Sliders, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && (isAdminRole || hasPermPrefix("bulk_config", "users", "pbx")) },
+    { id: "bulk-config", group: "Santral & Yönlendirme", label: "Toplu Konfigürasyon Merkezi", shortLabel: "Toplu Ayar", icon: Sliders, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && (isAdminRole || hasPermPrefix("bulk_config")) },
     { id: "ring-groups", group: "Santral & Yönlendirme", label: "Çalma Grupları", shortLabel: "Çalma Grubu", icon: PhoneCall, allowed: hasRingGroupsPermission },
     { id: "acd-queues", group: "Santral & Yönlendirme", label: "ACD Kuyruk Yönetimi", shortLabel: "Kuyruklar", icon: Users, allowed: hasQueuesPermission },
     { id: "qa-triage", group: "Operasyon & Canlı Ekranlar", label: "AI Kalite Triyaj Merkezi", shortLabel: "QA Triyaj", icon: ShieldAlert, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "qa_triage" || p.startsWith("qa_triage:")))) },
@@ -4529,9 +4529,9 @@ export default function Home() {
     { id: "rule-editor", group: "Yapay Zeka & Bilgi", label: "Kural & Senaryo Editörü", shortLabel: "Senaryolar", icon: Sliders, allowed: hasPermPrefix("rules", "rule_editor") },
     { id: "ai-config-assistant", group: "Yapay Zeka & Bilgi", label: "AI Konfigürasyon Asistanı", shortLabel: "AI Asistan", icon: Sparkles, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && hasPermPrefix("ai_config_assistant") },
 
-    { id: "reports-pano", group: "Raporlar, Güvenlik & Sistem", label: "Çağrı Rapor Panosu", shortLabel: "Raporlar", icon: TrendingUp, allowed: hasReportsPermission && isFeatureVisibleInMenu("reports_pano") && (isAdminRole || !Array.isArray(currentRolePermissions) || currentRolePermissions.some(p => p === "reports_pano" || p.startsWith("reports_pano:") || p === "reports:access" || p === "reports")) },
-    { id: "reports-cdr", group: "Raporlar, Güvenlik & Sistem", label: "CDR Çağrı Kayıtları", shortLabel: "CDR", icon: ClipboardList, allowed: hasReportsPermission && isFeatureVisibleInMenu("reports_cdr") && (isAdminRole || !Array.isArray(currentRolePermissions) || currentRolePermissions.some(p => p === "reports_cdr" || p.startsWith("reports_cdr:") || p === "reports:access" || p === "reports")) },
-    { id: "reports-audio", group: "Raporlar, Güvenlik & Sistem", label: "Ses Kayıtları", shortLabel: "Ses Kaydı", icon: Volume2, allowed: hasReportsPermission && isFeatureVisibleInMenu("reports_audio") && (isAdminRole || !Array.isArray(currentRolePermissions) || currentRolePermissions.some(p => p === "reports_audio" || p.startsWith("reports_audio:") || p === "reports:access" || p === "reports")) },
+    { id: "reports-pano", group: "Raporlar, Güvenlik & Sistem", label: "Çağrı Rapor Panosu", shortLabel: "Raporlar", icon: TrendingUp, allowed: hasReportsPermission && allowedReportFeatures.includes("reports_pano") },
+    { id: "reports-cdr", group: "Raporlar, Güvenlik & Sistem", label: "CDR Çağrı Kayıtları", shortLabel: "CDR", icon: ClipboardList, allowed: hasReportsPermission && allowedReportFeatures.includes("reports_cdr") },
+    { id: "reports-audio", group: "Raporlar, Güvenlik & Sistem", label: "Ses Kayıtları", shortLabel: "Ses Kaydı", icon: Volume2, allowed: hasReportsPermission && allowedReportFeatures.includes("reports_audio") },
     { id: "troubleshooting", group: "Raporlar, Güvenlik & Sistem", label: "Sorun İnceleme & sngrep", shortLabel: "Sorun İncele", icon: Terminal, allowed: hasPermPrefix("troubleshooting", "sip_debugger", "system_settings") },
     { id: "security", group: "Raporlar, Güvenlik & Sistem", label: "Güvenlik Kalkanı", shortLabel: "Güvenlik", icon: ShieldCheck, allowed: hasPermPrefix("security", "system_settings") },
     { id: "event-logs", group: "Raporlar, Güvenlik & Sistem", label: "Olay Günlükleri", shortLabel: "Loglar", icon: FileText, allowed: hasPermPrefix("logs", "event_logs", "system_settings") },
@@ -4891,11 +4891,11 @@ export default function Home() {
 
           {/* Group 2: Panolar (Tüm Gerçek Zamanlı İzleme Ekranları) */}
           {(() => {
-            const showPbxBoard = isFeatureVisibleInMenu("pbx_board") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "pbx_board" || p.startsWith("pbx_board:") || p === "system_status" || p.startsWith("system_status:") || p === "pbx" || p.startsWith("pbx:") || p.startsWith("users:"))));
-            const showWallboard = isFeatureVisibleInMenu("wallboard") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "wallboard" || p.startsWith("wallboard:"))));
-            const showRealtimeCallsBtn = isFeatureVisibleInMenu("realtime_calls") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "realtime_calls" || p.startsWith("realtime_calls:") || p === "wallboard" || p.startsWith("wallboard:") || p.startsWith("supervisor:"))));
-            const showAiDashboard = isFeatureVisibleInMenu("dashboard") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "dashboard" || p.startsWith("dashboard:"))));
-            const showSystemStatus = currentUser?.role === "admin" || hasPermPrefix("system_status", "system_settings");
+            const showPbxBoard = isFeatureVisibleInMenu("pbx_board") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "*" || p === "pbx_board" || p.startsWith("pbx_board:"))));
+            const showWallboard = isFeatureVisibleInMenu("wallboard") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "*" || p === "wallboard" || p.startsWith("wallboard:"))));
+            const showRealtimeCallsBtn = isFeatureVisibleInMenu("realtime_calls") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "*" || p === "realtime_calls" || p.startsWith("realtime_calls:"))));
+            const showAiDashboard = isFeatureVisibleInMenu("dashboard") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "*" || p === "dashboard" || p.startsWith("dashboard:"))));
+            const showSystemStatus = currentUser?.role === "admin" || hasPermPrefix("system_status");
             if (!showPbxBoard && !showWallboard && !showRealtimeCallsBtn && !showAiDashboard && !showSystemStatus) return null;
             return (
               <div className={`aida-sidebar-group flex flex-col gap-1 ${sidebarGroupDividerCls}`}>
@@ -5197,7 +5197,7 @@ export default function Home() {
                 </button>
               )}
 
-              {isFeatureVisibleInMenu("omnichannel_chatbot") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("omnichannel_chatbot:") || p === "omnichannel:access" || p.startsWith("ai_agents:")))) && (
+              {isFeatureVisibleInMenu("omnichannel_chatbot") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "*" || p.startsWith("omnichannel_chatbot:")))) && (
                 <button
                   onClick={() => setActiveTab("omnichannel-chatbot")}
                   aria-current={activeTab === "omnichannel-chatbot" ? "page" : undefined}
@@ -5278,7 +5278,7 @@ export default function Home() {
             hasTrunksPermission ||
             hasAnnouncementsPermission ||
             hasAutoprovisionPermission ||
-            ((isAdminRole || hasPermPrefix("bulk_config", "users", "pbx")) && isFeatureVisibleInMenu("bulk_config")) ||
+            ((isAdminRole || hasPermPrefix("bulk_config")) && isFeatureVisibleInMenu("bulk_config")) ||
             hasCallPickupPermission ||
             hasSubscriberGroupsPermission ||
             hasConferencesPermission ||
@@ -5461,7 +5461,7 @@ export default function Home() {
                 </button>
               )}
 
-              {(isAdminRole || hasPermPrefix("bulk_config", "users", "pbx")) && isFeatureVisibleInMenu("bulk_config") && (
+              {(isAdminRole || hasPermPrefix("bulk_config")) && isFeatureVisibleInMenu("bulk_config") && (
                 <button
                   onClick={() => setActiveTab("bulk-config")}
                   aria-current={activeTab === "bulk-config" ? "page" : undefined}
@@ -5659,7 +5659,8 @@ export default function Home() {
             const visibleReportItems = hasReportsPermission
               ? allReportMenuItems.filter(({ feat }) => {
                   if (!isFeatureVisibleInMenu(feat)) return false;
-                  if (currentUser?.role === "admin" || !Array.isArray(currentRolePermissions) || currentRolePermissions.includes("*")) return true;
+                  if (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.includes("*"))) return true;
+                  if (!Array.isArray(currentRolePermissions)) return false;
                   if (hasGranularReportPerms) {
                     return currentRolePermissions.some(
                       (p) => p === feat || p.startsWith(`${feat}:`)
@@ -5843,7 +5844,7 @@ export default function Home() {
               </button>
               )}
 
-              {(currentUser?.role === "admin" || hasPermPrefix("logs", "event_logs", "system_settings")) && (
+              {(currentUser?.role === "admin" || hasPermPrefix("logs", "event_logs")) && (
               <button
                 onClick={() => setActiveTab("event-logs")}
                 aria-current={activeTab === "event-logs" ? "page" : undefined}
@@ -5859,7 +5860,7 @@ export default function Home() {
               </button>
               )}
 
-              {(currentUser?.role === "admin" || hasPermPrefix("troubleshooting", "sip_debugger", "system_settings")) && (
+              {(currentUser?.role === "admin" || hasPermPrefix("troubleshooting", "sip_debugger")) && (
               <button
                 onClick={() => setActiveTab("troubleshooting")}
                 aria-current={activeTab === "troubleshooting" || activeTab === "sip-debugger" ? "page" : undefined}

@@ -14970,7 +14970,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.37"
+CURRENT_SYSTEM_VERSION = "v3.16.38"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -59126,10 +59126,11 @@ async def new_save_roles_endpoint(payload: Union[List[RoleSchema], RoleSchema], 
         items_list = [payload] if is_single else payload
 
         seen_payload_codes = set()
+        seen_payload_names = set()
         for item in items_list:
             data = item.model_dump() if hasattr(item, "model_dump") else item
-            check_name_uniqueness(data.get("name"), "roles", data.get("id"), label="Rol")
             c_norm = str(data.get("role_code") or "").strip().lower()
+            n_norm = str(data.get("name") or "").strip().lower()
             if c_norm:
                 if c_norm in seen_payload_codes:
                     raise HTTPException(
@@ -59137,6 +59138,13 @@ async def new_save_roles_endpoint(payload: Union[List[RoleSchema], RoleSchema], 
                         detail=f"'{c_norm}' rol kodu zaten kullanımda. Lütfen benzersiz bir rol kodu girin veya mevcut rolü düzenleyin."
                     )
                 seen_payload_codes.add(c_norm)
+            if n_norm:
+                if n_norm in seen_payload_names:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"'{data.get('name')}' isimli Rol zaten sistemde mevcut. Lütfen farklı bir isim giriniz."
+                    )
+                seen_payload_names.add(n_norm)
 
         result = await db.execute(select(SystemRole))
         existing_roles_db = result.scalars().all()
@@ -59146,11 +59154,19 @@ async def new_save_roles_endpoint(payload: Union[List[RoleSchema], RoleSchema], 
         if is_single and items_list:
             s_data = items_list[0].model_dump() if hasattr(items_list[0], "model_dump") else items_list[0]
             s_code = str(s_data.get("role_code") or "").strip().lower()
-            if not s_data.get("id") and s_code in existing_by_code:
+            s_name = str(s_data.get("name") or "").strip().lower()
+            s_id = s_data.get("id")
+            if not s_id and s_code in existing_by_code:
                 raise HTTPException(
                     status_code=400,
                     detail=f"'{s_code}' rol kodu zaten kullanımda. Lütfen benzersiz bir rol kodu girin veya mevcut rolü düzenleyin."
                 )
+            for er in existing_roles_db:
+                if str(er.name or "").strip().lower() == s_name and str(er.id) != str(s_id):
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"'{er.name}' isimli Rol zaten sistemde mevcut. Lütfen farklı bir isim giriniz."
+                    )
 
         
         payload_role_ids = set()
@@ -59214,7 +59230,7 @@ async def new_save_roles_endpoint(payload: Union[List[RoleSchema], RoleSchema], 
                 
         if not is_single:
             for r in existing_roles_db:
-                if r.id not in payload_role_ids and r.role_code not in ["admin", "superadmin", "agent", "supervisor", "manager"]:
+                if r.id not in payload_role_ids and str(r.role_code or "").strip().lower() not in ["admin", "superadmin"]:
                     await db.delete(r)
                     changes.append({
                         "action": "DELETED",
@@ -59271,8 +59287,8 @@ async def delete_single_role_endpoint(role_id: int, user_info: dict = Depends(ge
         res = await db.execute(select(SystemRole).where(SystemRole.id == role_id))
         r = res.scalars().first()
         if r:
-            if r.role_code in ["admin", "superadmin", "agent", "supervisor", "manager"]:
-                raise HTTPException(status_code=400, detail="Sistem varsayılan rolü silinemez.")
+            if str(r.role_code or "").strip().lower() in ["admin", "superadmin"]:
+                raise HTTPException(status_code=400, detail="Sistem yönetici rolü silinemez.")
             deleted_role_name = r.name or r.role_code or str(role_id)
             await db.delete(r)
             await db.commit()
@@ -62392,9 +62408,30 @@ async def get_system_version_info():
             {
                 "version": CURRENT_SYSTEM_VERSION,
                 "commit_hash": live_commit,
-                "release_date": "15 Aralık 2026",
+                "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Rol Düzenleme Zombi Yetki Temizliği, Özel/Supervisor Rol Silme & Kesin Menü İzolasyonu",
+                "summary": "Rol düzenlenirken eski gizli/alias yetkilerin (*, system_settings, rag, rules vb.) silinmeden kalması giderildi; DELETE /api/settings/roles/{id} ile admin dışındaki tüm rollerin silinebilmesi sağlandı ve sol menüdeki çapraz yetki sızıntıları (users->pbx_board/bulk_config, omnichannel->chatbot vb.) tamamen kapatıldı.",
+                "features": [
+                    {
+                        "category": "Roller & RBAC",
+                        "title": "Zombi Yetki Taşınmasının Kaldırılması & Gerçek Rol Silme",
+                        "desc": "RoleSettings artık rol güncellerken yalnızca seçili izinleri kaydeder (eski '*' veya alias izinleri taşımaz) ve silme işleminde doğrudan DELETE /api/settings/roles/{id} çağırır; admin/superadmin dışındaki tüm roller güvenle silinebilir."
+                    },
+                    {
+                        "category": "Sol Menü İzolasyonu",
+                        "title": "Her Ekran Yalnızca Kendi İzniyle Görünür",
+                        "desc": "Santral Panosu, Canlı Çağrı İzleme, AI Chatbot, Toplu Konfigürasyon ve Raporlar ekranlarının başka izinlerden dolaylı olarak açılması engellendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.37",
+                "commit_hash": live_commit,
+                "release_date": "15 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Kısıtlı Özel Rol (RBAC) Tam İzolasyonu & Fail-Closed Yetki Denetimi",
                 "summary": "Özel roller ve düzenlenmiş supervisor/agent rollerinin yetkilerinin backend başlangıcında varsayılan izinlerle ezilmesi, tek rapor seçilince 22 raporun otomatik eklenmesi, çakışan rol koduyla mevcut rolün üzerine yazılması ve alt ekranlardaki fail-open yetki açıkları kalıcı olarak giderildi.",
                 "features": [

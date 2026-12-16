@@ -345,62 +345,12 @@ export const normalizeRolePermissionsList = (rawPerms = []) => {
     perms = Array.from(new Set([...perms, "profile_settings:access"]));
   }
 
-  // Reports granular sub-permissions fallback if role has legacy reports:access
-  const hasLegacyReports = perms.includes("reports:access") || perms.includes("reports");
-  const hasGranularReportPerm = perms.some((p) => p.startsWith("reports_"));
-  if (hasLegacyReports && !hasGranularReportPerm) {
-    const allReportAccessCodes = REPORT_FEATURE_IDS.map((id) => `${id}:access`);
-    perms = Array.from(new Set([...perms, ...allReportAccessCodes]));
-  }
-
-  // Tenants permission fallback from tenant_license
-  const hasTenantsPerm = perms.some((p) => p.startsWith("tenants:"));
-  if (!hasTenantsPerm) {
-    if (perms.includes("tenant_license:read")) perms.push("tenants:read");
-    if (perms.includes("tenant_license:write")) perms.push("tenants:write");
-    if (perms.includes("tenant_license:delete")) perms.push("tenants:delete");
-  }
-
   // Troubleshooting permission fallback from legacy sip_debugger
   if (
     !perms.includes("troubleshooting:access") &&
     (perms.includes("sip_debugger:access") || perms.includes("sip_debugger"))
   ) {
     perms.push("troubleshooting:access");
-  }
-
-  // Bulk Configuration permission fallback from users / pbx
-  const hasBulkConfigPerm = perms.some((p) => p.startsWith("bulk_config:"));
-  if (!hasBulkConfigPerm) {
-    if (perms.includes("users:read") || perms.includes("pbx:read")) {
-      perms.push("bulk_config:read");
-    }
-    if (perms.includes("users:write") || perms.includes("pbx:write")) {
-      perms.push("bulk_config:write");
-    }
-    if (perms.includes("users:delete") || perms.includes("pbx:delete")) {
-      perms.push("bulk_config:delete");
-    }
-  }
-
-  // External API Management permission fallback from universal_api / pbx
-  const hasApiMgmtPerm = perms.some((p) => p.startsWith("api_management:"));
-  if (!hasApiMgmtPerm) {
-    if (perms.includes("universal_api:read") || perms.includes("pbx:read")) {
-      perms.push("api_management:read");
-    }
-    if (perms.includes("universal_api:write") || perms.includes("pbx:write")) {
-      perms.push("api_management:write");
-    }
-    if (perms.includes("universal_api:delete") || perms.includes("pbx:delete")) {
-      perms.push("api_management:delete");
-    }
-  }
-
-  // Real-time Calls Monitor fallback from wallboard / supervisor
-  const hasRealtimeCallsPerm = perms.some((p) => p.startsWith("realtime_calls:"));
-  if (!hasRealtimeCallsPerm && (perms.includes("wallboard:access") || perms.includes("supervisor:access"))) {
-    perms.push("realtime_calls:read", "realtime_calls:write");
   }
 
   return Array.from(new Set(perms));
@@ -926,22 +876,14 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
     let ok = false;
     try {
       if (editingRole) {
-        // Edit
+        // Edit — strictly save ONLY the currently selected permissions (never carry over stale '*' or legacy aliases)
         const updated = roles.map((r) => {
           if (r.id === editingRole.id) {
             return {
               ...r,
               role_code: trimmedCode,
               name: trimmedName,
-              permissions: Array.from(new Set([
-                ...(r.permissions || []).filter(
-                  (p) =>
-                    p !== "reports:access" &&
-                    p !== "reports" &&
-                    !SYSTEM_FEATURES.some((f) => p.startsWith(f.id + ":"))
-                ),
-                ...syncedSelectedPermissions
-              ])),
+              permissions: syncedSelectedPermissions,
               allowed_breaks: selectedBreaks
             };
           }
@@ -976,10 +918,31 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
   };
 
   const confirmDeleteRole = async () => {
-    if (deleteTargetId) {
-      const filtered = roles.filter((r) => r.id !== deleteTargetId);
-      setRoles(filtered);
-      await handleSaveAll(filtered);
+    if (!deleteTargetId) return;
+    setError("");
+    try {
+      const res = await safeFetch(`/api/settings/roles/${deleteTargetId}`, {
+        method: "DELETE",
+        headers: {
+          "X-User-ID": localStorage.getItem("current_user_id") || "admin"
+        }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.status === "success") {
+        if (Array.isArray(data.roles)) {
+          setRoles(data.roles);
+        } else {
+          setRoles((prev) => prev.filter((r) => r.id !== deleteTargetId));
+        }
+        setSuccess(true);
+        setTimeout(() => setSuccess(false), 3000);
+      } else {
+        setError(data?.detail || data?.message || "Rol silinirken bir hata oluştu.");
+      }
+    } catch (err) {
+      console.error("Rol silinemedi:", err);
+      setError("Rol silinirken sunucu ile iletişim kurulamadı.");
+    } finally {
       setDeleteTargetId(null);
     }
   };
@@ -1248,13 +1211,25 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
                   >
                     <Edit2 size={14} />
                   </button>
-                  <button
-                    onClick={() => handleDeleteRole(r.id)}
-                    title="Rolü Sil"
-                    className="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-rose-200 dark:hover:border-rose-900/50 hover:bg-rose-50/40 dark:hover:bg-rose-950/30 flex items-center justify-center text-xs font-bold transition-all"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  {!["admin", "superadmin"].includes(String(r.role_code || "").toLowerCase()) ? (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRole(r.id)}
+                      title="Rolü Sil"
+                      className="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-rose-200 dark:hover:border-rose-900/50 hover:bg-rose-50/40 dark:hover:bg-rose-950/30 flex items-center justify-center text-xs font-bold transition-all cursor-pointer"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      title="Sistem yönetici rolü silinemez"
+                      className="p-2 text-slate-300 dark:text-slate-700 rounded-xl border border-slate-100 dark:border-slate-800/50 flex items-center justify-center cursor-not-allowed opacity-50"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
               </div>
             );
