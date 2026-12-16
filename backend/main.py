@@ -15166,7 +15166,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.57"
+CURRENT_SYSTEM_VERSION = "v3.16.58"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -30133,6 +30133,9 @@ async def test_ai_task_routing_endpoint(payload: dict, user_info: dict = Depends
             }
             sample_txt = sample_texts.get(test_lang, sample_texts["en"])
             test_user_info = {"tenant_id": target_tenant}
+            route_meta = _resolve_live_translator_tts_route(test_user_info)
+            keys_meta = _resolve_translator_ai_keys(test_user_info)
+            wanted_prov = route_meta.get("provider") or "auto"
             tts_b64, tts_mime, tts_prov = await _synthesize_translator_tts_base64(
                 sample_txt,
                 test_lang,
@@ -30144,12 +30147,27 @@ async def test_ai_task_routing_endpoint(payload: dict, user_info: dict = Depends
                 configured_prov = str(rt_cfg.get("provider") or "auto")
                 configured_mod = str(rt_cfg.get("model") or "")
                 kb_size = round((len(tts_b64) * 3 / 4) / 1024, 1)
+                actual_base = str(tts_prov or "").split("/", 1)[0].strip().lower()
+                fallback_used = wanted_prov not in ("", "auto") and actual_base != wanted_prov
+                warn_note = ""
+                if fallback_used:
+                    key_map = {
+                        "elevenlabs": ("elevenlabs_key", "ElevenLabs"),
+                        "openai": ("openai_key", "OpenAI"),
+                        "gemini": ("gemini_key", "Google Gemini"),
+                    }
+                    km = key_map.get(wanted_prov)
+                    if km and not keys_meta.get(km[0]):
+                        warn_note = f" — Uyarı: {km[1]} API anahtarı tanımlı değil (Ayarlar > AI Sağlayıcılar'dan ekleyebilir veya AI Asistanın TTS motorunu değiştirebilirsiniz); yedek '{tts_prov}' kullanıldı."
+                    else:
+                        warn_note = f" — Uyarı: Seçilen '{wanted_prov}' yanıt vermedi; yedek '{tts_prov}' kullanıldı."
                 return {
                     "status": "success",
                     "latency_ms": ms,
                     "provider_used": tts_prov or configured_prov,
                     "model_used": configured_mod or test_lang.upper(),
-                    "preview": f"Canlı çeviri sesi ({test_lang.upper()}) başarıyla sentezlendi ({kb_size} KB • {tts_prov}).",
+                    "fallback_used": fallback_used,
+                    "preview": f"Canlı çeviri sesi ({test_lang.upper()}) sentezlendi ({kb_size} KB • {tts_prov}){warn_note}",
                     "audio_base64": tts_b64,
                     "audio_mime": tts_mime or "audio/mpeg",
                 }
@@ -63616,6 +63634,27 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Canlı Çeviri API Anahtarı (.env) Çözümleme & TTS Yedek Uyarı Düzeltmesi",
+                "summary": "Canlı Çeviri motorunun backend/.env dosyasındaki API anahtarlarını (GEMINI_API_KEY vb.) okuyamayıp robotik Google Translate TTS yedeğine düşmesi giderildi; seçili TTS sağlayıcısının anahtarı eksikse test ekranında açık uyarı gösterilmesi eklendi.",
+                "features": [
+                    {
+                        "category": "Canlı Çeviri & TTS",
+                        "title": "backend/.env ve Şifreli Anahtar Okuma Düzeltmesi",
+                        "desc": "_resolve_translator_ai_keys artık backend/.env ve kök .env dosyalarındaki GEMINI/OPENAI/GROQ/ELEVENLABS anahtarlarını da okuyarak Google Gemini 2.5 Native TTS'i anında devreye alır."
+                    },
+                    {
+                        "category": "Canlı Çeviri & TTS",
+                        "title": "TTS Yedek (Fallback) Neden Bildirimi",
+                        "desc": "Seçilen ElevenLabs/OpenAI/Gemini sağlayıcısının API anahtarı yoksa veya hata verirse Test ekranında ve loglarda hangi sağlayıcıya neden düşüldüğü açıkça bildirilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.57",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Canlı Çeviri Konuşma Ritmi Profilleri, Bas-Konuş Modu & Bağlamlı Çeviri",
                 "summary": "Web Telefon Canlı Çeviri paneline anlık Ritim seçici (Doğal 1.4 sn, Hızlı 0.8 sn, Uzun Okuma 2.2 sn, Bas-Konuş Manuel) ve önceki cümle bağlamıyla tutarlı çeviri motoru eklendi. Uzun metin okurken nefes/virgül duraksamalarında cümlelerin bölünmesi giderildi.",
                 "features": [
@@ -72056,12 +72095,24 @@ def _split_tts_chunks(text: str, max_len: int = 190) -> list[str]:
 
 
 def _resolve_translator_ai_keys(user_info: Optional[dict] = None) -> dict:
-    """Resolves Google/Gemini, Groq, OpenAI, and ElevenLabs API keys across tenant & global settings."""
+    """Resolves Google/Gemini, Groq, OpenAI, and ElevenLabs API keys across tenant settings, global settings, env, and .env files."""
     target_tenant = (user_info or {}).get("tenant_id") or "tenant-default"
     tenant_prov = {}
     if isinstance(settings_db.get("tenant_ai_providers"), dict):
         tenant_prov = settings_db["tenant_ai_providers"].get(target_tenant) or {}
     global_prov = settings_db.get("ai_providers", {}) if isinstance(settings_db.get("ai_providers"), dict) else {}
+
+    def _dec(val) -> str:
+        s = str(val or "").strip()
+        if not s:
+            return ""
+        if s.startswith("ENC_V1:"):
+            try:
+                from backend.services.crypto_vault import decrypt_secret
+                return str(decrypt_secret(s) or "").strip()
+            except Exception:
+                return ""
+        return s
 
     # Also check any other tenant entry if default is empty
     any_tenant_google = ""
@@ -72071,45 +72122,75 @@ def _resolve_translator_ai_keys(user_info: Optional[dict] = None) -> dict:
     if isinstance(settings_db.get("tenant_ai_providers"), dict):
         for _, tp in settings_db["tenant_ai_providers"].items():
             if isinstance(tp, dict):
-                any_tenant_google = any_tenant_google or tp.get("google_api_key") or tp.get("gemini_api_key") or ""
-                any_tenant_groq = any_tenant_groq or tp.get("groq_api_key") or ""
-                any_tenant_openai = any_tenant_openai or tp.get("openai_api_key") or ""
-                any_tenant_el = any_tenant_el or tp.get("elevenlabs_api_key") or ""
+                any_tenant_google = any_tenant_google or _dec(tp.get("google_api_key")) or _dec(tp.get("gemini_api_key"))
+                any_tenant_groq = any_tenant_groq or _dec(tp.get("groq_api_key"))
+                any_tenant_openai = any_tenant_openai or _dec(tp.get("openai_api_key"))
+                any_tenant_el = any_tenant_el or _dec(tp.get("elevenlabs_api_key"))
+
+    # Read backend/.env and project-root/.env as fallback (matches _resolve_tts_provider_keys)
+    env_file_map = {"google": "", "groq": "", "openai": "", "elevenlabs": ""}
+    for env_path in (os.path.join(BASE_DIR, ".env"), os.path.join(BASE_DIR, "..", ".env")):
+        if os.path.exists(env_path):
+            try:
+                with open(env_path, "r", encoding="utf-8", errors="ignore") as ef:
+                    for line in ef:
+                        s_line = line.strip()
+                        if not s_line or s_line.startswith("#") or "=" not in s_line:
+                            continue
+                        k, v = s_line.split("=", 1)
+                        k = k.strip()
+                        v = v.strip().strip('"').strip("'")
+                        if not v:
+                            continue
+                        if k in ("GEMINI_API_KEY", "GOOGLE_API_KEY") and not env_file_map["google"]:
+                            env_file_map["google"] = v
+                        elif k == "GROQ_API_KEY" and not env_file_map["groq"]:
+                            env_file_map["groq"] = v
+                        elif k == "OPENAI_API_KEY" and not env_file_map["openai"]:
+                            env_file_map["openai"] = v
+                        elif k == "ELEVENLABS_API_KEY" and not env_file_map["elevenlabs"]:
+                            env_file_map["elevenlabs"] = v
+            except Exception:
+                pass
 
     raw_gemini_key = (
-        tenant_prov.get("google_api_key")
-        or tenant_prov.get("gemini_api_key")
-        or global_prov.get("google_api_key")
-        or global_prov.get("gemini_api_key")
+        _dec(tenant_prov.get("google_api_key"))
+        or _dec(tenant_prov.get("gemini_api_key"))
+        or _dec(global_prov.get("google_api_key"))
+        or _dec(global_prov.get("gemini_api_key"))
         or any_tenant_google
-        or settings_db.get("gemini_api_key")
-        or os.getenv("GEMINI_API_KEY")
-        or os.getenv("GOOGLE_API_KEY")
+        or _dec(settings_db.get("gemini_api_key"))
+        or (os.getenv("GEMINI_API_KEY") or "").strip()
+        or (os.getenv("GOOGLE_API_KEY") or "").strip()
+        or env_file_map["google"]
         or ""
     ).strip()
     gemini_key = raw_gemini_key if raw_gemini_key.startswith("AIza") else ""
 
     groq_key = (
-        tenant_prov.get("groq_api_key")
-        or global_prov.get("groq_api_key")
+        _dec(tenant_prov.get("groq_api_key"))
+        or _dec(global_prov.get("groq_api_key"))
         or any_tenant_groq
-        or os.getenv("GROQ_API_KEY")
+        or (os.getenv("GROQ_API_KEY") or "").strip()
+        or env_file_map["groq"]
         or ""
     ).strip()
 
     openai_key = (
-        tenant_prov.get("openai_api_key")
-        or global_prov.get("openai_api_key")
+        _dec(tenant_prov.get("openai_api_key"))
+        or _dec(global_prov.get("openai_api_key"))
         or any_tenant_openai
-        or os.getenv("OPENAI_API_KEY")
+        or (os.getenv("OPENAI_API_KEY") or "").strip()
+        or env_file_map["openai"]
         or ""
     ).strip()
 
     elevenlabs_key = (
-        tenant_prov.get("elevenlabs_api_key")
-        or global_prov.get("elevenlabs_api_key")
+        _dec(tenant_prov.get("elevenlabs_api_key"))
+        or _dec(global_prov.get("elevenlabs_api_key"))
         or any_tenant_el
-        or os.getenv("ELEVENLABS_API_KEY")
+        or (os.getenv("ELEVENLABS_API_KEY") or "").strip()
+        or env_file_map["elevenlabs"]
         or ""
     ).strip()
 
@@ -72388,6 +72469,7 @@ async def _synthesize_translator_tts_base64(text: str, lang_code: str = "tr", us
             )
             if r.status_code == 200 and r.content:
                 return base64.b64encode(r.content).decode("utf-8"), "audio/mpeg", f"elevenlabs/{el_model}{agent_suffix}"
+            print(f"[LiveTranslator ElevenLabs TTS HTTP {r.status_code}] voice={voice_id} model={el_model}: {r.text[:220]}")
             # If flash model not enabled on legacy plan, retry multilingual v2 once
             if el_model != "eleven_multilingual_v2":
                 r2 = await client.post(
@@ -72402,6 +72484,7 @@ async def _synthesize_translator_tts_base64(text: str, lang_code: str = "tr", us
                 )
                 if r2.status_code == 200 and r2.content:
                     return base64.b64encode(r2.content).decode("utf-8"), "audio/mpeg", f"elevenlabs/multilingual_v2{agent_suffix}"
+                print(f"[LiveTranslator ElevenLabs Retry HTTP {r2.status_code}] voice={voice_id}: {r2.text[:220]}")
         except Exception as el_err:
             print(f"[LiveTranslator ElevenLabs TTS Fallback]: {el_err}")
         return "", "audio/mpeg", ""
