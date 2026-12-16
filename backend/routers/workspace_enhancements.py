@@ -1319,12 +1319,16 @@ async def get_in_app_notifications(
         })
 
     # E0) Queue Supervisor Targeted Missed-Call Notifications (last 24 hours)
+    qsup_covered_call_ids = set()
+    qsup_covered_phones = set()
     try:
         qsup_key = f"queue_supervisor_missed_notifs::{tenant_key}"
         qsup_items = list(await _load_json_setting(db, qsup_key, list) or [])
         qsup_cutoff = (now_utc - datetime.timedelta(hours=24)).isoformat()
+        qsup_suppress_cutoff = (now_utc - datetime.timedelta(hours=6)).isoformat()
         my_tokens = {t for t in (str(uid or "").strip(), str(ext or "").strip()) if t}
         shown_qsup = 0
+        seen_qsup_dedup = set()
         for qn in qsup_items:
             if not isinstance(qn, dict):
                 continue
@@ -1334,11 +1338,24 @@ async def get_in_app_notifications(
             sup_keys_list = {str(k).strip() for k in (qn.get("supervisor_keys") or []) if str(k).strip()}
             if not (my_tokens & sup_keys_list):
                 continue
+            q_cid = str(qn.get("call_id") or "").strip()
+            q_ext_val = str(qn.get("queue_ext") or "").strip()
+            q_caller_raw = str(qn.get("caller_number") or "").strip()
+            q_norm_p = _normalize_phone_10(q_caller_raw) or q_caller_raw
+            if not q_ts or q_ts >= qsup_suppress_cutoff:
+                if q_cid:
+                    qsup_covered_call_ids.add(q_cid)
+                if q_norm_p:
+                    qsup_covered_phones.add(q_norm_p)
+            dedup_key = f"cid:{q_cid}:{q_ext_val}" if q_cid else f"p:{q_norm_p}:{q_ext_val}:{q_ts[:16]}"
+            if dedup_key in seen_qsup_dedup:
+                continue
+            seen_qsup_dedup.add(dedup_key)
             nid = f"qsup_missed::{qn.get('id') or q_ts}"
             if nid in user_read_ids:
                 continue
-            q_label = str(qn.get("queue_name") or f"Kuyruk {qn.get('queue_ext') or ''}").strip()
-            c_disp = str(qn.get("caller_display") or qn.get("caller_number") or "Bilinmeyen").strip()
+            q_label = str(qn.get("queue_name") or f"Kuyruk {q_ext_val}").strip()
+            c_disp = str(qn.get("caller_display") or q_caller_raw or "Bilinmeyen").strip()
             w_mmss = str(qn.get("wait_mmss") or "00:00").strip()
             r_tr = str(qn.get("reason_tr") or "Cevapsız Kuyruk Çağrısı").strip()
             notifications.append({
@@ -1352,8 +1369,8 @@ async def get_in_app_notifications(
                 "unread": True,
                 "target_tab": "call-center",
                 "target_subtab": "missed",
-                "phone": str(qn.get("caller_number") or ""),
-                "call_id": str(qn.get("call_id") or ""),
+                "phone": q_caller_raw,
+                "call_id": q_cid,
                 "alert_sound": True,
             })
             shown_qsup += 1
@@ -1379,6 +1396,8 @@ async def get_in_app_notifications(
         if is_ah_mc and not is_privileged and ext and ah_target_ext and ah_target_ext != ext:
             continue
         norm_p = _normalize_phone_10(mc.caller_number) or mc.caller_number
+        if str(mc.id) in qsup_covered_call_ids or (norm_p and norm_p in qsup_covered_phones):
+            continue
         if norm_p in seen_missed_phones:
             continue
         claim_entry = claims_map.get(norm_p)

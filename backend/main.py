@@ -15074,7 +15074,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.52"
+CURRENT_SYSTEM_VERSION = "v3.16.53"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -36111,13 +36111,34 @@ async def send_queue_missed_call_supervisor_notification(
         if not q_ext_s and not queue_cfg:
             return
 
-        # Deduplicate repeated /api/calls/end calls for the same call_id
+        # Atomically deduplicate concurrent AMI QueueCallerAbandon + /api/calls/end calls
+        # BEFORE the first `await` to eliminate any event-loop race condition (1 email, 1 bell, 1 WA).
         now_ts = _t_mod.time()
-        for k_old in [k for k, v in _queue_missed_notify_dedup.items() if now_ts - v > 300]:
+        for k_old in [
+            k for k, v in _queue_missed_notify_dedup.items()
+            if (k.startswith("qmc_caller:") and now_ts - v > 20) or (not k.startswith("qmc_caller:") and now_ts - v > 300)
+        ]:
             _queue_missed_notify_dedup.pop(k_old, None)
-        cid_key = f"qmc:{call_id}:{q_ext_s}"
-        if cid_key in _queue_missed_notify_dedup:
+
+        cid_clean = str(call_id or "").strip()
+        cid_key = f"qmc:{cid_clean}:{q_ext_s}" if cid_clean else ""
+        caller_digits = re.sub(r"\D", "", caller_s)
+        caller_norm = caller_digits[-10:] if len(caller_digits) >= 10 else caller_digits
+        caller_key = f"qmc_caller:{q_ext_s}:{caller_norm}" if caller_norm else ""
+
+        if (cid_key and cid_key in _queue_missed_notify_dedup) or (caller_key and caller_key in _queue_missed_notify_dedup):
             return
+
+        if cid_key:
+            _queue_missed_notify_dedup[cid_key] = now_ts
+        if caller_key:
+            _queue_missed_notify_dedup[caller_key] = now_ts
+
+        def _release_dedup():
+            if cid_key:
+                _queue_missed_notify_dedup.pop(cid_key, None)
+            if caller_key:
+                _queue_missed_notify_dedup.pop(caller_key, None)
 
         # Resolve latest queue config (DB first so supervisors, notify_missed_calls & channels are always fresh)
         resolved_q = dict(queue_cfg) if isinstance(queue_cfg, dict) else None
@@ -36142,6 +36163,7 @@ async def send_queue_missed_call_supervisor_notification(
                     break
 
         if not resolved_q or not bool(resolved_q.get("notify_missed_calls", False)):
+            _release_dedup()
             return
 
         # Respect per-queue Short Abandon threshold inside notifier as well (covers both AMI abandon & end_call)
@@ -36149,6 +36171,7 @@ async def send_queue_missed_call_supervisor_notification(
             try:
                 sa_thr_q = max(1, int(resolved_q.get("short_abandon_threshold_sec") or 10))
                 if bool(resolved_q.get("short_abandon_exclude_callback", True)) and int(wait_sec or 0) < sa_thr_q:
+                    _release_dedup()
                     return
             except Exception:
                 pass
@@ -36239,8 +36262,6 @@ async def send_queue_missed_call_supervisor_notification(
                 u_cfg.get("follow_me"),
             )
 
-        _queue_missed_notify_dedup[cid_key] = now_ts
-
         # Resolve caller name from contacts / internal users
         caller_name = ""
         try:
@@ -36282,7 +36303,9 @@ async def send_queue_missed_call_supervisor_notification(
                     cutoff_iso = (now_utc - datetime.timedelta(hours=24)).isoformat()
                     cleaned = [
                         it for it in existing_list
-                        if isinstance(it, dict) and str(it.get("timestamp") or "") >= cutoff_iso
+                        if isinstance(it, dict)
+                        and str(it.get("timestamp") or "") >= cutoff_iso
+                        and not (cid_clean and str(it.get("call_id") or "").strip() == cid_clean and str(it.get("queue_ext") or "").strip() == q_ext_s)
                     ]
                     notif_entry = {
                         "id": f"{call_id or uuid.uuid4().hex[:10]}_{q_ext_s}",
@@ -63448,6 +63471,27 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kuyruk Kayıp Çağrı Bildirimlerinde Tekilleştirme (1 Çağrı = 1 Bildirim & 1 E-Posta)",
+                "summary": "AMI QueueCallerAbandon ve çağrı sonu akışlarının aynı anda tetiklenmesinden kaynaklanan çift e-posta/çift bildirim yarış durumu (race condition) giderildi ve Bildirim Merkezindeki genel cevapsız çağrı satırı ile çakışma önlendi.",
+                "features": [
+                    {
+                        "category": "ACD Kuyruk & Bildirimler",
+                        "title": "Atomik Çoklu Kanal Tekilleştirme",
+                        "desc": "Kuyruk kayıp çağrılarında bildirim kilidi ilk veritabanı sorgusundan önce atomik olarak alınarak her kayıp çağrı için tam 1 bildirim, 1 e-posta ve 1 WhatsApp gönderimi garanti altına alındı."
+                    },
+                    {
+                        "category": "Bildirim Merkezi",
+                        "title": "Kuyruk ve Genel Cevapsız Bildirim Tekilleştirmesi",
+                        "desc": "Kuyruk Cevapsız Çağrı bildirimi gösterilen çağrılar için genel 'Geri Dönüş Bekleyen Cevapsız Çağrı' kopyası gizlenerek tek satırda temiz bildirim sunulması sağlandı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.52",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Kuyruk Kurallarının Sol Sekmeye Taşınması & Çoklu Kanal Cevapsız Çağrı Bildirimi",
                 "summary": "Üyeler & Yöneticiler altındaki 4 kural (Cevapsız Çağrı Bildirimi, Kısa Terk Eşiği, Temsilci Konuşma Metni, Wallboard Eşik Alarmları) sol sekme menüsüne ayrı sekmeler olarak taşındı ve Cevapsız Çağrı Bildirimine Bildirim / E-Posta / WhatsApp çoklu kanal seçimi eklendi.",
                 "features": [
