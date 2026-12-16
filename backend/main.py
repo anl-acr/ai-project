@@ -15074,7 +15074,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.53"
+CURRENT_SYSTEM_VERSION = "v3.16.54"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63471,6 +63471,22 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kuyruk Başlangıç & Sıra Anonslarının Akıcı/Hızlı Seslendirilmesi (v2 Ses Paketi)",
+                "summary": "Kuyruk başlangıç, sıra ve teşekkür anonslarının konuşma hızı çağrı merkezi temposuna uyarlandı (+%15 edge-tts / 1.22x gTTS), ses başı ve sonundaki boş sessizlikler kırpıldı ve Türkçe metinler sadeleştirildi.",
+                "features": [
+                    {
+                        "category": "ACD Kuyruk & Ses Paketi",
+                        "title": "Akıcı Kuyruk Başlangıç Anonsu (v2 Otomatik Yenileme)",
+                        "desc": "Tüm kuyruk anonsları ve rakam sesleri daha akıcı konuşma hızı ve sessizlik kırpma (silenceremove) ile yeniden sentezlenip otomatik olarak güncellenir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.53",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Kuyruk Kayıp Çağrı Bildirimlerinde Tekilleştirme (1 Çağrı = 1 Bildirim & 1 E-Posta)",
                 "summary": "AMI QueueCallerAbandon ve çağrı sonu akışlarının aynı anda tetiklenmesinden kaynaklanan çift e-posta/çift bildirim yarış durumu (race condition) giderildi ve Bildirim Merkezindeki genel cevapsız çağrı satırı ile çakışma önlendi.",
                 "features": [
