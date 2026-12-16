@@ -121,20 +121,36 @@ def _compile_scenario_flow(scenario_flow: dict) -> str:
         "extension": "Dahili",
         "queue": "ACD Kuyruk",
         "ring_group": "Çalma Grubu",
+        "ai_agent": "AI Temsilci",
         "ivr": "IVR / Çağrı Akışı",
         "custom": "Harici / GSM",
         "hangup": "Çağrıyı Sonlandır",
     }
     for dn in dir_nodes:
         dd = dn.get("data", {}) or {}
-        announcement = str(dd.get("announcement") or "Sizi aradığınız kişiye yönlendiriyorum, lütfen hatta kalınız.").strip()
+        inc_users = dd.get("include_users", True) is not False
+        inc_queues = dd.get("include_queues", True) is not False
+        inc_rgs = dd.get("include_ring_groups", True) is not False
+        inc_ais = dd.get("include_ai_agents", True) is not False
+        scope_names = []
+        if inc_users:
+            scope_names.append("personel/dahili")
+        if inc_queues:
+            scope_names.append("kuyruk/birim")
+        if inc_rgs:
+            scope_names.append("çalma grubu")
+        if inc_ais:
+            scope_names.append("diğer AI temsilciler")
+        scope_str = ", ".join(scope_names) if scope_names else "personel/dahili"
+
+        announcement = str(dd.get("announcement") or "Sizi aradığınız kişi veya birime yönlendiriyorum, lütfen hatta kalınız.").strip()
         try:
             max_retries = max(1, min(5, int(dd.get("max_retries") or 3)))
         except Exception:
             max_retries = 3
         not_found_msg = str(
             dd.get("not_found_message")
-            or "Üzgünüm, belirttiğiniz ismi sistem rehberimizde bulamadım. İsim veya soyismini tekrar paylaşabilir misiniz?"
+            or "Üzgünüm, belirttiğiniz kişi veya birimi sistem rehberimizde bulamadım. İsmi veya birim adını tekrar paylaşabilir misiniz?"
         ).strip()
         fb_type = str(dd.get("fallback_type") or "extension").strip().lower()
         fb_target = str(dd.get("fallback_target") or ("1000" if fb_type == "extension" else "")).strip()
@@ -143,26 +159,34 @@ def _compile_scenario_flow(scenario_flow: dict) -> str:
         fb_ann = str(
             dd.get("fallback_announcement")
             or (
-                "Aradığınız kişiyi rehberde bulamadım, iyi günler dilerim."
+                "Aradığınız kişi veya birimi rehberde bulamadım, iyi günler dilerim."
                 if fb_type == "hangup"
-                else "Aradığınız kişiyi rehberde bulamadım, sizi ilgili birimimize aktarıyorum."
+                else "Aradığınız kişi veya birimi rehberde bulamadım, sizi ilgili birimimize aktarıyorum."
             )
         ).strip()
-        compiled_parts.append("\n• İSİMLE DAHİLİ VE PERSONEL REHBERİ TRANSFERİ (AKTİF):")
-        compiled_parts.append("  - Arayan kişi belirli bir temsilcinin, kullanıcının veya personelin adını/soyadını söylediğinde:")
-        compiled_parts.append("    1. YALNIZCA Sistem Dahili Rehberindeki gerçek kayıtlarla ismi/soyismi eşleştir (listede olmayan kişiyi kesinlikle uydurma).")
-        compiled_parts.append(f"    2. Kişi rehberde TEK KAYIT olarak BULUNURSA: Eğer senaryoda aktarma öncesi KVKK/onay veya başka bir soru zorunluluğu varsa ÖNCE o soruyu sor ve müşterinin yanıtını bekle (o turda transfer etiketi YAZMA). Tüm ön onaylar tamamsa müşteriye YALNIZCA TEK VE KISA BİR CÜMLE ile '{announcement}' de ve hemen '[ACTION: TRANSFER:<DAHILI_NO>]' eylemini tetikle (örn: '[ACTION: TRANSFER:1000]'). Aynı yanıtta 'hemen yönlendiriyorum... sizi ... yönlendiriyorum' şeklinde iki kez aktarma cümlesi KESİNLİKLE KURMA!")
-        compiled_parts.append("    2b. ADAŞ / AYNI İSİMDE BİRDEN FAZLA KİŞİ VARSA: Rehberde aynı isim/soyisimde birden fazla kişi varsa (ör. iki farklı 'Anıl Acar') KESİNLİKLE tahmini birine aktarma yapma ve o turda '[ACTION: TRANSFER]' YAZMA! Departman, lokasyon veya dahili numarası farkını belirterek hangisiyle görüşmek istediğini kibarca sor; müşteri seçimini yaptıktan SONRAKİ turda doğru dahilisine aktar.")
-        compiled_parts.append(f"    3. Kişi rehberde BULUNAMAZSA (KRİTİK KURAL — DOĞRUDAN YEDEK HEDEFE AKTARMA!):")
-        compiled_parts.append(f"       - Arayana toplam {max_retries} kez deneme hakkı tanı. İlk başarısızlıkta KESİNLİKLE yedek hedefe aktarma yapma ve [ACTION: TRANSFER] / [ACTION: HANGUP] etiketi KULLANMA.")
-        compiled_parts.append(f"       - 1. ile {max(1, max_retries - 1)}. başarısız denemeler arasında kişiyi bulamadığını açıkça belirt: '{not_found_msg}' ve ismi/soyismi tekrar sor.")
-        compiled_parts.append("       - Arayan yeni bir isim söylediğinde tekrar rehberden kontrol et; bulunursa hemen o kişinin dahilisine aktar.")
+        compiled_parts.append(f"\n• İSİMLE AKILLI REHBER TRANSFERİ (AKTİF — KAPSAM: {scope_str.upper()}):")
+        compiled_parts.append(f"  - Arayan kişi belirli bir {scope_str} adını söylediğinde (ör. 'Anıl Acar', 'Muhasebe', 'Teknik Destek'):")
+        compiled_parts.append("    1. YALNIZCA Sistem Rehberindeki gerçek kayıtlarla eşleştir (listede olmayan kişi, birim veya AI temsilciyi kesinlikle uydurma).")
+        compiled_parts.append(
+            f"    2. Hedef rehberde TEK KAYIT olarak BULUNURSA: Eğer senaryoda aktarma öncesi KVKK/onay veya başka bir soru zorunluluğu varsa ÖNCE o soruyu sor ve müşterinin yanıtını bekle (o turda transfer etiketi YAZMA). "
+            f"Tüm ön onaylar tamamsa müşteriye YALNIZCA TEK VE KISA BİR CÜMLE ile '{announcement}' (birim/kuyruk/AI için birim adını belirterek) de ve hemen şu eylemi tetikle: "
+            f"Dahili/Kuyruk/Çalma Grubu için '[ACTION: TRANSFER:<HEDEF_NO>]' (örn: '[ACTION: TRANSFER:1000]' veya '[ACTION: TRANSFER:600]'); "
+            f"AI Temsilci için '[ACTION: TRANSFER_AI:<AI_ID>]' (örn: '[ACTION: TRANSFER_AI:agent-support]'). "
+            f"Aynı yanıtta 'hemen yönlendiriyorum... sizi ... yönlendiriyorum' şeklinde iki kez aktarma cümlesi KESİNLİKLE KURMA!"
+        )
+        compiled_parts.append("    2b. ADAŞ / AYNI İSİMDE BİRDEN FAZLA KAYIT VARSA: Rehberde aynı isim/soyisimde birden fazla kişi varsa (ör. iki farklı 'Anıl Acar') KESİNLİKLE tahmini birine aktarma yapma ve o turda '[ACTION: TRANSFER]' YAZMA! Departman, lokasyon veya dahili numarası farkını belirterek hangisiyle görüşmek istediğini kibarca sor; müşteri seçimini yaptıktan SONRAKİ turda doğru hedefe aktar.")
+        compiled_parts.append(f"    3. Aranan kişi veya birim rehberde BULUNAMAZSA (KRİTİK KURAL — DOĞRUDAN YEDEK HEDEFE AKTARMA!):")
+        compiled_parts.append(f"       - Arayana toplam {max_retries} kez deneme hakkı tanı. İlk başarısızlıkta KESİNLİKLE yedek hedefe aktarma yapma ve [ACTION: TRANSFER] / [ACTION: TRANSFER_AI] / [ACTION: HANGUP] etiketi KULLANMA.")
+        compiled_parts.append(f"       - 1. ile {max(1, max_retries - 1)}. başarısız denemeler arasında kaydı bulamadığını açıkça belirt: '{not_found_msg}' ve kişi veya birim adını tekrar sor.")
+        compiled_parts.append("       - Arayan yeni bir isim veya birim söylediğinde tekrar rehberden kontrol et; bulunursa hemen o hedefe aktar.")
         if fb_type == "hangup":
-            compiled_parts.append(f"       - YALNIZCA art arda {max_retries} kez aranan kişi rehberde bulunamadığında: '{fb_ann}' diyerek vedalaş ve çağrıyı sonlandır ('[ACTION: HANGUP]').")
+            compiled_parts.append(f"       - YALNIZCA art arda {max_retries} kez aranan hedef rehberde bulunamadığında: '{fb_ann}' diyerek vedalaş ve çağrıyı sonlandır ('[ACTION: HANGUP]').")
         elif fb_type == "ivr":
-            compiled_parts.append(f"       - YALNIZCA art arda {max_retries} kez aranan kişi rehberde bulunamadığında: '{fb_ann}' de ve çağrıyı varsayılan IVR / Çağrı Akışı hedefine ({fb_name}) yönlendir ('[ACTION: TRANSFER_IVR:{fb_target}]').")
+            compiled_parts.append(f"       - YALNIZCA art arda {max_retries} kez aranan hedef rehberde bulunamadığında: '{fb_ann}' de ve çağrıyı varsayılan IVR / Çağrı Akışı hedefine ({fb_name}) yönlendir ('[ACTION: TRANSFER_IVR:{fb_target}]').")
+        elif fb_type == "ai_agent":
+            compiled_parts.append(f"       - YALNIZCA art arda {max_retries} kez aranan hedef rehberde bulunamadığında: '{fb_ann}' de ve çağrıyı varsayılan AI Temsilci hedefine ({fb_name}) aktar ('[ACTION: TRANSFER_AI:{fb_target}]').")
         else:
-            compiled_parts.append(f"       - YALNIZCA art arda {max_retries} kez aranan kişi rehberde bulunamadığında: '{fb_ann}' de ve çağrıyı varsayılan {fb_label} hedefine ({fb_name}) aktar ('[ACTION: TRANSFER:{fb_target}]').")
+            compiled_parts.append(f"       - YALNIZCA art arda {max_retries} kez aranan hedef rehberde bulunamadığında: '{fb_ann}' de ve çağrıyı varsayılan {fb_label} hedefine ({fb_name}) aktar ('[ACTION: TRANSFER:{fb_target}]').")
     kvkk_nodes = [n for n in nodes if n.get("type") == "kvkk"]
     for kn in kvkk_nodes:
         c_text = kn.get("data", {}).get("consent_text", "")
@@ -454,90 +478,207 @@ async def compile_system_prompt(agent: dict = None) -> str:
                     if isinstance(lc, dict) and lc.get("id") and lc.get("name")
                 }
 
-                user_list = []
-                try:
-                    from backend.database.models import SystemUser
-                    async with AsyncSessionLocal() as session:
-                        stmt = select(SystemUser).where(SystemUser.is_active == True)
-                        if eff_tid not in ("all", "global"):
-                            if is_def_tid:
-                                stmt = stmt.where((SystemUser.tenant_id.in_(["tenant-default", "default"])) | (SystemUser.tenant_id.is_(None)))
-                            else:
-                                stmt = stmt.where(SystemUser.tenant_id == eff_tid)
-                        res = await session.execute(stmt)
-                        db_users = res.scalars().all()
-                        if db_users:
-                            for u in db_users:
-                                ext_s = str(getattr(u, "extension", "") or "").strip()
-                                fn_s = str(getattr(u, "full_name", "") or "").strip()
-                                if fn_s and ext_s and any(ch.isdigit() for ch in ext_s):
-                                    d_id = str(getattr(u, "department_id", "") or "").strip()
-                                    l_id = str(getattr(u, "location_id", "") or "").strip()
-                                    user_list.append({
-                                        "full_name": fn_s,
-                                        "extension": ext_s,
-                                        "role": u.role,
-                                        "department": dept_map.get(d_id, ""),
-                                        "location": loc_map.get(l_id, ""),
-                                    })
-                except Exception:
-                    pass
+                # Resolve directory_lookup scope flags (default all enabled for full smart directory)
+                has_dir_node = False
+                dir_node_data = {}
+                current_agent_id = ""
+                if isinstance(agent, dict):
+                    current_agent_id = str(agent.get("id") or "").strip()
+                    _sf_d = agent.get("scenario_flow") or {}
+                    for _dn_it in (_sf_d.get("nodes") or []):
+                        if isinstance(_dn_it, dict) and _dn_it.get("type") == "directory_lookup":
+                            has_dir_node = True
+                            dir_node_data = _dn_it.get("data") or {}
+                            break
 
-                if not user_list:
-                    for u in s_data_all.get("users", []):
-                        if not u.get("is_active", True):
+                inc_users = dir_node_data.get("include_users", True) is not False
+                inc_queues = dir_node_data.get("include_queues", True) is not False
+                inc_rgs = dir_node_data.get("include_ring_groups", True) is not False
+                inc_ais = dir_node_data.get("include_ai_agents", True) is not False
+
+                def _tid_ok(rec_tid: str) -> bool:
+                    rt = str(rec_tid or "tenant-default").strip()
+                    if eff_tid in ("all", "global"):
+                        return True
+                    if is_def_tid:
+                        return rt in ("tenant-default", "default", "")
+                    return rt == eff_tid
+
+                user_list = []
+                if inc_users:
+                    try:
+                        from backend.database.models import SystemUser
+                        async with AsyncSessionLocal() as session:
+                            stmt = select(SystemUser).where(SystemUser.is_active == True)
+                            if eff_tid not in ("all", "global"):
+                                if is_def_tid:
+                                    stmt = stmt.where((SystemUser.tenant_id.in_(["tenant-default", "default"])) | (SystemUser.tenant_id.is_(None)))
+                                else:
+                                    stmt = stmt.where(SystemUser.tenant_id == eff_tid)
+                            res = await session.execute(stmt)
+                            db_users = res.scalars().all()
+                            if db_users:
+                                for u in db_users:
+                                    ext_s = str(getattr(u, "extension", "") or "").strip()
+                                    fn_s = str(getattr(u, "full_name", "") or "").strip()
+                                    if fn_s and ext_s and any(ch.isdigit() for ch in ext_s):
+                                        d_id = str(getattr(u, "department_id", "") or "").strip()
+                                        l_id = str(getattr(u, "location_id", "") or "").strip()
+                                        user_list.append({
+                                            "full_name": fn_s,
+                                            "extension": ext_s,
+                                            "role": u.role,
+                                            "department": dept_map.get(d_id, ""),
+                                            "location": loc_map.get(l_id, ""),
+                                        })
+                    except Exception:
+                        pass
+
+                    if not user_list:
+                        for u in s_data_all.get("users", []):
+                            if not u.get("is_active", True):
+                                continue
+                            if not _tid_ok(u.get("tenant_id")):
+                                continue
+                            ext_s = str(u.get("extension") or "").strip()
+                            fn_s = str(u.get("full_name") or u.get("name") or "").strip()
+                            if fn_s and ext_s and any(ch.isdigit() for ch in ext_s):
+                                d_id = str(u.get("department_id") or "").strip()
+                                l_id = str(u.get("location_id") or "").strip()
+                                user_list.append({
+                                    "full_name": fn_s,
+                                    "extension": ext_s,
+                                    "role": u.get("role"),
+                                    "department": str(u.get("department_name") or dept_map.get(d_id, "") or "").strip(),
+                                    "location": str(u.get("location_name") or loc_map.get(l_id, "") or "").strip(),
+                                })
+
+                # Load ACD Queues (tenant-isolated)
+                queue_list = []
+                if inc_queues:
+                    seen_q_exts = set()
+                    try:
+                        from backend.database.models import PBXQueue
+                        async with AsyncSessionLocal() as session:
+                            q_stmt = select(PBXQueue)
+                            if eff_tid not in ("all", "global"):
+                                if is_def_tid:
+                                    q_stmt = q_stmt.where((PBXQueue.tenant_id.in_(["tenant-default", "default"])) | (PBXQueue.tenant_id.is_(None)))
+                                else:
+                                    q_stmt = q_stmt.where(PBXQueue.tenant_id == eff_tid)
+                            q_res = await session.execute(q_stmt)
+                            for q_obj in q_res.scalars().all():
+                                q_ext = str(getattr(q_obj, "extension", "") or "").strip()
+                                q_name = str(getattr(q_obj, "name", "") or "").strip()
+                                if q_name and q_ext and q_ext not in seen_q_exts:
+                                    seen_q_exts.add(q_ext)
+                                    queue_list.append({
+                                        "name": q_name,
+                                        "extension": q_ext,
+                                        "strategy": str(getattr(q_obj, "strategy", "") or "").strip(),
+                                    })
+                    except Exception:
+                        pass
+                    for q_raw in (s_data_all.get("pbx_queues") or s_data_all.get("queues") or []):
+                        if not isinstance(q_raw, dict) or q_raw.get("is_active") is False:
                             continue
-                        u_tid = str(u.get("tenant_id") or "tenant-default").strip()
-                        if eff_tid not in ("all", "global"):
-                            if is_def_tid and u_tid not in ("tenant-default", "default", ""):
-                                continue
-                            if not is_def_tid and u_tid != eff_tid:
-                                continue
-                        ext_s = str(u.get("extension") or "").strip()
-                        fn_s = str(u.get("full_name") or u.get("name") or "").strip()
-                        if fn_s and ext_s and any(ch.isdigit() for ch in ext_s):
-                            d_id = str(u.get("department_id") or "").strip()
-                            l_id = str(u.get("location_id") or "").strip()
-                            user_list.append({
-                                "full_name": fn_s,
-                                "extension": ext_s,
-                                "role": u.get("role"),
-                                "department": str(u.get("department_name") or dept_map.get(d_id, "") or "").strip(),
-                                "location": str(u.get("location_name") or loc_map.get(l_id, "") or "").strip(),
+                        if not _tid_ok(q_raw.get("tenant_id")):
+                            continue
+                        q_ext = str(q_raw.get("extension") or "").strip()
+                        q_name = str(q_raw.get("name") or "").strip()
+                        if q_name and q_ext and q_ext not in seen_q_exts:
+                            seen_q_exts.add(q_ext)
+                            queue_list.append({
+                                "name": q_name,
+                                "extension": q_ext,
+                                "strategy": str(q_raw.get("strategy") or "").strip(),
                             })
 
-                if user_list:
-                    has_dir_node = False
-                    if isinstance(agent, dict):
-                        _sf_d = agent.get("scenario_flow") or {}
-                        has_dir_node = any(
-                            isinstance(n, dict) and n.get("type") == "directory_lookup"
-                            for n in (_sf_d.get("nodes") or [])
-                        )
+                # Load Ring Groups (tenant-isolated)
+                rg_list = []
+                if inc_rgs:
+                    seen_rg_exts = set()
+                    for rg_raw in (s_data_all.get("ring_groups") or []):
+                        if not isinstance(rg_raw, dict) or rg_raw.get("enabled") is False or rg_raw.get("is_active") is False:
+                            continue
+                        if not _tid_ok(rg_raw.get("tenant_id")):
+                            continue
+                        rg_ext = str(rg_raw.get("extension") or "").strip()
+                        rg_name = str(rg_raw.get("name") or "").strip()
+                        if rg_name and rg_ext and rg_ext not in seen_rg_exts:
+                            seen_rg_exts.add(rg_ext)
+                            rg_list.append({
+                                "name": rg_name,
+                                "extension": rg_ext,
+                                "description": str(rg_raw.get("description") or "").strip(),
+                            })
+
+                # Load Peer AI Agents (tenant-isolated, strictly excluding self to prevent loops)
+                ai_list = []
+                if inc_ais:
+                    seen_ai_ids = set()
+                    for ag_raw in (s_data_all.get("ai_agents") or []):
+                        if not isinstance(ag_raw, dict) or ag_raw.get("is_active") is False:
+                            continue
+                        if not _tid_ok(ag_raw.get("tenant_id")):
+                            continue
+                        ag_id = str(ag_raw.get("id") or "").strip()
+                        ag_name = str(ag_raw.get("name") or "").strip()
+                        if not ag_id or not ag_name or ag_id == current_agent_id or ag_id in seen_ai_ids:
+                            continue
+                        seen_ai_ids.add(ag_id)
+                        ag_role = str(ag_raw.get("role") or ag_raw.get("description") or "").strip()[:120]
+                        ai_list.append({
+                            "id": ag_id,
+                            "name": ag_name,
+                            "role": ag_role,
+                        })
+
+                if user_list or queue_list or rg_list or ai_list:
                     name_groups = {}
                     for u in user_list:
                         k_nm = " ".join(str(u.get("full_name") or "").lower().split())
                         name_groups.setdefault(k_nm, []).append(u)
 
-                    dir_prompt = "\n\n--- SİSTEM DAHİLİ VE PERSONEL REHBERİ (İSİMLE TRANSFER) ---\n"
-                    dir_prompt += "Arayan kişi sistemdeki bir yöneticinin, temsilcinin veya personelin adını/soyadını söyleyerek aktarılmak isterse aşağıdaki rehberden doğru dahili numarasını bul:\n\n"
-                    for u in user_list:
-                        fname = u.get("full_name")
-                        ext = u.get("extension")
-                        role = u.get("role", "temsilci")
-                        dept = u.get("department") or ""
-                        loc = u.get("location") or ""
-                        meta_parts = []
-                        if dept:
-                            meta_parts.append(f"Departman: {dept}")
-                        if loc:
-                            meta_parts.append(f"Lokasyon: {loc}")
-                        if role:
-                            meta_parts.append(f"Görev: {role}")
-                        k_nm = " ".join(str(fname or "").lower().split())
-                        dup_tag = " [AYNI İSİMDE BİRDEN FAZLA KİŞİ]" if len(name_groups.get(k_nm, [])) > 1 else ""
-                        if fname and ext:
-                            dir_prompt += f"• {fname} -> Dahili: {ext} ({', '.join(meta_parts)}){dup_tag}\n"
+                    dir_prompt = "\n\n--- SİSTEM DAHİLİ, BİRİM VE AI TEMSİLCİ REHBERİ (İSİMLE TRANSFER) ---\n"
+                    dir_prompt += "Arayan kişi bir personelin adını/soyadını veya bir departman/kuyruk/çalma grubu/AI temsilci birimini söylediğinde aşağıdaki rehberden doğru hedefi bul:\n\n"
+
+                    if user_list:
+                        dir_prompt += "PERSONEL / DAHİLİLER (Aktarım etiketi: [ACTION: TRANSFER:<DAHILI_NO>]):\n"
+                        for u in user_list:
+                            fname = u.get("full_name")
+                            ext = u.get("extension")
+                            role = u.get("role", "temsilci")
+                            dept = u.get("department") or ""
+                            loc = u.get("location") or ""
+                            meta_parts = []
+                            if dept:
+                                meta_parts.append(f"Departman: {dept}")
+                            if loc:
+                                meta_parts.append(f"Lokasyon: {loc}")
+                            if role:
+                                meta_parts.append(f"Görev: {role}")
+                            k_nm = " ".join(str(fname or "").lower().split())
+                            dup_tag = " [AYNI İSİMDE BİRDEN FAZLA KİŞİ]" if len(name_groups.get(k_nm, [])) > 1 else ""
+                            if fname and ext:
+                                dir_prompt += f"• {fname} -> Dahili: {ext} ({', '.join(meta_parts)}){dup_tag}\n"
+
+                    if queue_list:
+                        dir_prompt += "\nACD KUYRUKLARI / DEPARTMAN BİRİMLERİ (Aktarım etiketi: [ACTION: TRANSFER:<KUYRUK_NO>]):\n"
+                        for q_it in queue_list:
+                            dir_prompt += f"• [Kuyruk] {q_it['name']} -> Hedef: {q_it['extension']}\n"
+
+                    if rg_list:
+                        dir_prompt += "\nÇALMA GRUPLARI / EKİPLER (Aktarım etiketi: [ACTION: TRANSFER:<GRUP_NO>]):\n"
+                        for rg_it in rg_list:
+                            desc_part = f" ({rg_it['description']})" if rg_it.get("description") else ""
+                            dir_prompt += f"• [Çalma Grubu] {rg_it['name']} -> Hedef: {rg_it['extension']}{desc_part}\n"
+
+                    if ai_list:
+                        dir_prompt += "\nDİĞER AI TEMSİLCİLER / UZMAN ASİSTANLAR (Aktarım etiketi: [ACTION: TRANSFER_AI:<AI_ID>]):\n"
+                        for ai_it in ai_list:
+                            role_part = f" ({ai_it['role']})" if ai_it.get("role") else ""
+                            dir_prompt += f"• [AI Temsilci] {ai_it['name']} -> AI_ID: {ai_it['id']}{role_part}\n"
 
                     # Pre-compute exact differentiating attribute for duplicate-name groups so AI asks ONCE with the right question
                     dup_guidance_lines = []
@@ -581,11 +722,19 @@ async def compile_system_prompt(agent: dict = None) -> str:
 
                     dir_prompt += "\nTALİMAT:\n"
                     if has_dir_node:
-                        dir_prompt += "1. Kişi listede TEK KAYIT olarak VARSA: Yukarıdaki senaryo anonsunu YALNIZCA TEK VE KISA BİR CÜMLE ile söyle ve sonuna '[ACTION: TRANSFER:<DAHILI_NO>]' ekle. Aynı yanıt içinde iki kez 'yönlendiriyorum / aktarıyorum' cümlesi KESİNLİKLE KURMA.\n"
+                        dir_prompt += (
+                            "1. Kişi, kuyruk, çalma grubu veya AI temsilci listede TEK KAYIT olarak VARSA: Yukarıdaki senaryo anonsunu YALNIZCA TEK VE KISA BİR CÜMLE ile söyle ve sonuna "
+                            "Dahili/Kuyruk/Çalma Grubu için '[ACTION: TRANSFER:<HEDEF_NO>]', AI Temsilci için '[ACTION: TRANSFER_AI:<AI_ID>]' ekle. "
+                            "Aynı yanıt içinde iki kez 'yönlendiriyorum / aktarıyorum' cümlesi KESİNLİKLE KURMA.\n"
+                        )
                     else:
-                        dir_prompt += "1. Kişi listede TEK KAYIT olarak VARSA: Ön onay/KVKK sorusu varsa önce onu sorup yanıt bekle. Onay gerekmiyorsa veya alındıysa YALNIZCA TEK VE KISA BİR CÜMLE ile 'Sizi [Kullanıcı Adı] kişisine aktarıyorum, lütfen hatta kalınız.' de ve sonuna '[ACTION: TRANSFER:<DAHILI_NO>]' ekle (aynı yanıtta iki kez yönlendiriyorum/aktarıyorum deme).\n"
-                    dir_prompt += "2. AYNI İSİMDE BİRDEN FAZLA KİŞİ VARSA (veya sadece ad söylenip birden fazla kişi eşleşiyorsa): KESİNLİKLE tahmini birine aktarma yapma ve o turda '[ACTION: TRANSFER]' YAZMA! Yukarıdaki ADAŞ AYRIŞTIRMA kuralına göre gerçekten farklı olan bilgiyi (departmanları farklıysa departmanı, aynı departmandaysalar doğrudan dahili numaralarını) TEK SORUDA sor; müşteri seçtikten SONRAKİ turda işlem yap.\n"
-                    dir_prompt += "3. Kişi listede YOKSA: Kesinlikle uydurma dahiliye veya hemen yedek hedefe bağlama! Önce kişiyi rehberde bulamadığını söyleyip senaryodaki deneme hakkı kuralına göre ismi/soyismi tekrar iste; ancak deneme hakkı dolduğunda varsayılan hedefe yönlendir.\n"
+                        dir_prompt += (
+                            "1. Kişi, kuyruk, çalma grubu veya AI temsilci listede TEK KAYIT olarak VARSA: Ön onay/KVKK sorusu varsa önce onu sorup yanıt bekle. "
+                            "Onay gerekmiyorsa veya alındıysa YALNIZCA TEK VE KISA BİR CÜMLE ile 'Sizi [Hedef Adı] birimine/kişisine aktarıyorum, lütfen hatta kalınız.' de ve sonuna "
+                            "Dahili/Kuyruk/Çalma Grubu için '[ACTION: TRANSFER:<HEDEF_NO>]', AI Temsilci için '[ACTION: TRANSFER_AI:<AI_ID>]' ekle.\n"
+                        )
+                    dir_prompt += "2. AYNI İSİMDE BİRDEN FAZLA KİŞİ VARSA (veya sadece ad söylenip birden fazla kişi eşleşiyorsa): KESİNLİKLE tahmini birine aktarma yapma ve o turda '[ACTION: TRANSFER]' YAZMA! Yukarıdaki ADAŞ AYRIŞTIRMA kuralına göre gerçekten farklı olan bilgiyi TEK SORUDA sor; müşteri seçtikten SONRAKİ turda işlem yap.\n"
+                    dir_prompt += "3. Aranan kişi veya birim listede YOKSA: Kesinlikle uydurma hedefe veya hemen yedek hedefe bağlama! Önce bulamadığını söyleyip senaryodaki deneme hakkı kuralına göre tekrar sor; ancak deneme hakkı dolduğunda varsayılan hedefe yönlendir.\n"
                     prompt += dir_prompt
             except Exception as u_err:
                 print(f"[Prompt Manager] Dahili rehber yükleme hatası: {u_err}")

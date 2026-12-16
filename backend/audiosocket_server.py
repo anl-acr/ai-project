@@ -241,6 +241,223 @@ def _resolve_directory_extension_from_text(ai_text: str, user_text: str = "", te
     return "", ""
 
 
+def _find_ai_agent_by_id_or_name(
+    raw_ref: str,
+    tenant_id: str = "tenant-default",
+    exclude_agent_id: str = "",
+) -> Optional[dict]:
+    """Resolves an active tenant-scoped AI Agent dict by exact id or normalized Turkish name."""
+    ref_s = str(raw_ref or "").strip()
+    if not ref_s:
+        return None
+    eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    is_def_tid = eff_tid in ("tenant-default", "default")
+    excl_id = str(exclude_agent_id or "").strip()
+    try:
+        from backend.main import settings_db
+        _src_s = settings_db if isinstance(settings_db, dict) else {}
+    except Exception:
+        _src_s = {}
+    if not _src_s:
+        _src_s = load_settings_local() or {}
+    agents_raw = _src_s.get("ai_agents") or []
+    ref_low = ref_s.lower()
+    ref_norm = _normalize_tr_directory_text(ref_s)
+    for ag in agents_raw:
+        if not isinstance(ag, dict) or ag.get("is_active") is False:
+            continue
+        ag_id = str(ag.get("id") or "").strip()
+        if not ag_id or ag_id == excl_id:
+            continue
+        ag_tid = str(ag.get("tenant_id") or "tenant-default").strip()
+        if eff_tid not in ("all", "global"):
+            if is_def_tid and ag_tid not in ("tenant-default", "default", ""):
+                continue
+            if not is_def_tid and ag_tid != eff_tid:
+                continue
+        if ag_id.lower() == ref_low:
+            return ag
+    # Secondary match by normalized name
+    for ag in agents_raw:
+        if not isinstance(ag, dict) or ag.get("is_active") is False:
+            continue
+        ag_id = str(ag.get("id") or "").strip()
+        ag_name = str(ag.get("name") or "").strip()
+        if not ag_id or not ag_name or ag_id == excl_id:
+            continue
+        ag_tid = str(ag.get("tenant_id") or "tenant-default").strip()
+        if eff_tid not in ("all", "global"):
+            if is_def_tid and ag_tid not in ("tenant-default", "default", ""):
+                continue
+            if not is_def_tid and ag_tid != eff_tid:
+                continue
+        ag_norm = _normalize_tr_directory_text(ag_name)
+        if ag_norm and (ag_norm == ref_norm or ref_norm in ag_norm or ag_norm in ref_norm):
+            return ag
+    return None
+
+
+def _resolve_directory_target_from_text(
+    ai_text: str,
+    user_text: str = "",
+    tenant_id: str = "tenant-default",
+    extra_users: Optional[list] = None,
+    include_users: bool = True,
+    include_queues: bool = True,
+    include_ring_groups: bool = True,
+    include_ai_agents: bool = True,
+    exclude_agent_id: str = "",
+) -> tuple:
+    """
+    Unified 4-scope smart directory matcher for AI voice transfer:
+    Matches Users/Extensions, ACD Queues, Ring Groups, and Peer AI Agents.
+    Returns (kind, target, display_name) where kind in ('extension', 'queue', 'ring_group', 'ai_agent', '').
+    """
+    eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    is_def_tid = eff_tid in ("tenant-default", "default")
+    excl_aid = str(exclude_agent_id or "").strip()
+
+    def _tid_ok(rec_tid: str) -> bool:
+        rt = str(rec_tid or "tenant-default").strip()
+        if eff_tid in ("all", "global"):
+            return True
+        if is_def_tid:
+            return rt in ("tenant-default", "default", "")
+        return rt == eff_tid
+
+    try:
+        from backend.main import settings_db
+        _src_s = settings_db if isinstance(settings_db, dict) else {}
+    except Exception:
+        _src_s = {}
+    if not _src_s:
+        _src_s = load_settings_local() or {}
+
+    ai_norm = _normalize_tr_directory_text(ai_text)
+    user_norm = _normalize_tr_directory_text(user_text)
+
+    def _wm(hay: str, ndl: str) -> bool:
+        if not hay or not ndl:
+            return False
+        return bool(
+            re.search(
+                rf"(?:^|\s){re.escape(ndl)}(?:a|e|i|u|ya|ye|yi|yu|la|le|nin|in|un|dan|den|tan|ten|da|de|deki|daki|sine|sina|ine|ina|ne|na)?(?:\s|$)",
+                hay,
+            )
+        )
+
+    # 1. Build unit/group/AI entries (Queues, Ring Groups, Peer AI Agents)
+    unit_entries = []
+    if include_queues:
+        seen_q = set()
+        for q in (_src_s.get("pbx_queues") or _src_s.get("queues") or []):
+            if not isinstance(q, dict) or q.get("is_active") is False:
+                continue
+            if not _tid_ok(q.get("tenant_id")):
+                continue
+            q_ext = str(q.get("extension") or "").strip()
+            q_name = str(q.get("name") or "").strip()
+            if q_ext and q_name and q_ext not in seen_q:
+                seen_q.add(q_ext)
+                qn = _normalize_tr_directory_text(q_name)
+                unit_entries.append({
+                    "kind": "queue",
+                    "target": q_ext,
+                    "name": q_name,
+                    "norm_full": qn,
+                    "tokens": [t for t in qn.split() if len(t) >= 3],
+                })
+
+    if include_ring_groups:
+        seen_rg = set()
+        for rg in (_src_s.get("ring_groups") or []):
+            if not isinstance(rg, dict) or rg.get("enabled") is False or rg.get("is_active") is False:
+                continue
+            if not _tid_ok(rg.get("tenant_id")):
+                continue
+            rg_ext = str(rg.get("extension") or "").strip()
+            rg_name = str(rg.get("name") or "").strip()
+            if rg_ext and rg_name and rg_ext not in seen_rg:
+                seen_rg.add(rg_ext)
+                rgn = _normalize_tr_directory_text(rg_name)
+                unit_entries.append({
+                    "kind": "ring_group",
+                    "target": rg_ext,
+                    "name": rg_name,
+                    "norm_full": rgn,
+                    "tokens": [t for t in rgn.split() if len(t) >= 3],
+                })
+
+    if include_ai_agents:
+        seen_ai = set()
+        for ag in (_src_s.get("ai_agents") or []):
+            if not isinstance(ag, dict) or ag.get("is_active") is False:
+                continue
+            if not _tid_ok(ag.get("tenant_id")):
+                continue
+            ag_id = str(ag.get("id") or "").strip()
+            ag_name = str(ag.get("name") or "").strip()
+            if not ag_id or not ag_name or ag_id == excl_aid or ag_id in seen_ai:
+                continue
+            seen_ai.add(ag_id)
+            agn = _normalize_tr_directory_text(ag_name)
+            unit_entries.append({
+                "kind": "ai_agent",
+                "target": ag_id,
+                "name": ag_name,
+                "norm_full": agn,
+                "tokens": [t for t in agn.split() if len(t) >= 3],
+            })
+
+    # 2. First check exact person match if include_users is enabled
+    if include_users:
+        u_ext, u_name = _resolve_directory_extension_from_text(ai_text, user_text, tenant_id, extra_users=extra_users)
+        if u_ext:
+            return "extension", u_ext, u_name
+
+    # 3. Match Queues, Ring Groups & Peer AI Agents
+    if unit_entries:
+        for text_src in (ai_norm, user_norm):
+            if not text_src:
+                continue
+            exact_u = []
+            for e in unit_entries:
+                if len(e["tokens"]) >= 2:
+                    if all(_wm(text_src, tok) for tok in e["tokens"]):
+                        exact_u.append(e)
+                elif e["norm_full"] and _wm(text_src, e["norm_full"]):
+                    exact_u.append(e)
+            if len(exact_u) == 1:
+                return exact_u[0]["kind"], exact_u[0]["target"], exact_u[0]["name"]
+            if len(exact_u) > 1:
+                if any(w in text_src for w in ("yapay zeka", "asistan", "ai")):
+                    ai_hits = [x for x in exact_u if x["kind"] == "ai_agent"]
+                    if len(ai_hits) == 1:
+                        return ai_hits[0]["kind"], ai_hits[0]["target"], ai_hits[0]["name"]
+                return exact_u[0]["kind"], exact_u[0]["target"], exact_u[0]["name"]
+
+        _generic_unit_words = {"ekip", "ekibi", "birim", "birimi", "temsilci", "temsilcisi", "asistan", "asistani", "kuyruk", "kuyrugu", "grup", "grubu", "servis", "departman"}
+        for text_src in (ai_norm, user_norm):
+            if not text_src:
+                continue
+            tok_hits = []
+            for e in unit_entries:
+                sig_toks = [t for t in e["tokens"] if t not in _generic_unit_words]
+                if sig_toks and any(_wm(text_src, tok) for tok in sig_toks):
+                    tok_hits.append(e)
+            if len(tok_hits) == 1:
+                return tok_hits[0]["kind"], tok_hits[0]["target"], tok_hits[0]["name"]
+
+        valid_unit_exts = {e["target"]: e for e in unit_entries if e["kind"] in ("queue", "ring_group") and e["target"].isdigit()}
+        for text_src in (user_norm, ai_norm):
+            for m_ext in reversed(re.findall(r"\b(\d{2,5})\b", text_src)):
+                if m_ext in valid_unit_exts:
+                    hit = valid_unit_exts[m_ext]
+                    return hit["kind"], hit["target"], hit["name"]
+
+    return "", "", ""
+
+
 def _find_unresolved_duplicate_directory_matches(ai_text: str, user_text: str = "", tenant_id: str = "tenant-default", extra_users: Optional[list] = None) -> list:
     """
     Returns a list of 2+ matching user dicts when the caller/AI mentioned a person's name
@@ -441,12 +658,15 @@ def _evaluate_directory_lookup_turn(
     tenant_id: str,
     current_not_found_count: int,
     has_fixed_transfer_node: bool = False,
+    current_agent_id: str = "",
+    ai_handoff_depth: int = 0,
 ) -> dict:
-    """Evaluates an AI turn for İsimle Dahili Transferi with configurable retry count & multi-type fallback.
+    """Evaluates an AI turn for Smart Directory Lookup (Users, Queues, Ring Groups, Peer AI Agents)
+    with configurable retry count, multi-type fallback, and AI->AI loop protection.
 
     Returns a decision dict:
       {
-        "action": "none" | "transfer" | "ivr" | "hangup",
+        "action": "none" | "transfer" | "ai_agent" | "ivr" | "hangup",
         "target": str,
         "not_found_count": int,
         "suppress_transfer": bool,
@@ -467,6 +687,10 @@ def _evaluate_directory_lookup_turn(
     }
 
     dir_cfg = scenario_dir_node if isinstance(scenario_dir_node, dict) else None
+    inc_users = (dir_cfg.get("include_users", True) is not False) if dir_cfg else True
+    inc_queues = (dir_cfg.get("include_queues", True) is not False) if dir_cfg else True
+    inc_rgs = (dir_cfg.get("include_ring_groups", True) is not False) if dir_cfg else True
+    inc_ais = (dir_cfg.get("include_ai_agents", True) is not False) if dir_cfg else True
     try:
         max_retries = max(1, min(5, int((dir_cfg or {}).get("max_retries") or 3)))
     except Exception:
@@ -491,6 +715,7 @@ def _evaluate_directory_lookup_turn(
     ai_says_exhausted = any(p in ai_norm for p in _DIR_RETRY_EXHAUSTED_PHRASES)
 
     ivr_tag_match = re.search(r"\[ACTION:\s*TRANSFER_IVR:([^\]]+)\]", action_scan_text or "", re.IGNORECASE)
+    ai_tag_match = re.search(r"\[ACTION:\s*TRANSFER_AI:([^\]]+)\]", action_scan_text or "", re.IGNORECASE)
     transfer_tag_match = re.search(r"\[ACTION:\s*TRANSFER(?::([+\d\w\-\s()]+))?\]", action_scan_text or "", re.IGNORECASE)
 
     def _build_fallback_decision(new_cnt: int, why: str) -> dict:
@@ -503,6 +728,16 @@ def _evaluate_directory_lookup_turn(
             out["target"] = fb_target
             out["suppress_transfer"] = True
             out["suppress_hangup"] = True
+        elif fb_type == "ai_agent" and fb_target and ai_handoff_depth < 3:
+            _ag_fb = _find_ai_agent_by_id_or_name(fb_target, tenant_id=tenant_id, exclude_agent_id=current_agent_id)
+            if _ag_fb:
+                out["action"] = "ai_agent"
+                out["target"] = str(_ag_fb.get("id") or fb_target)
+                out["matched_name"] = str(_ag_fb.get("name") or fb_target)
+                out["suppress_transfer"] = True
+                out["suppress_hangup"] = True
+            else:
+                out["action"] = "none"
         elif fb_target:
             out["action"] = "transfer"
             out["target"] = fb_target
@@ -566,18 +801,71 @@ def _evaluate_directory_lookup_turn(
             "reason": "explicit_ivr_action",
         }
 
-    # Case 3: Real directory person match (works on ANY attempt and resets retry counter)
+    # Case 2b: Explicit [ACTION: TRANSFER_AI:<agent_id_or_name>] emitted by AI (with self-transfer & max-3-hop loop guard)
+    if ai_tag_match:
+        raw_ai_ref = ai_tag_match.group(1).strip()
+        if ai_handoff_depth >= 3:
+            return {
+                "action": "none",
+                "target": "",
+                "not_found_count": cnt,
+                "suppress_transfer": True,
+                "suppress_hangup": False,
+                "matched_name": "",
+                "reason": "ai_handoff_max_depth_reached",
+            }
+        matched_ag = _find_ai_agent_by_id_or_name(raw_ai_ref, tenant_id=tenant_id, exclude_agent_id=current_agent_id)
+        if matched_ag and inc_ais:
+            return {
+                "action": "ai_agent",
+                "target": str(matched_ag.get("id") or raw_ai_ref),
+                "not_found_count": 0,
+                "suppress_transfer": True,
+                "suppress_hangup": True,
+                "matched_name": str(matched_ag.get("name") or raw_ai_ref),
+                "reason": "explicit_ai_agent_handoff",
+            }
+        return {
+            "action": "none",
+            "target": "",
+            "not_found_count": cnt,
+            "suppress_transfer": True,
+            "suppress_hangup": False,
+            "matched_name": "",
+            "reason": "invalid_or_self_ai_agent_target",
+        }
+
+    # Case 3: Real smart directory match (Users, Queues, Ring Groups, Peer AI Agents)
     if (dir_cfg or allow_dir_tr) and ((has_transfer_verb and not is_question_offer) or transfer_tag_match):
-        dir_ext, dir_name = _resolve_directory_extension_from_text(clean_ai_text, last_user_phrase, tenant_id)
-        if dir_ext:
+        dir_kind, dir_target, dir_name = _resolve_directory_target_from_text(
+            clean_ai_text,
+            last_user_phrase,
+            tenant_id,
+            include_users=inc_users,
+            include_queues=inc_queues,
+            include_ring_groups=inc_rgs,
+            include_ai_agents=(inc_ais and ai_handoff_depth < 3),
+            exclude_agent_id=current_agent_id,
+        )
+        if dir_target:
+            if dir_kind == "ai_agent":
+                return {
+                    "action": "ai_agent",
+                    "target": dir_target,
+                    "not_found_count": 0,
+                    "suppress_transfer": True,
+                    "suppress_hangup": True,
+                    "matched_name": dir_name,
+                    "reason": "directory_ai_agent_matched",
+                }
             return {
                 "action": "transfer",
-                "target": dir_ext,
+                "target": dir_target,
                 "not_found_count": 0,
                 "suppress_transfer": False,
                 "suppress_hangup": False,
                 "matched_name": dir_name,
-                "reason": "directory_name_matched",
+                "reason": f"directory_{dir_kind}_matched",
             }
 
     # Case 4: Spoken transfer without a matched directory name when directory_lookup is active
@@ -4781,8 +5069,11 @@ async def handle_audiosocket_connection(
             return
 
         ai_agent = call_eval.get("agent")
-        # Start Asterisk MixMonitor ONLY now (strictly AFTER IVR & pre-announcements finish) so IVR audio is never recorded!
-        if not active_ai_slot_key:
+        is_ai_to_ai_handoff = bool(call_eval.get("is_ai_handoff"))
+        ai_handoff_depth = int(call_eval.get("ai_handoff_depth") or 0)
+        ai_handoff_context = str(call_eval.get("ai_handoff_context") or "").strip()
+        # Start Asterisk MixMonitor ONLY on initial AI entry (NOT on AI->AI warm handoff so recording stays continuous!)
+        if not active_ai_slot_key and not is_ai_to_ai_handoff:
             try:
                 from backend.services.ami_manager import start_call_mixmonitor
                 await start_call_mixmonitor(call_id, reset_existing=True, append=False)
@@ -4792,8 +5083,9 @@ async def handle_audiosocket_connection(
             async with AsyncSessionLocal() as session:
                 db_call = await session.get(Call, call_id)
                 if db_call:
-                    # Always mark answered_at when the AI agent takes the call (post-IVR so IVR duration stays accurate)
-                    db_call.answered_at = datetime.datetime.utcnow()
+                    # Mark answered_at on initial AI answer (preserve original timestamp during AI->AI handoff)
+                    if not is_ai_to_ai_handoff or not db_call.answered_at:
+                        db_call.answered_at = datetime.datetime.utcnow()
                     if ai_agent:
                         # ALWAYS overwrite pre-IVR default agent_name (e.g. Satış -> Destek after IVR digit 2)
                         _sel_ag_name = str(ai_agent.get("name") or ai_agent.get("id") or "").strip()
@@ -4909,6 +5201,8 @@ async def handle_audiosocket_connection(
                 lv = override_cfg["lead_variables"]
                 if lv:
                     p_txt += "\n--- DIŞ ARAMA MÜŞTERİ DEĞİŞKENLERİ ---\n" + "\n".join(f"- {k}: {v}" for k, v in lv.items()) + "\n"
+            if ai_handoff_context:
+                p_txt += f"\n\n--- ÖNCEKİ AI TEMSİLCİDEN SICAK DEVİR BAĞLAMI ---\n{ai_handoff_context}\n"
             return p_txt
 
         async def _try_alt_realtime_engines(alt_engines: list, reason_label: str = "primary") -> bool:
@@ -5448,6 +5742,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             )
         elif (concierge_cmd_ctx is not None or concierge_out_ctx is not None) and concierge_prompt_override:
             system_instruction = concierge_prompt_override
+        if ai_handoff_context:
+            system_instruction += f"\n\n--- ÖNCEKİ AI TEMSİLCİDEN SICAK DEVİR BAĞLAMI ---\n{ai_handoff_context}\n"
         print(f"Sistem talimatlari derlendi: {len(system_instruction)} karakter.")
 
         # Flexible voice resolution for Gemini voices (Puck, Charon, Kore, Fenrir, Aoede)
@@ -6175,6 +6471,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     # Save full AI response when turn is completed & trigger remaining ElevenLabs TTS if active
                     if "serverContent" in resp and resp["serverContent"].get("turnComplete"):
                         pending_ivr_handoff_wf = ""
+                        pending_ai_handoff_id = ""
+                        pending_ai_handoff_name = ""
                         pending_concierge_bridge = False
                         if current_ai_text.strip() or current_ai_model_text.strip():
                             clean_ai_text = current_ai_text.strip()
@@ -6257,6 +6555,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                 tenant_id=call_eff_tid,
                                 current_not_found_count=int(call_state.get("dir_not_found_count") or 0),
                                 has_fixed_transfer_node=bool(_scenario_transfer_node),
+                                current_agent_id=str((ai_agent or {}).get("id") or ""),
+                                ai_handoff_depth=ai_handoff_depth,
                             )
                             call_state["dir_not_found_count"] = _dir_decision["not_found_count"]
                             if _dir_decision.get("reason"):
@@ -6334,6 +6634,19 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         print(f"[AI DTMF Send Warning]: {_ed}")
                                 asyncio.create_task(_send_ai_dtmf(call_id, dtmf_digits_send))
 
+                            clean_ai_text = re.sub(r"\[ACTION:\s*TRANSFER_AI:[^\]]+\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+                            clean_ai_text = re.sub(r"\[ACTION:\s*TRANSFER_IVR:[^\]]+\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+
+                            if _dir_decision["action"] == "ai_agent" and _dir_decision["target"] and not call_handed_off:
+                                pending_ai_handoff_id = _dir_decision["target"]
+                                pending_ai_handoff_name = _dir_decision.get("matched_name") or pending_ai_handoff_id
+                                call_handed_off = True
+                                call_state["handed_off"] = True
+                                print(
+                                    f"[Directory Lookup -> AI Handoff] Call {call_id} queued in-band warm handoff to AI Agent "
+                                    f"'{pending_ai_handoff_name}' (id={pending_ai_handoff_id}, depth={ai_handoff_depth + 1})"
+                                )
+
                             if _dir_decision["action"] == "ivr" and _dir_decision["target"] and not call_handed_off:
                                 pending_ivr_handoff_wf = _dir_decision["target"]
                                 call_handed_off = True
@@ -6343,7 +6656,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             transfer_match = re.search(r"\[ACTION:\s*TRANSFER(?::([+\d\w\-\s()]+))?\]", action_scan_text, re.IGNORECASE)
                             spoken_transfer_fallback = False
                             spoken_dir_target = ""
-                            if not call_handed_off and not pending_ivr_handoff_wf:
+                            if not call_handed_off and not pending_ivr_handoff_wf and not pending_ai_handoff_id:
                                 if _dir_decision["action"] == "transfer" and _dir_decision["target"]:
                                     spoken_dir_target = _dir_decision["target"]
                                     spoken_transfer_fallback = True
@@ -6541,6 +6854,19 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         leftover_24k.clear()
                         ratecv_down_state[0] = None
 
+                        # If AI -> AI warm handoff was triggered, wait for transfer announcement to finish playing, then exit Gemini loop
+                        if pending_ai_handoff_id:
+                            try:
+                                _wait_ai_end = asyncio.get_running_loop().time() + 4.5
+                                while not asterisk_write_queue.empty() and asyncio.get_running_loop().time() < _wait_ai_end:
+                                    await asyncio.sleep(0.1)
+                                await asyncio.sleep(0.25)
+                            except Exception:
+                                pass
+                            call_state["handoff_ai_agent_id"] = pending_ai_handoff_id
+                            call_state["handoff_ai_agent_name"] = pending_ai_handoff_name
+                            return
+
                         # If IVR / CallFlow fallback was triggered, wait for fallback announcement to finish playing, then exit Gemini loop
                         if pending_ivr_handoff_wf:
                             try:
@@ -6693,6 +7019,74 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     )
             except Exception as _fah_err:
                 print(f"[AI After-Hours Teardown Missed Warning]: {_fah_err}")
+
+        # In-band AI -> AI warm handoff (e.g. Reception AI -> Technical Support AI without dropping Asterisk channel)
+        if call_state and call_state.get("handoff_ai_agent_id"):
+            _handoff_ai_id = str(call_state.get("handoff_ai_agent_id") or "").strip()
+            _handoff_ai_name = str(call_state.get("handoff_ai_agent_name") or _handoff_ai_id).strip()
+            _prev_ai_name = str((ai_agent or {}).get("name") or "AI Sesli Asistan").strip()
+            print(
+                f"[AudioSocket AI->AI Warm Handoff] Call {call_id}: '{_prev_ai_name}' oturumu kapatılıyor -> "
+                f"'{_handoff_ai_name}' ({_handoff_ai_id}) devralıyor (depth={ai_handoff_depth + 1})"
+            )
+            for _tk in (rec_asterisk_task, send_asterisk_task, write_asterisk_task, whisper_listener_task):
+                if _tk and not _tk.done():
+                    _tk.cancel()
+            await asyncio.gather(
+                *[t for t in (rec_asterisk_task, send_asterisk_task, write_asterisk_task, whisper_listener_task) if t],
+                return_exceptions=True,
+            )
+            rec_asterisk_task = send_asterisk_task = write_asterisk_task = whisper_listener_task = None
+            if gemini_ws:
+                try:
+                    await gemini_ws.close()
+                except Exception:
+                    pass
+                gemini_ws = None
+
+            _target_ai_obj = _find_ai_agent_by_id_or_name(
+                _handoff_ai_id,
+                tenant_id=call_eff_tid,
+                exclude_agent_id=str((ai_agent or {}).get("id") or ""),
+            )
+            if _target_ai_obj:
+                _target_real_name = str(_target_ai_obj.get("name") or _handoff_ai_name).strip()
+                try:
+                    from backend.main import record_call_transfer_event
+                    await record_call_transfer_event(
+                        from_ext="AI",
+                        from_name_override=_prev_ai_name,
+                        target_ext=f"AI:{_target_real_name}",
+                        transfer_type="ai_transfer",
+                        call_id=call_id,
+                        device_source="AI -> AI",
+                    )
+                except Exception as _ai2ai_rec_err:
+                    print(f"[AI->AI Handoff CDR Event Warning]: {_ai2ai_rec_err}")
+
+                _u_hist_summary = str(call_state.get("all_user_phrases") or call_state.get("last_user_phrase") or "").strip()[-450:]
+                _warm_ctx = (
+                    f"Bu çağrı az önce '{_prev_ai_name}' AI asistanı tarafından sana sıcak devir ile aktarıldı. "
+                    + (f"Arayanın şimdiye kadar belirttiği talep özeti: \"{_u_hist_summary}\". " if _u_hist_summary else "")
+                    + "Kendini kendi rolünle kısaca tanıt ve müşteriye zaten söylediği bilgileri tekrar sormadan doğrudan kendi akışına göre yardımcı ol."
+                )
+                _next_ai_eval = {
+                    "action": "ai",
+                    "agent": _target_ai_obj,
+                    "agent_id": _target_ai_obj.get("id"),
+                    "greeting": _target_ai_obj.get("greeting_prompt") or f"Merhaba, ben {_target_real_name}. Size nasıl yardımcı olabilirim?",
+                    "is_ai_handoff": True,
+                    "ai_handoff_depth": ai_handoff_depth + 1,
+                    "ai_handoff_context": _warm_ctx,
+                }
+                skip_socket_close = True
+                call_handed_off = True
+                call_state["handed_off"] = True
+                await handle_audiosocket_connection(reader, writer, pre_call_id=call_id, initial_call_eval=_next_ai_eval)
+            else:
+                print(f"[AudioSocket AI->AI Handoff Warning] Hedef AI temsilci bulunamadı: {_handoff_ai_id}")
+                call_handed_off = False
+                call_state["handed_off"] = False
 
         # In-band IVR / CallFlow handoff (e.g. directory_lookup fallback_type == 'ivr')
         if call_state and call_state.get("handoff_ivr_workflow_id"):

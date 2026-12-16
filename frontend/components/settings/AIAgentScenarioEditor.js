@@ -143,6 +143,7 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
   const [systemQueues, setSystemQueues] = useState([]);
   const [systemRingGroups, setSystemRingGroups] = useState([]);
   const [systemWorkflows, setSystemWorkflows] = useState([]);
+  const [systemAiAgents, setSystemAiAgents] = useState([]);
   const [systemTrunks, setSystemTrunks] = useState([]);
   const [systemOutboundRules, setSystemOutboundRules] = useState([]);
   const [targetSearch, setTargetSearch] = useState("");
@@ -511,6 +512,15 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
         setSystemWorkflows(list);
       })
       .catch(err => console.error("Workflows fetch error:", err));
+
+    // Fetch Peer AI Agents for Smart Directory & AI -> AI Handoff
+    tenantFetch(`${API_BASE}/api/settings/ai-agents`)
+      .then(res => res.json())
+      .then(data => {
+        const list = Array.isArray(data) ? data : (Array.isArray(data?.agents) ? data.agents : []);
+        setSystemAiAgents(list.filter(a => a && a.is_active !== false));
+      })
+      .catch(err => console.error("AI Agents fetch error:", err));
   }, [API_BASE]);
 
   useEffect(() => {
@@ -607,13 +617,17 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
         };
       case "directory_lookup":
         return {
-          announcement: "Sizi aradığınız kişiye yönlendiriyorum, lütfen hatta kalınız.",
+          include_users: true,
+          include_queues: true,
+          include_ring_groups: true,
+          include_ai_agents: true,
+          announcement: "Sizi aradığınız kişi veya birime yönlendiriyorum, lütfen hatta kalınız.",
           max_retries: 3,
-          not_found_message: "Üzgünüm, belirttiğiniz ismi sistem rehberimizde bulamadım. İsim veya soyismini tekrar paylaşabilir misiniz?",
+          not_found_message: "Üzgünüm, belirttiğiniz kişi veya birimi sistem rehberimizde bulamadım. İsmi veya birim adını tekrar paylaşabilir misiniz?",
           fallback_type: "extension",
           fallback_target: "1000",
           fallback_name: "1000 - ANIL ACAR",
-          fallback_announcement: "Aradığınız kişiyi rehberde bulamadım, sizi ilgili birimimize aktarıyorum.",
+          fallback_announcement: "Aradığınız kişi veya birimi rehberde bulamadım, sizi ilgili birimimize aktarıyorum.",
           outbound_mode: "auto",
           outbound_trunk_id: "",
           outbound_rule_id: ""
@@ -1549,10 +1563,21 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                   {node.type === "directory_lookup" && (() => {
                     const retries = Number(node.data?.max_retries) || 3;
                     const fbType = node.data?.fallback_type || "extension";
+                    const incUsers = node.data?.include_users !== false;
+                    const incQueues = node.data?.include_queues !== false;
+                    const incRgs = node.data?.include_ring_groups !== false;
+                    const incAis = node.data?.include_ai_agents !== false;
+                    const activeScopes = [
+                      incUsers && "Dahili",
+                      incQueues && "Kuyruk",
+                      incRgs && "Çalma Grubu",
+                      incAis && "AI"
+                    ].filter(Boolean);
                     const fbTypeLabelMap = {
                       extension: "Dahili",
                       queue: "ACD Kuyruk",
                       ring_group: "Çalma Grubu",
+                      ai_agent: "AI Temsilci",
                       ivr: "IVR / Akış",
                       custom: "Özel / GSM",
                       hangup: "Kapat"
@@ -1564,7 +1589,7 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                     return (
                       <div className="space-y-1.5">
                         <p className={`${text} font-semibold truncate`}>
-                          Otomatik Rehber Eşleştirme
+                          Akıllı Rehber ({activeScopes.join(" + ") || "Dahili"})
                         </p>
                         <div className="flex flex-wrap gap-1">
                           <span className={`inline-block text-[9px] px-1.5 py-0.5 rounded ${lightBg} ${lightText} font-mono border ${borderLight}`}>
@@ -1870,10 +1895,27 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
               {editingNode.type === "directory_lookup" && (() => {
                 const fbType = editingNode.data?.fallback_type || "extension";
                 const maxRetries = Number(editingNode.data?.max_retries) || 3;
+                const incUsers = editingNode.data?.include_users !== false;
+                const incQueues = editingNode.data?.include_queues !== false;
+                const incRgs = editingNode.data?.include_ring_groups !== false;
+                const incAis = editingNode.data?.include_ai_agents !== false;
+                const peerAiAgents = systemAiAgents.filter((a) => String(a.id) !== String(agent?.id || ""));
+                const filteredPeerAiAgents = peerAiAgents.filter((a) => {
+                  const q = (targetSearch || "").toLowerCase().trim();
+                  if (!q) return true;
+                  return (a.name || "").toLowerCase().includes(q) || (a.id || "").toLowerCase().includes(q);
+                });
+                const scopeItems = [
+                  { key: "include_users", label: "Personel / Dahililer", count: systemUsers.length, active: incUsers },
+                  { key: "include_queues", label: "ACD Kuyrukları", count: systemQueues.length, active: incQueues },
+                  { key: "include_ring_groups", label: "Çalma Grupları", count: systemRingGroups.length, active: incRgs },
+                  { key: "include_ai_agents", label: "AI Temsilciler (AI → AI)", count: peerAiAgents.length, active: incAis }
+                ];
                 const fallbackTypeOptions = [
                   { id: "extension", label: "Dahili" },
                   { id: "queue", label: "ACD Kuyruk" },
                   { id: "ring_group", label: "Çalma Grubu" },
+                  { id: "ai_agent", label: "AI Temsilci" },
                   { id: "ivr", label: "IVR / Akış" },
                   { id: "custom", label: "Özel / GSM" },
                   { id: "hangup", label: "Kapat" }
@@ -1881,10 +1923,39 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                 return (
                 <div className="space-y-3.5">
                   <div className={`p-3 ${lightBg} border ${borderLight} rounded-xl text-xs ${lightText}`}>
-                    <p className="font-bold mb-1">Dinamik İsimle Dahili Bağlama Rehberi</p>
+                    <p className="font-bold mb-1">Akıllı Rehber &amp; Birim / AI Aktarım Motoru</p>
                     <p className="text-[11px] leading-relaxed opacity-90">
-                      Arayan kişi bir personelin adını söylediğinde AI rehberden eşleştirerek doğrudan o dahiliye aktarır. Kişi rehberde bulunamazsa doğrudan yedek hedefe bağlamaz; bulamadığını belirtip seçtiğiniz deneme hakkı kadar tekrar sorar, yine bulunamazsa varsayılan hedefe yönlendirir.
+                      Arayan kişi bir personelin adını (&ldquo;Anıl Acar&rdquo;), bir departman/kuyruk veya çalma grubunu (&ldquo;Muhasebe&rdquo;) ya da başka bir AI temsilciyi (&ldquo;Teknik Destek&rdquo;) söylediğinde AI otomatik eşleştirip doğrudan bağlar. AI → AI aktarımda hat kesilmeden diğer AI asistan kendi akışıyla devralır.
                     </p>
+                  </div>
+
+                  {/* 4-Scope Selector */}
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+                    <label className="block text-slate-700 dark:text-slate-300 font-bold text-xs">
+                      Rehber Kapsamı (AI Nerelere Bağlayabilir?)
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {scopeItems.map((sc) => (
+                        <button
+                          key={sc.key}
+                          type="button"
+                          onClick={() =>
+                            setEditingNode((prev) => ({
+                              ...prev,
+                              data: { ...prev.data, [sc.key]: !sc.active }
+                            }))
+                          }
+                          className={`px-2.5 py-2 rounded-xl border text-left transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
+                            sc.active
+                              ? `${lightBg} ${border} ${lightText} font-bold shadow-xs`
+                              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400"
+                          }`}
+                        >
+                          <span className="text-[11px] truncate">{sc.active ? "✓ " : ""}{sc.label}</span>
+                          <span className="text-[10px] font-mono opacity-80 shrink-0">{sc.count}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <div>
@@ -2124,6 +2195,55 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                           })}
                           {filteredRingGroups.length === 0 && (
                             <p className="text-center py-3 text-slate-400 text-[11px] italic">Eşleşen çalma grubu bulunamadı.</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {fbType === "ai_agent" && (
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-slate-600 dark:text-slate-400 font-semibold text-xs">Varsayılan AI Temsilci Seçimi</label>
+                          <span className="text-[10px] text-slate-400">{filteredPeerAiAgents.length} AI Temsilci</span>
+                        </div>
+                        <div className="relative mb-2">
+                          <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                          <input
+                            type="text"
+                            value={targetSearch}
+                            onChange={(e) => setTargetSearch(e.target.value)}
+                            placeholder="AI temsilci adı ara..."
+                            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none"
+                          />
+                        </div>
+                        <div className="max-h-36 overflow-y-auto space-y-1 pr-1 border border-slate-200 dark:border-slate-800 p-1.5 rounded-xl bg-slate-50 dark:bg-slate-950">
+                          {filteredPeerAiAgents.map((ag) => {
+                            const agVal = String(ag.id);
+                            const isSelected = editingNode.data?.fallback_target === agVal;
+                            return (
+                              <div
+                                key={agVal}
+                                onClick={() => setEditingNode(prev => ({
+                                  ...prev,
+                                  data: {
+                                    ...prev.data,
+                                    fallback_target: agVal,
+                                    fallback_name: ag.name || agVal
+                                  }
+                                }))}
+                                className={`p-2 rounded-lg flex items-center justify-between cursor-pointer border text-xs transition-colors ${
+                                  isSelected
+                                    ? `${lightBg} ${border} ${lightText} font-bold shadow-sm`
+                                    : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-slate-300"
+                                }`}
+                              >
+                                <span className="font-bold text-xs truncate">{ag.name || agVal}</span>
+                                <span className="text-[10px] text-slate-400 font-mono">{agVal}</span>
+                              </div>
+                            );
+                          })}
+                          {filteredPeerAiAgents.length === 0 && (
+                            <p className="text-center py-3 text-slate-400 text-[11px] italic">Aktarılabilecek başka aktif AI temsilci bulunamadı.</p>
                           )}
                         </div>
                       </div>

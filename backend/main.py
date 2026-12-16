@@ -15167,7 +15167,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.65"
+CURRENT_SYSTEM_VERSION = "v3.16.66"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63676,6 +63676,27 @@ async def get_system_version_info():
                 "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "AI Asistan 4'lü Akıllı Rehber (Personel + Kuyruk + Çalma Grubu + AI→AI Sıcak Devir)",
+                "summary": "AI Temsilci İsimle Transfer (directory_lookup) modülü artık sadece personel dahililerini değil; ACD Kuyruklarını, Çalma Gruplarını ve diğer AI Temsilcileri de tanır. Arayan 'Muhasebe' dediğinde Muhasebe kuyruğuna, 'Teknik Destek' dediğinde Teknik Destek AI Asistanına hat kesilmeden kanal içi sıcak devir (AI → AI handoff) ile bağlanır.",
+                "features": [
+                    {
+                        "category": "AI Asistan & Akıllı Yönlendirme",
+                        "title": "Kuyruk, Çalma Grubu ve AI Temsilci Rehber Eşleştirme",
+                        "desc": "Senaryo editöründeki İsimle Transfer düğümünden Personel/Dahili, ACD Kuyruk, Çalma Grubu ve AI Temsilci kapsamları ayrı ayrı seçilebilir; tüm hedefler strict multi-tenant izolasyonla eşleştirilir."
+                    },
+                    {
+                        "category": "Çoklu AI Ekibi (Multi-Agent)",
+                        "title": "Kanal İçi AI → AI Sıcak Devir (Warm Handoff & Döngü Koruması)",
+                        "desc": "Bir AI temsilci çağrıyı başka bir AI temsilciye hat kopmadan devreder; devralan AI kendi ses profili, RAG bilgi bankası ve senaryo akışıyla görüşmeyi sürdürür, önceki konuşma bağlamını alır ve CDR çağrı yolculuğuna kaydedilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.65",
+                "commit_hash": live_commit,
+                "release_date": "17 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Geniş Canlı Çeviri Popup Penceresi, Yazı Boyutu (-/+) Ayarı, Akıllı Kaydırma & KVKK Şeridi",
                 "summary": "Web Telefonda Çeviri butonuna basıldığında ekranı kaplayan geniş bir çeviri penceresi (92vh) açılır. Temsilci -/+ ile metin boyutunu (11px-24px) ayarlayabilir, yukarı kaydırıp okurken yeni mesajlarla ekranın kaçması engellenir ve üst şeritten pencereyi kapatmadan Sessiz, Beklet, KVKK (Ses Kaydını Duraklat/Devam Ettir) ve Kapat işlemlerini yapabilir.",
                 "features": [
