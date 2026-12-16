@@ -324,7 +324,7 @@ export default function VoiceBiometricsSettings({ backendHost = "localhost:8000"
                             }`}
                           >
                             {c.voiceprint.startsWith("NEURAL_V2:")
-                              ? "TitaNet Neural AI"
+                              ? "Biyometrik V2"
                               : c.voiceprint.startsWith("ACOUSTIC_V2:")
                               ? "Akustik V2"
                               : "Eski Sürüm (Yenileyin)"}

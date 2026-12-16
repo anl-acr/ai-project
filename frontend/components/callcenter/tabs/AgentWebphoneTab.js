@@ -3561,10 +3561,7 @@ export default function AgentWebphoneTab({
                             <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">Durum</span>
                             {bioContactStatus?.has_acoustic_vector ? (
                               <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full flex items-center gap-1">
-                                <ShieldCheck size={11} />{" "}
-                                {bioContactStatus?.voiceprint_version === "NEURAL_V2"
-                                  ? "Neural AI Ses İzi Kayıtlı"
-                                  : "Biyometrik V2 Kayıtlı"}
+                                <ShieldCheck size={11} /> Biyometrik Ses İzi Kayıtlı
                               </span>
                             ) : bioContactStatus?.has_voiceprint ? (
                               <span className="text-[10px] font-extrabold text-amber-700 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/60 px-2 py-0.5 rounded-full">
@@ -3668,16 +3665,6 @@ export default function AgentWebphoneTab({
                                 <div className="flex items-center justify-between text-[10px] font-semibold text-slate-600 dark:text-slate-300">
                                   <span>Ses Benzerliği: %{bioVerifyResult.match_confidence ?? 0}</span>
                                   <span>Sentetik Risk: %{bioVerifyResult.deepfake_risk ?? 0}</span>
-                                </div>
-                              )}
-                              {bioVerifyResult.diagnostics?.engine && (
-                                <div className="flex items-center justify-between text-[9px] font-mono text-slate-500 dark:text-slate-400 pt-0.5 border-t border-slate-200/60 dark:border-slate-700/50">
-                                  <span>Motor: {bioVerifyResult.diagnostics.engine}</span>
-                                  {bioVerifyResult.diagnostics.enrolled_f0_hz > 0 && bioVerifyResult.diagnostics.live_f0_hz > 0 && (
-                                    <span>
-                                      F0: {Math.round(bioVerifyResult.diagnostics.enrolled_f0_hz)}Hz → {Math.round(bioVerifyResult.diagnostics.live_f0_hz)}Hz
-                                    </span>
-                                  )}
                                 </div>
                               )}
                               {bioVerifyResult.reason && (

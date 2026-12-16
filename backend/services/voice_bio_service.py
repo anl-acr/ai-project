@@ -116,7 +116,7 @@ def get_biometrics_engine_info() -> Dict[str, Any]:
     if ext is not None:
         return {
             "engine": "neural_titanet",
-            "engine_label": f"Neural AI ({os.path.basename(_NEURAL_MODEL_PATH_LOADED)})",
+            "engine_label": "Biyometrik Ses Doğrulama (V2)",
             "embedding_dim": int(getattr(ext, "dim", 192)),
             "neural_ready": True,
             "model_path": _NEURAL_MODEL_PATH_LOADED,
@@ -770,15 +770,10 @@ async def register_voiceprint(
 
         await session.commit()
         contact_name = f"{contact.first_name or ''} {contact.last_name or ''}".strip() or contact.phone_number
-        eng_label = (
-            "Neural TitaNet-Small AI"
-            if engine_used == "NEURAL_V2"
-            else ("Akustik DSP V2 (Pitch + MFCC)" if engine_used == "ACOUSTIC_V2" else "Profil")
-        )
 
         return {
             "status": "success",
-            "message": f"Müşterinin biyometrik ses izi ({eng_label}) güvenli şekilde kaydedildi.",
+            "message": "Müşterinin biyometrik ses izi güvenli şekilde kaydedildi.",
             "phone_number": contact.phone_number,
             "contact_name": contact_name,
             "voiceprint_hash": sig[:16] + "...",
@@ -884,7 +879,7 @@ async def analyze_live_call(
                     }
                 conf, raw_cos = _score_neural_v2(live_neural, stored["vec"], f0_live=f0_live, f0_stored=f0_stored)
                 diagnostics["raw_cosine"] = raw_cos
-                diagnostics["engine"] = "Neural TitaNet-Small"
+                diagnostics["engine"] = "Biyometrik V2"
             else:
                 live_ac, f0_live = _extract_acoustic_v2_features(samples, sr=sr)
                 diagnostics["live_f0_hz"] = round(f0_live, 1)
@@ -916,7 +911,7 @@ async def analyze_live_call(
                         await session.commit()
             elif conf >= 75.0:
                 status = "verified"
-                reason = f"Biyometrik ses izi doğrulandı (Benzerlik: %{conf} • {diagnostics['engine']})."
+                reason = f"Biyometrik ses izi doğrulandı (Benzerlik: %{conf})."
             elif conf >= 50.0:
                 status = "low_confidence"
                 reason = f"Ses benzerliği sınırda (%{conf}). İkincil kimlik doğrulaması (SMS/kimlik sorusu) önerilir."

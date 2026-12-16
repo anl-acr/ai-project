@@ -15064,7 +15064,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.43"
+CURRENT_SYSTEM_VERSION = "v3.16.44"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -62875,6 +62875,22 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Biyometrik Ses Doğrulama Arayüz Metinlerinin Sadeleştirilmesi",
+                "summary": "Canlı ses doğrulama, ses izi kayıt ve ayar ekranlarından teknik model/motor adları (Neural TitaNet-Small vb.) kaldırılarak kullanıcıya sade ve anlaşılır doğrulama mesajları gösterilmesi sağlandı.",
+                "features": [
+                    {
+                        "category": "Ses Biyometrisi & Arayüz",
+                        "title": "Sadeleştirilmiş Doğrulama ve Kayıt Mesajları",
+                        "desc": "Web Telefonu ve Ses Biyometrisi ayar ekranlarında dahili AI model adı gösterilmeden yalnızca doğrulama sonucu ve benzerlik yüzdesi sunulur."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.43",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Biyometrik Ses Doğrulama V2 (16 kHz PCM WAV + Neural TitaNet-Small & YIN Pitch F0 / MFCC)",
                 "summary": "Eski tarayıcı Mel-band kosinüs algoritmasının farklı konuşmacılarda bile %99 benzerlik verme hatası giderildi. Web Telefonu artık 16 kHz VAD filtreli gerçek PCM WAV kaydeder; sunucu tarafında NVIDIA TitaNet-Small Neural ONNX (sherpa-onnx) + YIN temel frekans (F0) ve 18-boyutlu DCT MFCC/Formant Akustik V2 motoru ile gerçek konuşmacı ayrımı yapılır ve farklı kişi tespitinde kırmızı 'Farklı Konuşmacı — Ses Eşleşmedi' uyarısı verilir.",
                 "features": [
