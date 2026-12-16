@@ -15064,7 +15064,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.48"
+CURRENT_SYSTEM_VERSION = "v3.16.49"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63008,6 +63008,22 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kuyruk Yöneticileri Aday Listesinde Tüm Kullanıcılar & Ferah Alan Düzeni",
+                "summary": "Kuyruk Yönetimi ekranındaki 'Yönetici Adayları' listesinin yalnızca admin/supervisor rol koduyla sınırlı olması kaldırılarak özel roller dahil tüm kullanıcıların listelenmesi sağlandı; sıkışık liste kutuları 360px yüksekliğe genişletildi ve alt ayar kartları arası boşluklar düzenlendi.",
+                "features": [
+                    {
+                        "category": "ACD Kuyruk Yönetimi",
+                        "title": "Tüm Kullanıcıların Yönetici Adayı Olarak Listelenmesi & Ferah Dual-List",
+                        "desc": "Yönetici Adayları artık özel roller dahil tüm kullanıcıları tip-güvenli olarak listeler; hem temsilci hem yönetici seçim kutuları 360px yükseklikle basık görünüm olmadan rahatça yönetilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.48",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Zamanlanmış Raporlarda Birebir CDR Excel Formatı & Her Rapor İçin Ayrı Ek Dosya",
                 "summary": "Zamanlanmış rapor e-postalarındaki CDR eki manuel CDR dışa aktarımıyla birebir aynı 12 sütunlu tablo (Tarih/Saat, Çağrı ID, Numara, Yön, Çağrı Durumu, Giriş Rotası, Görüşen Kişi, Çalma/Görüşme/Kuyruk/IVR/Toplam Süreler) haline getirildi; birden fazla rapor seçildiğinde her rapor kendi adına özel ayrı bir .xlsx dosyası olarak e-postaya eklenir.",
                 "features": [

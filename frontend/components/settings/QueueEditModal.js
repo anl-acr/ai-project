@@ -2574,8 +2574,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
       return nameStr.toLowerCase().includes(q) || extStr.toLowerCase().includes(q);
     });
 
-    // Supervisor lists
-    const eligibleSupervisors = allUsers.filter(u => (u.role === "supervisor" || u.role === "admin") && !supervisors.includes(u.id));
+    // Supervisor lists — include all tenant users regardless of role code (custom roles, agents, team leads, etc.)
+    const isSupervisorSelected = (uid) => supervisors.some(sid => String(sid) === String(uid));
+    const eligibleSupervisors = allUsers.filter(u => !isSupervisorSelected(u.id));
     const filteredEligibleSupervisors = eligibleSupervisors.filter(u => {
       if (!supervisorSearchQuery.trim()) return true;
       const q = supervisorSearchQuery.trim().toLowerCase();
@@ -2586,7 +2587,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
       );
     });
 
-    const selectedSupervisors = allUsers.filter(u => supervisors.includes(u.id));
+    const selectedSupervisors = allUsers.filter(u => isSupervisorSelected(u.id));
     const filteredSelectedSupervisors = selectedSupervisors.filter(u => {
       if (!selectedSupervisorSearchQuery.trim()) return true;
       const q = selectedSupervisorSearchQuery.trim().toLowerCase();
@@ -2701,36 +2702,38 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
     };
 
     const toggleSupervisor = (user) => {
-      const exists = supervisors.includes(user.id);
+      const exists = supervisors.some(sid => String(sid) === String(user.id));
       if (exists) {
-        setSupervisors(prev => prev.filter(id => id !== user.id));
+        setSupervisors(prev => prev.filter(id => String(id) !== String(user.id)));
       } else {
         setSupervisors(prev => [...prev, user.id]);
       }
     };
 
     return (
-      <div className="flex flex-col h-[60vh] animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <div className="flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300">
         
         {/* Sub-Tabs */}
-        <div className="flex p-4 px-6 gap-2 bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800/60 shrink-0">
+        <div className="flex p-4 px-6 gap-2 bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800/60 shrink-0 sticky top-0 z-10 backdrop-blur-sm">
           <button 
+            type="button"
             onClick={() => setMemberView("agents")}
-            className={`px-4 py-1.5 text-xs font-bold rounded-full transition-all ${memberView === 'agents' ? `${bg} text-white shadow-sm` : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-300 dark:hover:bg-slate-700'}`}
+            className={`px-4 py-1.5 text-xs font-bold rounded-full transition-all cursor-pointer ${memberView === 'agents' ? `${bg} text-white shadow-sm` : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-300 dark:hover:bg-slate-700'}`}
           >
             Kuyruk Temsilcileri (İnsan, Abone Grubu & AI)
           </button>
           <button 
+            type="button"
             onClick={() => setMemberView("supervisors")}
-            className={`px-4 py-1.5 text-xs font-bold rounded-full transition-all ${memberView === 'supervisors' ? `${bg} text-white shadow-sm` : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-300 dark:hover:bg-slate-700'}`}
+            className={`px-4 py-1.5 text-xs font-bold rounded-full transition-all cursor-pointer ${memberView === 'supervisors' ? `${bg} text-white shadow-sm` : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-300 dark:hover:bg-slate-700'}`}
           >
             Kuyruk Yöneticileri (Supervisors)
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 flex-1 overflow-hidden p-6 pb-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-6 pb-3">
           {/* Sol: Tüm Kullanıcılar, Abone Grupları ve AI Temsilcileri / Yönetici Adayları */}
-          <div className="flex flex-col border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50">
+          <div className="flex flex-col h-[360px] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50 shadow-xs">
             <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 flex flex-col gap-2">
               <div className="flex justify-between items-center gap-2">
                 <h4 className="text-xs font-bold text-slate-800 dark:text-white">
@@ -2829,7 +2832,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           </div>
 
           {/* Sağ: Seçili Kullanıcılar / Seçili Yöneticiler */}
-          <div className="flex flex-col border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50">
+          <div className="flex flex-col h-[360px] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50 shadow-xs">
             <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 flex flex-col gap-2">
               <div className="flex justify-between items-center gap-2">
                 <h4 className="text-xs font-bold text-slate-800 dark:text-white">
@@ -3022,8 +3025,8 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           </div>
         </div>
 
-        {/* Bildirim Ayarı */}
-        <div className="p-6 pt-2 shrink-0">
+        {/* Bildirim ve Kuyruk Kuralları */}
+        <div className="p-6 pt-3 space-y-3 shrink-0">
           <div className="flex items-center justify-between p-4 bg-slate-50/50 dark:bg-slate-800/20 border border-slate-100 dark:border-slate-800/60 rounded-2xl">
             <div className="flex items-center gap-3">
               <div className={`p-2 rounded-lg bg-rose-50 text-rose-500 dark:bg-rose-950/30 dark:text-rose-400`}>
