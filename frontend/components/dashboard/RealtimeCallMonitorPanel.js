@@ -178,6 +178,9 @@ export default function RealtimeCallMonitorPanel({
   // Local 1-second tick counter to smoothly advance durations between 2s API polls
   const [tickOffset, setTickOffset] = useState(0);
   const lastFetchTsRef = useRef(Date.now());
+  const [isReconnecting, setIsReconnecting] = useState(false);
+  const hadConnectionErrorRef = useRef(false);
+  const [callFlowRetryTick, setCallFlowRetryTick] = useState(0);
 
   const isAdmin =
     currentUser?.role === "admin" ||
@@ -200,13 +203,25 @@ export default function RealtimeCallMonitorPanel({
       const res = await tenantFetch(`/api/calls/realtime-monitor`);
       if (res.ok) {
         const data = await res.json();
+        const recovered = hadConnectionErrorRef.current;
+        hadConnectionErrorRef.current = false;
+        setIsReconnecting(false);
         setCalls(Array.isArray(data.calls) ? data.calls : []);
         if (data.summary) setSummary(data.summary);
         if (data.transfer_targets) setTransferTargets(data.transfer_targets);
         lastFetchTsRef.current = Date.now();
         setTickOffset(0);
+        if (recovered) {
+          // Backend just recovered after restart/network blip -> refresh visual CallFlow canvas
+          setCallFlowRetryTick((t) => t + 1);
+        }
+      } else {
+        hadConnectionErrorRef.current = true;
+        setIsReconnecting(true);
       }
     } catch (e) {
+      hadConnectionErrorRef.current = true;
+      setIsReconnecting(true);
       console.error("Realtime call monitor fetch error:", e);
     } finally {
       if (showSpinner) setLoading(false);
@@ -342,7 +357,7 @@ export default function RealtimeCallMonitorPanel({
       setSelectedCallFlowState({ callId: "", loading: false, workflow: null, trace: null });
       return;
     }
-    if (!selectedIsSynthFlow && selectedTraceWfId && workflowCacheRef.current[selectedTraceWfId]) {
+    if (!selectedIsSynthFlow && selectedTraceWfId && workflowCacheRef.current[selectedTraceWfId] && callFlowRetryTick === 0) {
       setSelectedCallFlowState({
         callId: selectedCall.id,
         loading: false,
@@ -352,6 +367,7 @@ export default function RealtimeCallMonitorPanel({
       return;
     }
     let cancelled = false;
+    let retryTimer = null;
     setSelectedCallFlowState((prev) => ({
       ...prev,
       callId: selectedCall.id,
@@ -369,6 +385,9 @@ export default function RealtimeCallMonitorPanel({
             callId: selectedCall.id,
             loading: false,
           }));
+          retryTimer = setTimeout(() => {
+            if (!cancelled) setCallFlowRetryTick((t) => t + 1);
+          }, 2500);
           return;
         }
         const data = await res.json();
@@ -376,12 +395,19 @@ export default function RealtimeCallMonitorPanel({
         if (data?.workflow?.id && !String(data.workflow.id).startsWith("synth_")) {
           workflowCacheRef.current[String(data.workflow.id)] = data.workflow;
         }
-        setSelectedCallFlowState({
+        const nextWf = data?.workflow || null;
+        const nextTr = data?.trace || selectedCall.callflow_trace || null;
+        setSelectedCallFlowState((prev) => ({
           callId: selectedCall.id,
           loading: false,
-          workflow: data?.workflow || null,
-          trace: data?.trace || selectedCall.callflow_trace || null,
-        });
+          workflow: nextWf || (prev.callId === selectedCall.id ? prev.workflow : null),
+          trace: nextTr || (prev.callId === selectedCall.id ? prev.trace : null),
+        }));
+        if (!nextWf) {
+          retryTimer = setTimeout(() => {
+            if (!cancelled) setCallFlowRetryTick((t) => t + 1);
+          }, 3000);
+        }
       } catch (_e) {
         if (!cancelled) {
           setSelectedCallFlowState((prev) => ({
@@ -389,13 +415,17 @@ export default function RealtimeCallMonitorPanel({
             callId: selectedCall.id,
             loading: false,
           }));
+          retryTimer = setTimeout(() => {
+            if (!cancelled) setCallFlowRetryTick((t) => t + 1);
+          }, 2500);
         }
       }
     })();
     return () => {
       cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [selectedCall?.id, selectedTraceWfId, selectedCallStage, selectedIsSynthFlow]);
+  }, [selectedCall?.id, selectedTraceWfId, selectedCallStage, selectedIsSynthFlow, callFlowRetryTick]);
 
   const activeVisualWorkflow =
     selectedCallFlowState.callId === selectedCall?.id ? selectedCallFlowState.workflow : null;
@@ -620,6 +650,14 @@ export default function RealtimeCallMonitorPanel({
           </div>
         </div>
       </div>
+
+      {/* Reconnecting Banner during transient backend restart */}
+      {isReconnecting && (
+        <div className="px-4 py-2.5 rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/90 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center gap-2">
+          <RefreshCw size={14} className="animate-spin shrink-0" />
+          <span>Sunucu bağlantısı yenileniyor, aktif çağrılar otomatik olarak geri yüklenecek...</span>
+        </div>
+      )}
 
       {/* Feedback Banner */}
       {actionFeedback && (

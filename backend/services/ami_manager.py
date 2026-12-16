@@ -1988,6 +1988,11 @@ async def get_ami_manager() -> Manager:
                                 registered_endpoints.discard(ck)
             except Exception:
                 pass
+            # Hydrate live active channels immediately on AMI connect/reconnect (survives backend restart)
+            try:
+                await sync_active_channels_from_asterisk(mgr=mgr, max_age_sec=0.0)
+            except Exception as ex_ch:
+                print(f"[AMI] Error hydrating active channels on startup: {ex_ch}")
         except Exception as e:
             print(f"[AMI] Connection error: {e}")
             manager_instance = None
@@ -1995,6 +2000,97 @@ async def get_ami_manager() -> Manager:
 
 
 _last_pjsip_contacts_sync_ts = 0.0
+_last_active_channels_sync_ts = 0.0
+
+
+async def sync_active_channels_from_asterisk(mgr=None, max_age_sec: float = 3.0) -> int:
+    """
+    Hydrates in-memory `active_channels`, `channel_states`, `uniqueid_to_linkedid`,
+    and `live_extension_call_state` from Asterisk's authoritative `CoreShowChannels`.
+    Critical after a backend restart (`pm2 restart`) so ongoing calls immediately
+    reappear in Real-Time Call Monitor and Live Dashboard without waiting for new AMI events.
+    """
+    global _last_active_channels_sync_ts
+    import time as _t
+    now_m = _t.monotonic()
+    if max_age_sec > 0 and (now_m - _last_active_channels_sync_ts) < max_age_sec:
+        return len(active_channels)
+    _last_active_channels_sync_ts = now_m
+
+    manager = mgr or manager_instance
+    if not manager:
+        try:
+            manager = await asyncio.wait_for(get_ami_manager(), timeout=2.5)
+        except Exception:
+            manager = None
+    if not manager:
+        return len(active_channels)
+
+    hydrated = 0
+    try:
+        res = await asyncio.wait_for(manager.send_action({"Action": "CoreShowChannels"}), timeout=3.5)
+        items = _iter_ami_responses(res)
+        live_uids = set()
+        live_ch_names = set()
+        got_complete = False
+
+        for item in items:
+            if not hasattr(item, "get"):
+                continue
+            ev_name = str(item.get("Event") or "").strip()
+            if ev_name == "CoreShowChannelsComplete":
+                got_complete = True
+                continue
+            ch_name = str(item.get("Channel") or "").strip()
+            uid_val = str(item.get("Uniqueid") or item.get("UniqueID") or "").strip()
+            if not ch_name or not uid_val or ch_name.startswith("Message/"):
+                continue
+
+            linked_val = str(item.get("Linkedid") or item.get("LinkedID") or uid_val).strip()
+            caller_num = str(item.get("CallerIDNum") or "").strip()
+            connected_num = str(item.get("ConnectedLineNum") or "").strip()
+            exten_val = str(item.get("Exten") or "").strip()
+            state_desc = str(item.get("ChannelStateDesc") or "").strip().lower()
+            app_val = str(item.get("Application") or "").strip()
+            st_norm = "busy" if state_desc == "up" else "ringing"
+
+            live_uids.add(uid_val)
+            live_ch_names.add(ch_name)
+            active_channels[uid_val] = ch_name
+            uniqueid_to_linkedid[uid_val] = linked_val
+            prev_st = channel_states.get(uid_val) if isinstance(channel_states.get(uid_val), dict) else {}
+            channel_states[uid_val] = {
+                **prev_st,
+                "channel": ch_name,
+                "caller": caller_num or prev_st.get("caller") or "",
+                "connected": connected_num or prev_st.get("connected") or "",
+                "exten": exten_val or prev_st.get("exten") or "",
+                "state": st_norm,
+                "linkedid": linked_val,
+                "application": app_val or prev_st.get("application") or "",
+            }
+            hydrated += 1
+
+            try:
+                from backend.main import set_live_extension_call_state
+                ch_ext = _extract_ext_from_channel(ch_name)
+                if ch_ext:
+                    peer_num = connected_num if (connected_num and connected_num != ch_ext) else caller_num
+                    set_live_extension_call_state(ch_ext, st_norm, caller_number=peer_num)
+            except Exception:
+                pass
+
+        # Prune channels that no longer exist in Asterisk when CoreShowChannels returned authoritatively
+        if got_complete:
+            for uid_k, ch_v in list(active_channels.items()):
+                if uid_k not in live_uids and str(ch_v or "") not in live_ch_names:
+                    active_channels.pop(uid_k, None)
+                    channel_states.pop(uid_k, None)
+        if hydrated > 0:
+            print(f"[AMI] CoreShowChannels hidrasyonu tamamlandı: {hydrated} aktif kanal senkronize edildi.")
+    except Exception as ex:
+        print(f"[AMI] sync_active_channels_from_asterisk warning: {ex}")
+    return hydrated
 
 
 def _sync_asterisk_cli_contacts_sync():

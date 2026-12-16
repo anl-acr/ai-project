@@ -1461,9 +1461,29 @@ class WebphoneManager {
     if (config?.webPhoneEnabled === false) return;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this._reconnectAttempt = (this._reconnectAttempt || 0) + 1;
-    const delayMs = Math.min(4000 + (this._reconnectAttempt % 3) * 1500, 8000);
+    const delayMs =
+      this._reconnectAttempt === 1
+        ? 1500
+        : Math.min(3000 + (this._reconnectAttempt % 3) * 1500, 8000);
     this.reconnectTimer = setTimeout(() => {
       if (this.state.registered) return;
+      const hasLiveCall = Array.from(this.linesMap.values()).some(
+        (l) => l.callStatus === "InCall" || l.callStatus === "Calling" || l.callStatus === "Ringing"
+      );
+      if (hasLiveCall && this.userAgent?.transport && typeof this.userAgent.transport.connect === "function") {
+        // Preserve active WebRTC media session by reconnecting transport in-place instead of stopping UserAgent
+        this.userAgent.transport
+          .connect()
+          .then(() => {
+            if (this.registerer && typeof this.registerer.register === "function") {
+              return this.registerer.register().catch(() => {});
+            }
+          })
+          .catch(() => {
+            this.scheduleReconnect(config, false);
+          });
+        return;
+      }
       if (refetchConfig || !config || this._reconnectAttempt % 3 === 0) {
         this.activeUserKey = null;
         this.init({
@@ -1682,11 +1702,31 @@ class WebphoneManager {
       ua.transport.onDisconnect = (err) => {
         if (myGen !== this._uaGeneration || this.userAgent !== ua) return;
         const msg = err ? (err.message || "Bağlantı Kesildi") : "Sunucu WSS bağlantıyı kapattı";
-        this.setState({
-          error: `Asterisk WSS Bağlantı Hatası (${msg})`,
-          registered: false
-        });
-        this.runDiagnosticsCheck({ reason: "wss_disconnect", autoOpenIfCritical: Boolean(err) });
+        const hasLiveCall = Array.from(this.linesMap.values()).some(
+          (l) => l.callStatus === "InCall" || l.callStatus === "Calling" || l.callStatus === "Ringing"
+        );
+        const attempt = this._reconnectAttempt || 0;
+        const isTransientClose = /1006|1001|closed|disconnect/i.test(msg);
+
+        // Suppress alarming red technical WSS error on brief backend restarts / transient 1006 drops
+        if (attempt < 2 && (hasLiveCall || isTransientClose)) {
+          console.warn(`[WebphoneManager] Geçici WSS kopması (${msg}) — sessizce yeniden bağlanılıyor...`);
+          this.setState({
+            registered: false,
+            error: ""
+          });
+        } else {
+          this.setState({
+            error: hasLiveCall
+              ? "Sinyal bağlantısı yenileniyor (aktif görüşme devam ediyor)..."
+              : "Sunucu telefon bağlantısı yeniden kuruluyor...",
+            registered: false
+          });
+          this.runDiagnosticsCheck({
+            reason: "wss_disconnect",
+            autoOpenIfCritical: Boolean(err && !hasLiveCall)
+          });
+        }
         this.scheduleReconnect(config, false);
       };
     }

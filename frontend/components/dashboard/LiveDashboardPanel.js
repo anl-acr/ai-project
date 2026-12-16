@@ -214,22 +214,31 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
 
-  // Poll active calls from the Asterisk/FastAPI backend
+  // Poll active calls from the Asterisk/FastAPI backend (resilient to backend restart)
+  const missingCallPollsRef = useRef(0);
   useEffect(() => {
     const fetchActiveCalls = () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       const protocol = window.location.protocol === "https:" ? "https:" : "http:";
       fetch(`${protocol}//${backendHost}/api/calls/active`)
-        .then((res) => res.json())
+        .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (Array.isArray(data)) {
             setActiveCalls((prev) => (JSON.stringify(prev) === JSON.stringify(data) ? prev : data));
-            
-            // If the currently selected call is no longer active, deselect it
-            if (selectedCall && !data.some(c => c.id === selectedCall.id)) {
-              setSelectedCall(null);
-              setTranscripts([]);
-              if (wsRef.current) wsRef.current.close();
+
+            // Grace window (~6s / 3 consecutive polls) so transient backend restarts never drop selectedCall or WebSocket reconnect
+            if (selectedCall) {
+              if (data.some((c) => c.id === selectedCall.id)) {
+                missingCallPollsRef.current = 0;
+              } else {
+                missingCallPollsRef.current += 1;
+                if (missingCallPollsRef.current >= 3) {
+                  missingCallPollsRef.current = 0;
+                  setSelectedCall(null);
+                  setTranscripts([]);
+                  if (wsRef.current) wsRef.current.close();
+                }
+              }
             }
           }
         })
@@ -384,8 +393,20 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
       wsRef.current = ws;
 
       ws.onopen = () => {
+        const wasReconnect = retryAttempt > 0;
         retryAttempt = 0;
         setWsStatus("connected");
+        if (wasReconnect) {
+          // Catch up any transcripts emitted while backend was restarting
+          fetch(`${protocol}//${backendHost}/api/calls/${selectedCall.id}/transcripts`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+              if (Array.isArray(data) && data.length > 0) {
+                setTranscripts(data);
+              }
+            })
+            .catch(() => {});
+        }
       };
 
       ws.onmessage = (event) => {

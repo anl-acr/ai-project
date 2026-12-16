@@ -15064,7 +15064,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.44"
+CURRENT_SYSTEM_VERSION = "v3.16.45"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -39631,10 +39631,22 @@ async def list_calls(
 
 @app.get("/api/calls/active")
 async def get_active_calls(user_info: dict = Depends(get_user_info)):
-    from backend.services.ami_manager import active_channels, call_id_to_asterisk_id, channel_states
+    from backend.services.ami_manager import (
+        active_channels,
+        call_id_to_asterisk_id,
+        channel_states,
+        sync_active_channels_from_asterisk,
+        _extract_ext_from_channel,
+    )
     from backend.database.models import Call
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     now_utc = datetime.datetime.utcnow()
+
+    if not active_channels:
+        try:
+            await sync_active_channels_from_asterisk(max_age_sec=3.0)
+        except Exception:
+            pass
 
     async with AsyncSessionLocal() as session:
         stmt = select(Call).where(Call.status == "in_progress")
@@ -39685,15 +39697,30 @@ async def get_active_calls(user_info: dict = Depends(get_user_info)):
                 is_recent = True
         c_num = str(call.caller_number or "").strip()
         callee_num = str(call.callee_number or "").strip()
-        if not ch_name and is_recent:
-            # Try matching from channel_states by caller or callee
+        c_num_dig = re.sub(r"\D+", "", c_num)
+        c_num_tail = c_num_dig[-10:] if len(c_num_dig) >= 10 else c_num_dig
+        if not ch_name:
+            # Try matching from channel_states by caller, connected line, exten or channel suffix (handles backend restart)
             for uid, st in list(channel_states.items()):
                 if not isinstance(st, dict):
                     continue
                 st_ch = str(st.get("channel") or "")
-                st_caller = str(st.get("caller_num") or "")
+                st_caller = str(st.get("caller") or st.get("caller_num") or "")
+                st_conn = str(st.get("connected") or "")
                 st_exten = str(st.get("exten") or "")
-                if (c_num and (c_num in st_caller or c_num in st_ch)) or (callee_num and (callee_num == st_exten or f"PJSIP/{callee_num}-" in st_ch)):
+                st_caller_dig = re.sub(r"\D+", "", st_caller)
+                st_conn_dig = re.sub(r"\D+", "", st_conn)
+                ch_sub_ext = _extract_ext_from_channel(st_ch)
+                caller_tail_hit = bool(
+                    c_num_tail and len(c_num_tail) >= 7 and (
+                        st_caller_dig.endswith(c_num_tail) or st_conn_dig.endswith(c_num_tail)
+                    )
+                )
+                if (
+                    (c_num and (c_num in st_caller or c_num in st_conn or c_num in st_ch or ch_sub_ext == c_num))
+                    or caller_tail_hit
+                    or (callee_num and callee_num not in ("s", "") and (callee_num == st_exten or ch_sub_ext == callee_num or f"/{callee_num}-" in st_ch))
+                ):
                     ch_name = st_ch
                     break
         if ch_name or is_recent:
@@ -39788,11 +39815,20 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
         _extract_ext_from_channel,
         _resolve_sip_peer_to_ext,
         registered_endpoints,
+        sync_active_channels_from_asterisk,
     )
     from backend.database.models import Call, Transcript, Contact, SystemUser, PBXQueue, Trunk
 
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     now_utc = datetime.datetime.utcnow()
+
+    # If in-memory AMI channel map is empty (e.g. right after backend restart),
+    # immediately hydrate live channels from Asterisk CoreShowChannels.
+    if not active_channels:
+        try:
+            await sync_active_channels_from_asterisk(max_age_sec=3.0)
+        except Exception:
+            pass
 
     # Collect call_ids that currently have live Asterisk channels or live ringing state
     live_tracked_call_ids = set()
@@ -39973,6 +40009,17 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
         c_num = str(call.caller_number or "").strip()
         callee_num = str(call.callee_number or "").strip()
         hsrc = str(getattr(call, "hangup_source", "") or "").strip()
+        c_num_dig = re.sub(r"\D+", "", c_num)
+        c_num_tail = c_num_dig[-10:] if len(c_num_dig) >= 10 else c_num_dig
+        callee_dig = re.sub(r"\D+", "", callee_num)
+        callee_tail = callee_dig[-10:] if len(callee_dig) >= 10 else callee_dig
+        hsrc_ext = ""
+        if hsrc.startswith(("direct:", "transfer:")):
+            hsrc_ext = hsrc.split(":", 1)[1].strip()
+        elif ":answered:" in hsrc:
+            _hp = hsrc.split(":")
+            if len(_hp) >= 4:
+                hsrc_ext = _hp[3].strip()
 
         # Collect all related AMI channels (A-leg + dialed subscriber B-legs)
         ringing_b_exts = []
@@ -39985,15 +40032,31 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
             uid_s = str(uid or "").strip()
             st_ch = str(st.get("channel") or "").strip()
             st_caller = str(st.get("caller") or st.get("caller_num") or "").strip()
+            st_conn = str(st.get("connected") or "").strip()
             st_exten = str(st.get("exten") or "").strip()
             st_lid = str(st.get("linkedid") or uniqueid_to_linkedid.get(uid_s) or "").strip()
             st_state = str(st.get("state") or "ringing").strip()
 
+            st_caller_dig = re.sub(r"\D+", "", st_caller)
+            st_conn_dig = re.sub(r"\D+", "", st_conn)
             ch_sub_ext = _extract_ext_from_channel(st_ch)
+            caller_tail_hit = bool(
+                c_num_tail and len(c_num_tail) >= 7 and (
+                    st_caller_dig.endswith(c_num_tail) or st_conn_dig.endswith(c_num_tail)
+                )
+            )
+            callee_tail_hit = bool(
+                callee_tail and len(callee_tail) >= 7 and (
+                    st_caller_dig.endswith(callee_tail) or st_conn_dig.endswith(callee_tail) or re.sub(r"\D+", "", st_exten).endswith(callee_tail)
+                )
+            )
             is_related = (
                 uid_s in (ast_id, str(call.id))
                 or (st_lid and st_lid in (ast_id, str(call.id)))
-                or (c_num and (st_caller == c_num or f"/{c_num}-" in st_ch))
+                or (c_num and (st_caller == c_num or st_conn == c_num or ch_sub_ext == c_num or f"/{c_num}-" in st_ch))
+                or caller_tail_hit
+                or callee_tail_hit
+                or (hsrc_ext and ch_sub_ext == hsrc_ext)
                 or (
                     callee_num
                     and callee_num not in ("s", "")
@@ -62875,6 +62938,32 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Backend Yeniden Başlatma Sonrası Canlı Çağrı Hidrasyonu & Sessiz WSS Yeniden Bağlanma",
+                "summary": "Backend yeniden başlatıldığında (pm2 restart) devam eden aktif çağrıların Canlı Çağrı İzleme Panelinde ve Canlı Panoda anında geri görünmesi, görsel çağrı akışının otomatik toparlanması ve Web Telefonunda geçici WSS 1006 kopmalarının sessizce telafi edilmesi sağlandı.",
+                "features": [
+                    {
+                        "category": "AMI & Canlı Çağrı İzleme",
+                        "title": "CoreShowChannels Otomatik Kanal Hidrasyonu",
+                        "desc": "AMI bağlantısı kurulur kurulmaz (ve aktif kanal önbelleği boşsa ilk sorguda) Asterisk'teki tüm devam eden kanallar RAM'e geri yüklenir; son 10 hane & ConnectedLine eşleştirmesi ile devam eden çağrılar listeden düşmez."
+                    },
+                    {
+                        "category": "Canlı Pano & Görsel Akış",
+                        "title": "Yeniden Bağlanma Direnci & Görsel Akış Otomatik Kurtarma",
+                        "desc": "Canlı Çağrı İzleme Paneli bağlantı toparlandığında seçili çağrının görsel akışını otomatik yeniler; Canlı Pano geçici restart süresince seçili çağrıyı kapatmaz ve WebSocket bağlanınca kaçan transkriptleri tazeler."
+                    },
+                    {
+                        "category": "Web Telefonu (WebRTC)",
+                        "title": "Aktif Çağrı Korumalı Sessiz WSS Yeniden Bağlanma",
+                        "desc": "Geçici WSS code 1006 kopmalarında kırmızı teknik hata fırlatmak yerine 1.5 sn içinde mevcut WebRTC medya oturumunu kesmeden transport yeniden bağlanır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.44",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Biyometrik Ses Doğrulama Arayüz Metinlerinin Sadeleştirilmesi",
                 "summary": "Canlı ses doğrulama, ses izi kayıt ve ayar ekranlarından teknik model/motor adları (Neural TitaNet-Small vb.) kaldırılarak kullanıcıya sade ve anlaşılır doğrulama mesajları gösterilmesi sağlandı.",
                 "features": [
