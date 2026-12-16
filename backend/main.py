@@ -9150,8 +9150,8 @@ same => n,Bridge(${{CUSTOMER_CHANNEL}})
 same => n,Hangup()
 
 [nornia_outbound_ai_dialer]
-; Dış Arama AI Kampanya + Opsiyonel AMD (Telesekreter Algılama & Mesaj Bırakma)
-exten => s,1,NoOp(Outbound AI Dialer Basladi: UUID=${{CALL_UUID}}, AMD=${{AMD_ENABLED}}, Agent=${{AI_AGENT_ID}})
+; Dış Arama AI / Arama Akışı Kampanya + Opsiyonel AMD (Telesekreter Algılama & Mesaj Bırakma)
+exten => s,1,NoOp(Outbound AI/CallFlow Dialer Basladi: UUID=${{CALL_UUID}}, AMD=${{AMD_ENABLED}}, Target=${{AI_AGENT_ID}})
 same => n,Answer()
 same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,b)
 same => n,GotoIf($["${{AMD_ENABLED}}" != "1"]?dialer_connect_ai)
@@ -9164,6 +9164,36 @@ same => n,Playback(${{AMD_VM_AUDIO}})
 same => n(dialer_amd_hangup),Hangup()
 same => n(dialer_connect_ai),AudioSocket(${{CALL_UUID}},{audiosocket_host})
 same => n,Hangup()
+exten => h,1,NoOp(Outbound AI/CallFlow Dialer Sonlandi: Call=${{CALL_UUID}}, Cause=${{HANGUPCAUSE}})
+same => n,GotoIf($["${{CALL_UUID}}" = ""]?done_dl_ai_h)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(CURL_H=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=ANSWER&hangupcause=${{HANGUPCAUSE}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}})}})
+same => n(done_dl_ai_h),NoOp(Outbound AI/CallFlow Dialer Hangup tamamlandi)
+
+[nornia_outbound_announcement_dialer]
+; Dış Arama Anons Oku ve Kapat + Opsiyonel AMD (Telesekreter Algılama)
+exten => s,1,NoOp(Outbound Announcement Dialer Basladi: UUID=${{CALL_UUID}}, AMD=${{AMD_ENABLED}}, Ann=${{DIALER_ANN_AUDIO}})
+same => n,Answer()
+same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,b)
+same => n,GotoIf($["${{AMD_ENABLED}}" != "1"]?dialer_play_ann)
+same => n,AMD(2500,1500,800,5000,100,50,3,256)
+same => n,NoOp(AMD Sonucu: Status=${{AMDSTATUS}}, Cause=${{AMDCAUSE}})
+same => n,GotoIf($["${{AMDSTATUS}}" != "MACHINE"]?dialer_play_ann)
+same => n,WaitForSilence(1500,1,10)
+same => n,GotoIf($["${{AMD_VM_AUDIO}}" = ""]?dialer_ann_hangup)
+same => n,Playback(${{AMD_VM_AUDIO}})
+same => n,Goto(dialer_ann_hangup)
+same => n(dialer_play_ann),GotoIf($["${{DIALER_ANN_AUDIO}}" = ""]?dialer_ann_hangup)
+same => n,Wait(0.5)
+same => n,Playback(${{DIALER_ANN_AUDIO}})
+same => n(dialer_ann_hangup),Hangup()
+exten => h,1,NoOp(Outbound Announcement Dialer Sonlandi: Call=${{CALL_UUID}}, Cause=${{HANGUPCAUSE}})
+same => n,GotoIf($["${{CALL_UUID}}" = ""]?done_dl_ann_h)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(CURL_H=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=ANSWER&hangupcause=${{HANGUPCAUSE}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}})}})
+same => n(done_dl_ann_h),NoOp(Outbound Announcement Dialer Hangup tamamlandi)
 
 [hotdesk_cid_sub]
 exten => s,1,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
@@ -13501,18 +13531,24 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
                     await asyncio.sleep(30)
                     continue
             allowed_hrs = str(camp.get("allowed_hours") or "").strip()
-            if "-" in allowed_hrs:
+            h_start = str(camp.get("allowed_hours_start") or "").strip()
+            h_end = str(camp.get("allowed_hours_end") or "").strip()
+            if "-" in allowed_hrs and (not h_start or not h_end):
                 try:
                     h_start, h_end = [p.strip() for p in allowed_hrs.split("-", 1)]
+                except Exception:
+                    pass
+            if h_start and h_end:
+                try:
                     cur_hm = now_tr.strftime("%H:%M")
-                    if h_start and h_end and not (h_start <= cur_hm <= h_end):
+                    if not (h_start <= cur_hm <= h_end):
                         await asyncio.sleep(30)
                         continue
                 except Exception:
                     pass
 
             records = camp.get("records") or []
-            max_retries = max(1, int(camp.get("max_retries") or 3))
+            max_retries = max(1, int(camp.get("retry_count") or camp.get("max_retries") or 3))
             pending = [
                 r for r in records
                 if str(r.get("status") or "").lower() in ("pending", "retry")
@@ -13533,7 +13569,14 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
                         break
 
             route_type = str(camp.get("route_destination_type") or "queue").strip().lower()
-            route_target = str(camp.get("route_destination_target") or camp.get("ai_agent_id") or camp.get("agent_extension") or camp.get("queue_extension") or "1000").strip()
+            route_target = str(
+                camp.get("route_destination")
+                or camp.get("route_destination_target")
+                or camp.get("ai_agent_id")
+                or camp.get("agent_extension")
+                or camp.get("queue_extension")
+                or "1000"
+            ).strip()
             amd_enabled = bool(camp.get("amd_enabled", False))
             amd_vm_text = str(camp.get("amd_voicemail_drop_text") or "").strip()
             amd_vm_audio_stem = ""
@@ -13545,6 +13588,26 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
                         amd_vm_audio_stem = vm_wav[:-4] if vm_wav.endswith(".wav") else vm_wav
                 except Exception:
                     pass
+
+            # Pre-resolve announcement audio stem if route_type is announcement (Anons Oku & Kapat)
+            dialer_ann_audio_stem = ""
+            if route_type in ("announcement", "announcement_hangup"):
+                ann_stem = _resolve_survey_announcement_wav(route_target, "")
+                if ann_stem:
+                    cand_mon = f"/var/spool/asterisk/monitor/{ann_stem}"
+                    if os.path.isfile(f"{cand_mon}.wav"):
+                        dialer_ann_audio_stem = cand_mon
+                    else:
+                        cand_local = os.path.join(ASTERISK_CONFIG_DIR, "sounds_tr", f"{ann_stem}.wav")
+                        if os.path.isfile(cand_local):
+                            try:
+                                shutil.copy2(cand_local, f"{cand_mon}.wav")
+                                os.chmod(f"{cand_mon}.wav", 0o644)
+                                dialer_ann_audio_stem = cand_mon
+                            except Exception:
+                                dialer_ann_audio_stem = cand_local[:-4]
+                        else:
+                            dialer_ann_audio_stem = cand_mon
 
             max_ch = max(1, int(camp.get("concurrent_calls") or 1))
             batch = pending[:max_ch]
@@ -13569,7 +13632,7 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
                 rec["last_call"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 try:
                     if ami and getattr(ami, "connected", False):
-                        if route_type in ("ai", "ai_agent"):
+                        if route_type in ("ai", "ai_agent", "call_flow", "workflow"):
                             call_uuid = str(_uuid_dl.uuid4())
                             lead_vars = {
                                 k: v for k, v in rec.items()
@@ -13577,11 +13640,12 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
                             }
                             if isinstance(rec.get("variables"), dict):
                                 lead_vars.update(rec["variables"])
+                            eff_ov_type = "call_flow" if route_type in ("call_flow", "workflow") else "ai"
                             try:
                                 from backend.audiosocket_server import set_audiosocket_route_override
                                 set_audiosocket_route_override(
                                     call_uuid,
-                                    "ai",
+                                    eff_ov_type,
                                     route_target,
                                     extra={"lead_variables": lead_vars, "campaign_id": str(campaign_id), "tenant_id": tenant_id},
                                 )
@@ -13593,7 +13657,7 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
                                         id=call_uuid,
                                         tenant_id=tenant_id,
                                         caller_number=phone,
-                                        callee_number=f"ai:{route_target}",
+                                        callee_number=f"{eff_ov_type}:{route_target}",
                                         status="in_progress",
                                         trunk_name=trunk_ep,
                                     ))
@@ -13607,7 +13671,34 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
                                 "Context": "nornia_outbound_ai_dialer",
                                 "Exten": "s",
                                 "Priority": "1",
-                                "CallerID": f"{camp.get('name') or 'Nornia AI'} <{phone}>",
+                                "CallerID": f"{camp.get('name') or 'Nornia Dialer'} <{phone}>",
+                                "Variable": var_str,
+                                "Timeout": "35000",
+                                "Async": "true",
+                            })
+                        elif route_type in ("announcement", "announcement_hangup"):
+                            call_uuid = str(_uuid_dl.uuid4())
+                            try:
+                                async with AsyncSessionLocal() as _dl_sess:
+                                    _dl_sess.add(Call(
+                                        id=call_uuid,
+                                        tenant_id=tenant_id,
+                                        caller_number=phone,
+                                        callee_number=f"announcement:{route_target}",
+                                        status="in_progress",
+                                        trunk_name=trunk_ep,
+                                    ))
+                                    await _dl_sess.commit()
+                            except Exception:
+                                pass
+                            var_str = f"CALL_UUID={call_uuid},DIALER_ANN_AUDIO={dialer_ann_audio_stem},AMD_ENABLED={'1' if amd_enabled else '0'},AMD_VM_AUDIO={amd_vm_audio_stem}"
+                            await ami.send_action({
+                                "Action": "Originate",
+                                "Channel": f"PJSIP/{phone}@{trunk_ep}",
+                                "Context": "nornia_outbound_announcement_dialer",
+                                "Exten": "s",
+                                "Priority": "1",
+                                "CallerID": f"{camp.get('name') or 'Nornia Anons'} <{phone}>",
                                 "Variable": var_str,
                                 "Timeout": "35000",
                                 "Async": "true",
@@ -13620,7 +13711,7 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
                                 "Context": "webrtc_agents",
                                 "Exten": ext_target,
                                 "Priority": "1",
-                                "CallerID": f"Nornia Dialer <{phone}>",
+                                "CallerID": f"{camp.get('name') or 'Nornia Dialer'} <{phone}>",
                                 "Timeout": "30000",
                                 "Async": "true",
                             })
@@ -15074,7 +15165,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.54"
+CURRENT_SYSTEM_VERSION = "v3.16.55"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63471,6 +63562,22 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Dış Arama (Dialer) Hedeflerine 'Anons Oku & Kapat' ve 'Arama Akışına Git' Desteği",
+                "summary": "Outbound Dialer kampanyalarında çağrı yanıtlandığında hedeflerine 'Anons Oku & Kapat' (otomatik ses çalma ve kapatma) ve 'Arama Akışına Git' (görsel IVR/akış çalıştırma) eklendi; tüm hedef türleri için canlı seçim listeleri ve Asterisk dialplan bağlamı tamamlandı.",
+                "features": [
+                    {
+                        "category": "Dış Arama (Outbound Dialer)",
+                        "title": "Anons Oku & Kapat ve Arama Akışına Git Hedefleri",
+                        "desc": "Çağrı yanıtlandığında seçili anonsu çalıp çağrıyı sonlandıran [nornia_outbound_announcement_dialer] bağlamı ve görsel arama akışlarını çalıştıran AudioSocket yönlendirmesi (opsiyonel AMD ve otomatik CDR kapatma dahil) eklendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.54",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Kuyruk Başlangıç & Sıra Anonslarının Akıcı/Hızlı Seslendirilmesi (v2 Ses Paketi)",
                 "summary": "Kuyruk başlangıç, sıra ve teşekkür anonslarının konuşma hızı çağrı merkezi temposuna uyarlandı (+%15 edge-tts / 1.22x gTTS), ses başı ve sonundaki boş sessizlikler kırpıldı ve Türkçe metinler sadeleştirildi.",
                 "features": [

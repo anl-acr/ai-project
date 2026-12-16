@@ -27,7 +27,7 @@ import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import TablePagination from "../ui/TablePagination";
 import InfoTooltip from "../common/InfoTooltip";
 import { useTheme } from "../../utils/theme";
-import { getApiBaseUrl } from "../../utils/apiHost";
+import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import LicenseQuotaModal from "../common/LicenseQuotaModal";
 import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 
@@ -38,6 +38,11 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   const [campaigns, setCampaigns] = useState([]);
   const [trunks, setTrunks] = useState([]);
   const [aiAgents, setAiAgents] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
+  const [callFlows, setCallFlows] = useState([]);
+  const [queues, setQueues] = useState([]);
+  const [ringGroups, setRingGroups] = useState([]);
+  const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [listPage, setListPage] = useState(1);
@@ -91,7 +96,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   const fetchCampaigns = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/settings/dialer/campaigns`);
+      const res = await tenantFetch(`${API_BASE}/api/settings/dialer/campaigns`);
       if (res.ok) {
         const data = await res.json();
         setCampaigns(data);
@@ -110,7 +115,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
     fetchCampaigns();
 
     // Fetch trunks
-    fetch(`${API_BASE}/api/settings/trunks`)
+    tenantFetch(`${API_BASE}/api/settings/trunks`)
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) setTrunks(data);
@@ -118,13 +123,123 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
       .catch((err) => console.error("[Dialer] Trunks hatasi:", err));
 
     // Fetch AI Agents
-    fetch(`${API_BASE}/api/settings/ai-agents`)
+    tenantFetch(`${API_BASE}/api/settings/ai-agents`)
       .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data)) setAiAgents(data);
+        const list = Array.isArray(data) ? data : (data?.agents || []);
+        setAiAgents(list);
       })
       .catch((err) => console.error("[Dialer] AI Agents hatasi:", err));
+
+    // Fetch Announcements (Anons Oku & Kapat)
+    tenantFetch(`${API_BASE}/api/settings/announcements`)
+      .then((res) => res.json())
+      .then((data) => {
+        const list = Array.isArray(data) ? data : (data?.announcements || []);
+        setAnnouncements(list);
+      })
+      .catch((err) => console.error("[Dialer] Anonslar hatasi:", err));
+
+    // Fetch Call Flows / Workflows (Arama Akışına Git)
+    tenantFetch(`${API_BASE}/api/settings/call-flow/workflows`)
+      .then((res) => res.json())
+      .then((data) => {
+        const list = Array.isArray(data) ? data : (data?.workflows || []);
+        setCallFlows(list);
+      })
+      .catch((err) => console.error("[Dialer] Arama akislari hatasi:", err));
+
+    // Fetch Queues
+    tenantFetch(`${API_BASE}/api/settings/queues`)
+      .then((res) => res.json())
+      .then((data) => {
+        const list = Array.isArray(data) ? data : (data?.queues || []);
+        setQueues(list);
+      })
+      .catch((err) => console.error("[Dialer] Kuyruklar hatasi:", err));
+
+    // Fetch Ring Groups
+    tenantFetch(`${API_BASE}/api/settings/ring-groups`)
+      .then((res) => res.json())
+      .then((data) => {
+        const list = Array.isArray(data) ? data : (data?.ring_groups || []);
+        setRingGroups(list);
+      })
+      .catch((err) => console.error("[Dialer] Calma gruplari hatasi:", err));
+
+    // Fetch Users / Extensions
+    tenantFetch(`${API_BASE}/api/settings/users`)
+      .then((res) => res.json())
+      .then((data) => {
+        const list = (Array.isArray(data) ? data : (data?.users || [])).filter(
+          (u) => /^\d+$/.test(String(u?.extension || "").trim()) && String(u?.extension || "").trim() !== "9999"
+        );
+        setUsers(list);
+      })
+      .catch((err) => console.error("[Dialer] Kullanicilar hatasi:", err));
   }, [backendHost]);
+
+  const getDefaultDestinationForType = (destType) => {
+    switch (destType) {
+      case "ai":
+        return aiAgents[0]?.id || aiAgents[0]?.name || "";
+      case "announcement":
+        return announcements[0]?.id || announcements[0]?.filename || announcements[0]?.name || "";
+      case "call_flow":
+        return callFlows[0]?.id || "";
+      case "queue":
+        return queues[0]?.extension || queues[0]?.id || "";
+      case "ring_group":
+        return ringGroups[0]?.extension || ringGroups[0]?.id || "";
+      case "extension":
+        return users[0]?.extension || "";
+      default:
+        return "";
+    }
+  };
+
+  const getDestinationTypeLabel = (destType) => {
+    switch (destType) {
+      case "ai": return "AI Asistan";
+      case "announcement": return "Anons Oku & Kapat";
+      case "call_flow": return "Arama Akışı";
+      case "queue": return "Kuyruk";
+      case "ring_group": return "Çalma Grubu";
+      default: return "Dahili";
+    }
+  };
+
+  const getDestinationDisplayLabel = (destType, destVal) => {
+    const val = String(destVal || "").trim();
+    if (!val) return "-";
+    if (destType === "ai") {
+      const m = aiAgents.find((a) => String(a.id) === val || String(a.name) === val);
+      return m ? m.name : val;
+    }
+    if (destType === "announcement") {
+      const m = announcements.find(
+        (a) => String(a.id) === val || String(a.filename) === val || String(a.name) === val
+      );
+      return m ? (m.name || m.title || m.filename || val) : val;
+    }
+    if (destType === "call_flow") {
+      const m = callFlows.find((w) => String(w.id) === val || String(w.extension) === val || String(w.name) === val);
+      return m ? `${m.name}${m.extension ? ` (${m.extension})` : ""}` : val;
+    }
+    if (destType === "queue") {
+      const m = queues.find((q) => String(q.extension) === val || String(q.id) === val || String(q.name) === val);
+      return m ? `${m.name} (${m.extension})` : val;
+    }
+    if (destType === "ring_group") {
+      const m = ringGroups.find((rg) => String(rg.extension) === val || String(rg.id) === val || String(rg.name) === val);
+      return m ? `${m.name} (${m.extension})` : val;
+    }
+    if (destType === "extension") {
+      const m = users.find((u) => String(u.extension) === val || String(u.id) === val);
+      return m ? `${m.full_name} (${m.extension})` : val;
+    }
+    return val;
+  };
 
   // Handle open modal to create campaign
   const handleOpenCreateModal = () => {
@@ -138,7 +253,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
       retry_count: 3,
       retry_interval_minutes: 15,
       route_destination_type: "ai",
-      route_destination: aiAgents[0]?.name || "Sales_AI",
+      route_destination: aiAgents[0]?.id || aiAgents[0]?.name || "Sales_AI",
       outbound_trunk_id: trunks[0]?.id || 1,
       allowed_days: ["monday", "tuesday", "wednesday", "thursday", "friday"],
       allowed_hours_start: "09:00",
@@ -153,6 +268,15 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   const handleOpenEditModal = (c) => {
     setCampaignError("");
     setEditingId(c.id);
+    const destType = c.route_destination_type || "ai";
+    let destVal = c.route_destination || "";
+    if (destType === "ai" && destVal && aiAgents.length > 0) {
+      const matchedAi = aiAgents.find((a) => String(a.id) === String(destVal) || String(a.name) === String(destVal));
+      if (matchedAi) destVal = matchedAi.id || matchedAi.name;
+    }
+    if (!destVal) {
+      destVal = getDefaultDestinationForType(destType) || "Sales_AI";
+    }
     setFormCampaign({
       name: c.name || "",
       enabled: c.enabled !== false,
@@ -160,8 +284,8 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
       concurrent_calls: c.concurrent_calls || 5,
       retry_count: c.retry_count || 3,
       retry_interval_minutes: c.retry_interval_minutes || 15,
-      route_destination_type: c.route_destination_type || "ai",
-      route_destination: c.route_destination || "Sales_AI",
+      route_destination_type: destType,
+      route_destination: destVal,
       outbound_trunk_id: c.outbound_trunk_id || 1,
       allowed_days: c.allowed_days || ["monday", "tuesday", "wednesday", "thursday", "friday"],
       allowed_hours_start: c.allowed_hours_start || "09:00",
@@ -182,6 +306,16 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
       return;
     }
 
+    if (formCampaign.route_destination_type === "announcement" && !String(formCampaign.route_destination || "").trim()) {
+      setCampaignError("Lütfen çağrı yanıtlandığında okunacak anonsu seçiniz.");
+      return;
+    }
+
+    if (formCampaign.route_destination_type === "call_flow" && !String(formCampaign.route_destination || "").trim()) {
+      setCampaignError("Lütfen çağrı yanıtlandığında yönlendirilecek arama akışını seçiniz.");
+      return;
+    }
+
     const cName = formCampaign.name.trim();
 
     // Client-side duplicate check for Campaign Name
@@ -195,7 +329,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
 
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/settings/dialer/campaigns`, {
+      const res = await tenantFetch(`${API_BASE}/api/settings/dialer/campaigns`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -226,7 +360,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   const handleDeleteCampaign = async () => {
     if (!deleteConfirm.id) return;
     try {
-      const res = await fetch(`${API_BASE}/api/settings/dialer/campaigns/${deleteConfirm.id}`, {
+      const res = await tenantFetch(`${API_BASE}/api/settings/dialer/campaigns/${deleteConfirm.id}`, {
         method: "DELETE"
       });
       if (res.ok) {
@@ -246,7 +380,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   // Campaign Control (Start / Pause / Reset)
   const handleControlCampaign = async (cId, action) => {
     try {
-      const res = await fetch(`${API_BASE}/api/settings/dialer/campaigns/${cId}/control`, {
+      const res = await tenantFetch(`${API_BASE}/api/settings/dialer/campaigns/${cId}/control`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action })
@@ -265,7 +399,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
     e.preventDefault();
     if (!uploadInput.trim() || !selectedCampaignId) return;
     try {
-      const res = await fetch(`${API_BASE}/api/settings/dialer/campaigns/${selectedCampaignId}/upload-list`, {
+      const res = await tenantFetch(`${API_BASE}/api/settings/dialer/campaigns/${selectedCampaignId}/upload-list`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ numbers: uploadInput })
@@ -410,10 +544,10 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
                       {/* Route Destination */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md text-[10px] font-bold uppercase mr-1.5">
-                          {c.route_destination_type === "ai" ? "AI Asistan" : c.route_destination_type === "queue" ? "Kuyruk" : c.route_destination_type === "ring_group" ? "Çalma Grubu" : "Dahili"}
+                          {getDestinationTypeLabel(c.route_destination_type)}
                         </span>
                         <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                          {c.route_destination}
+                          {getDestinationDisplayLabel(c.route_destination_type, c.route_destination)}
                         </span>
                       </td>
 
@@ -425,7 +559,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
                         </div>
                         <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
                           <div
-                            className="bg-rose-500 h-full transition-all duration-300 rounded-full"
+                            className={`${bg} h-full transition-all duration-300 rounded-full`}
                             style={{ width: `${progressPct}%` }}
                           />
                         </div>
@@ -632,44 +766,139 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
               </div>
 
               {/* Destination Routing */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Çağrı Yanıtlandığında Hedef</label>
-                  <select
-                    value={formCampaign.route_destination_type}
-                    onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination_type: e.target.value }))}
-                    className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                  >
-                    <option value="ai">Yapay Zeka Asistanı (AI)</option>
-                    <option value="extension">Temsilci Dahili Numarası</option>
-                    <option value="ring_group">Çalma Grubu (Ring Group)</option>
-                    <option value="queue">Kuyruk (ACD Queue)</option>
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Hedef Seçimi</label>
-                  {formCampaign.route_destination_type === "ai" ? (
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Çağrı Yanıtlandığında Hedef</label>
                     <select
-                      value={formCampaign.route_destination}
-                      onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                      value={formCampaign.route_destination_type}
+                      onChange={(e) => {
+                        const nextType = e.target.value;
+                        setFormCampaign(prev => ({
+                          ...prev,
+                          route_destination_type: nextType,
+                          route_destination: getDefaultDestinationForType(nextType)
+                        }));
+                      }}
                       className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
                     >
-                      {aiAgents.map(a => (
-                        <option key={a.id || a.name} value={a.name}>{a.name} ({a.role || 'Asistan'})</option>
-                      ))}
-                      {aiAgents.length === 0 && <option value="Sales_AI">Sales_AI (Satış Asistanı)</option>}
+                      <option value="ai">Yapay Zeka Asistanı</option>
+                      <option value="announcement">Anons Oku &amp; Kapat</option>
+                      <option value="call_flow">Arama Akışına Git</option>
+                      <option value="queue">Kuyruk</option>
+                      <option value="ring_group">Çalma Grubu</option>
+                      <option value="extension">Temsilci Dahili Numarası</option>
                     </select>
-                  ) : (
-                    <input
-                      type="text"
-                      placeholder="Örn: 200 veya Queue_1000"
-                      value={formCampaign.route_destination}
-                      onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
-                      className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                    />
-                  )}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">
+                      {formCampaign.route_destination_type === "announcement"
+                        ? "Çalınacak Anons"
+                        : formCampaign.route_destination_type === "call_flow"
+                          ? "Arama Akışı Seçimi"
+                          : "Hedef Seçimi"}
+                    </label>
+                    {formCampaign.route_destination_type === "ai" ? (
+                      <select
+                        value={formCampaign.route_destination}
+                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                      >
+                        {aiAgents.map(a => (
+                          <option key={a.id || a.name} value={a.id || a.name}>{a.name} ({a.role || 'Asistan'})</option>
+                        ))}
+                        {aiAgents.length === 0 && <option value="Sales_AI">Sales_AI (Satış Asistanı)</option>}
+                      </select>
+                    ) : formCampaign.route_destination_type === "announcement" ? (
+                      <select
+                        value={formCampaign.route_destination}
+                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                      >
+                        {announcements.length === 0 ? (
+                          <option value="">Kayıtlı anons bulunamadı</option>
+                        ) : (
+                          announcements.map(a => (
+                            <option key={a.id || a.filename || a.name} value={a.id || a.filename || a.name}>
+                              {a.name || a.title || a.filename}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    ) : formCampaign.route_destination_type === "call_flow" ? (
+                      <select
+                        value={formCampaign.route_destination}
+                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                      >
+                        {callFlows.length === 0 ? (
+                          <option value="">Kayıtlı arama akışı bulunamadı</option>
+                        ) : (
+                          callFlows.map(w => (
+                            <option key={w.id} value={w.id}>
+                              {w.name}{w.extension ? ` (${w.extension})` : ""}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    ) : formCampaign.route_destination_type === "queue" && queues.length > 0 ? (
+                      <select
+                        value={formCampaign.route_destination}
+                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                      >
+                        {queues.map(q => (
+                          <option key={q.id || q.extension} value={q.extension || q.id}>
+                            {q.name} ({q.extension})
+                          </option>
+                        ))}
+                      </select>
+                    ) : formCampaign.route_destination_type === "ring_group" && ringGroups.length > 0 ? (
+                      <select
+                        value={formCampaign.route_destination}
+                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                      >
+                        {ringGroups.map(rg => (
+                          <option key={rg.id || rg.extension} value={rg.extension || rg.id}>
+                            {rg.name} ({rg.extension})
+                          </option>
+                        ))}
+                      </select>
+                    ) : formCampaign.route_destination_type === "extension" && users.length > 0 ? (
+                      <select
+                        value={formCampaign.route_destination}
+                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                      >
+                        {users.map(u => (
+                          <option key={u.id || u.extension} value={u.extension}>
+                            {u.full_name} ({u.extension})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        placeholder="Örn: 1000 veya 2000"
+                        value={formCampaign.route_destination}
+                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                      />
+                    )}
+                  </div>
                 </div>
+                {formCampaign.route_destination_type === "announcement" && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Aranan kişi telefonu açtığında seçilen anons okunur ve çağrı otomatik olarak sonlandırılır.
+                  </p>
+                )}
+                {formCampaign.route_destination_type === "call_flow" && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Aranan kişi telefonu açtığında çağrı seçilen görsel arama akışına (IVR / tuşlama / aktarım akışı) yönlendirilir.
+                  </p>
+                )}
               </div>
 
               {/* Working Hours */}

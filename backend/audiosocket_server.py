@@ -3214,13 +3214,24 @@ def evaluate_explicit_route_override(dest_type: str, dest_target: str) -> dict:
     dtarget = str(dest_target or "").strip()
     if dtype in ("ai", "ai_agent"):
         ai_agents = settings.get("ai_agents", [])
-        agent = next((a for a in ai_agents if str(a.get("id")) == dtarget), None) if dtarget else None
+        agent = next(
+            (a for a in ai_agents if str(a.get("id") or "") == dtarget or str(a.get("name") or "").strip().lower() == dtarget.lower()),
+            None,
+        ) if dtarget else None
         if not agent and ai_agents:
             agent = next((a for a in ai_agents if a.get("status") != "disabled"), ai_agents[0])
         return {"action": "ai", "agent": agent, "agent_id": agent.get("id") if agent else None}
     if dtype in ("call_flow", "workflow", "ivr"):
         workflows = settings.get("workflows", [])
-        wf = next((w for w in workflows if str(w.get("id")) == dtarget), None) if dtarget else None
+        wf = next(
+            (
+                w for w in workflows
+                if str(w.get("id") or "") == dtarget
+                or str(w.get("extension") or "").strip() == dtarget
+                or str(w.get("name") or "").strip().lower() == dtarget.lower()
+            ),
+            None,
+        ) if dtarget else None
         if wf:
             wf_res = _evaluate_workflow_object(wf, settings)
             if wf_res:
