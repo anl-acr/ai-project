@@ -70,11 +70,11 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
 
   // Dropdown strategies
   const strategies = [
-    { value: "ringall", label: "Tümünü Çaldır (Ringall)" },
-    { value: "leastrecent", label: "En Son Çağrı Alan (Least Recent)" },
-    { value: "fewestcalls", label: "En Az Çağrı Yanıtlayan (Fewest Calls)" },
-    { value: "random", label: "Rastgele (Random)" },
-    { value: "rrmemory", label: "Sıralı Hafızalı (RR Memory)" }
+    { value: "ringall", label: "Tümünü Çaldır" },
+    { value: "leastrecent", label: "En Son Çağrı Alan" },
+    { value: "fewestcalls", label: "En Az Çağrı Yanıtlayan" },
+    { value: "random", label: "Rastgele" },
+    { value: "rrmemory", label: "Sıralı Hafızalı" }
   ];
   const holdMusicClasses = ["default", "classical", "pop", "custom_holiday"];
   
@@ -779,7 +779,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           className={"w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeTab === 'auto_pause' ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
         >
           <span className="flex items-center gap-3">
-            <Shield size={16} /> Otomatik Mola (RONA)
+            <Shield size={16} /> Otomatik Mola
           </span>
           {(formData.auto_pause_missed_enabled || formData.auto_pause_disconnect_enabled) && (
             <span className={"w-2 h-2 rounded-full " + bg + " shrink-0"} title="Otomatik Mola Aktif" />
@@ -791,7 +791,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           className={"w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeTab === 'auto_logout' ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
         >
           <span className="flex items-center gap-3">
-            <LogOut size={16} /> Otomatik Logout
+            <LogOut size={16} /> Otomatik Çıkış
           </span>
           {formData.auto_logout_enabled && (
             <span className={"w-2 h-2 rounded-full " + bg + " shrink-0"} title="Otomatik Logout Aktif" />
@@ -929,7 +929,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
         <div className="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <label className="block text-xs font-bold text-slate-800 dark:text-white">
-              Zil Sesi Profili (Distinctive Ring / Alert-Info)
+              Zil Sesi Profili
             </label>
             <p className="text-[11px] text-slate-500 mt-0.5">
               Bu kuyruktan çağrı geldiğinde IP telefonların ve WebPhone/Runa&apos;nın çalacağı özel zil profilini seçin.
@@ -967,11 +967,11 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             className={`sm:w-56 px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring} shrink-0`}
           >
             <option value="tr">Türkçe (Varsayılan)</option>
-            <option value="en">İngilizce (English)</option>
-            <option value="de">Almanca (Deutsch)</option>
-            <option value="fr">Fransızca (Français)</option>
-            <option value="ar">Arapça (العربية)</option>
-            <option value="ru">Rusça (Русский)</option>
+            <option value="en">İngilizce</option>
+            <option value="de">Almanca</option>
+            <option value="fr">Fransızca</option>
+            <option value="ar">Arapça</option>
+            <option value="ru">Rusça</option>
           </select>
         </div>
       </div>
@@ -1144,7 +1144,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
         <div className="flex items-center justify-between gap-3">
           <div>
             <h5 className="text-xs font-bold text-slate-800 dark:text-white">
-              Sonuç Kodu Seçimini Zorunlu Tut (ACW Kilidi)
+              Sonuç Kodu Seçimini Zorunlu Tut
             </h5>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               Aktif edildiğinde temsilci bu kuyruktan gelen görüşme sonunda bir sonuç kodu seçmeden ACW ekranını kapatamaz.
@@ -1281,7 +1281,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
         <div className="border-b border-slate-200/60 dark:border-slate-800 pb-4">
           <h4 className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-2">
             <Shield size={15} className={text} />
-            Otomatik Mola (Auto-Pause / RONA) & Temsilci Bildirim Kuralları
+            Otomatik Mola & Temsilci Bildirim Kuralları
           </h4>
           <p className="text-[11px] text-slate-500 mt-0.5">
             Temsilci çağrı kaçırdığında veya WebPhone/SIP bağlantısı koptuğunda otomatik molaya alınır, yeni çağrı gönderilmez ve canlı izleme panelinde antrasit/siyah renkte işaretlenir.
@@ -1293,7 +1293,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-xs font-bold text-slate-800 dark:text-white">Çağrı Kaçırmada Otomatik Mola (RONA)</div>
+                <div className="text-xs font-bold text-slate-800 dark:text-white">Çağrı Kaçırmada Otomatik Mola</div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
                   Temsilci çalan çağrıyı açmazsa veya reddederse otomatik molaya al.
                 </div>
@@ -1933,11 +1933,11 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             className={`sm:w-56 px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring} shrink-0`}
           >
             <option value="tr">Türkçe (Varsayılan)</option>
-            <option value="en">İngilizce (English)</option>
-            <option value="de">Almanca (Deutsch)</option>
-            <option value="fr">Fransızca (Français)</option>
-            <option value="ar">Arapça (العربية)</option>
-            <option value="ru">Rusça (Русский)</option>
+            <option value="en">İngilizce</option>
+            <option value="de">Almanca</option>
+            <option value="fr">Fransızca</option>
+            <option value="ar">Arapça</option>
+            <option value="ru">Rusça</option>
           </select>
         </div>
       </div>
@@ -2788,7 +2788,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             onClick={() => setMemberView("supervisors")}
             className={`px-4 py-1.5 text-xs font-bold rounded-full transition-all cursor-pointer ${memberView === 'supervisors' ? `${bg} text-white shadow-sm` : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-300 dark:hover:bg-slate-700'}`}
           >
-            Kuyruk Yöneticileri (Supervisors)
+            Kuyruk Yöneticileri
           </button>
         </div>
 
@@ -3113,7 +3113,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
                 </div>
                 <div>
                   <h4 className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                    <span>Kısa Terk Eşiği (Short Abandon)</span>
+                    <span>Kısa Terk Eşiği</span>
                     {formData.short_abandon_enabled && (
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${bg} text-white`}>
                         &lt; {formData.short_abandon_threshold_sec || 10} sn
@@ -3181,7 +3181,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
                     onChange={handleChange}
                     className="rounded border-slate-300 text-primary focus:ring-primary h-3.5 w-3.5 cursor-pointer"
                   />
-                  <span>Kısa terkleri geri arama (Callback) ve cevapsız çağrı bildirimlerinden de hariç tut</span>
+                  <span>Kısa terkleri geri arama ve cevapsız çağrı bildirimlerinden de hariç tut</span>
                 </label>
               </div>
             )}
@@ -3197,7 +3197,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-extrabold text-slate-800 dark:text-white">
-                      Temsilci Konuşma Metni (Call Script)
+                      Temsilci Konuşma Metni
                     </span>
                     {formData.call_script_enabled && (
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${bg} text-white`}>
@@ -3409,7 +3409,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           <div>
             <label htmlFor="queue-all-busy-toggle" className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-2 cursor-pointer">
               <Bot size={16} className={text} />
-              Tüm Agent&apos;lar Meşgul İse Düşüş (Fallback) Yönlendirmesi
+              Tüm Temsilciler Meşgul İse Yönlendirme
             </label>
             <p id="queue-all-busy-desc" className="text-[10px] text-slate-500 mt-0.5">
               Kuyruktaki tüm temsilciler meşgule düştüğünde çağrıyı otomatik olarak seçilen hedefe aktarın.
@@ -4265,7 +4265,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
               <div>
                 <h5 className="text-xs font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
                   <Sparkles size={14} className={text} />
-                  Kuyruk Öncesi Anket Onayı Sor (Opt-In)
+                  Kuyruk Öncesi Anket Onayı Sor
                 </h5>
                 <p className="text-[11px] text-slate-500 mt-0.5">
                   Açık olduğunda çağrı kuyruğa girmeden önce müşteriye ankete katılmak isteyip istemediği sorulur; yalnızca onay verenler görüşme bitince otomatik ankete aktarılır.

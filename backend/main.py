@@ -15074,7 +15074,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.50"
+CURRENT_SYSTEM_VERSION = "v3.16.51"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63317,6 +63317,22 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kuyruk Özellik Başlıklarının Sadeleştirilmesi (İngilizce İbarelerin Kaldırılması)",
+                "summary": "Kuyruk düzenleme ekranındaki özellik başlıklarının yanındaki parantezli İngilizce ifadeler (Short Abandon, Call Script, Supervisors, RONA, Opt-In, Distinctive Ring vb.) kaldırılarak tüm başlıklar sade Türkçeye getirildi.",
+                "features": [
+                    {
+                        "category": "ACD Kuyruk Arayüzü",
+                        "title": "Sade Türkçe Özellik Başlıkları",
+                        "desc": "Kuyruk ayar sekmeleri ve seçenek başlıklarındaki parantez içi İngilizce açıklamalar temizlendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.50",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Kuyruk Kayıp Çağrı Yönetici E-Postası, Türkçe Kuyruk Anonsları & Lisan Seçeneği",
                 "summary": "Kuyrukta cevaplanmayan/terk edilen çağrılarda 'Cevapsız Çağrıları Yöneticiye Bildir' seçeneği açıkken atanmış yöneticilere otomatik e-posta bildirimi gönderilmesi eklendi. Kuyruk ayarlarına lisan seçeneği (TR/EN/DE/FR/AR/RU — varsayılan Türkçe) ve Asterisk kuyruk + rakam anonslarını seçilen dilde otomatik sentezleyen ses paketi motoru eklendi.",
                 "features": [
