@@ -15166,7 +15166,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.58"
+CURRENT_SYSTEM_VERSION = "v3.16.59"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63634,6 +63634,27 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "ElevenLabs Ücretsiz Plan Ses Kısıtı (HTTP 402) Otomatik İzinli Ses Çözümleme & Güncel Ses Listesi",
+                "summary": "ElevenLabs ücretsiz API planında eski kütüphane seslerinde (örn. Josh) oluşan HTTP 402 'paid_plan_required' hatası tespit edilip hesabınızda izinli olan aynı cinsiyetteki aktif premade/klonlanmış sese otomatik geçiş eklendi; AI Asistan varsayılan ElevenLabs ses listesi güncel premade seslerle yenilendi.",
+                "features": [
+                    {
+                        "category": "Canlı Çeviri & ElevenLabs TTS",
+                        "title": "HTTP 402 Otomatik İzinli ElevenLabs Ses Çözümleme",
+                        "desc": "Seçili voice_id hesap planında kısıtlıysa ElevenLabs /v1/voices üzerinden hesabınızın izinli premade/klonlanmış sesleri otomatik çekilir ve sıfır ek gecikmeyle (önbellekli) ElevenLabs sesi üretilir."
+                    },
+                    {
+                        "category": "AI Asistan Ses Kütüphanesi",
+                        "title": "Güncel ElevenLabs Premade Ses Listesi",
+                        "desc": "Tüm ElevenLabs planlarında (Ücretsiz ve Ücretli) API üzerinden sorunsuz çalışan George, Sarah, Roger, Liam, Alice, Daniel, Brian, Lily, Eric ve Jessica sesleri varsayılan listeye alındı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.58",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Canlı Çeviri API Anahtarı (.env) Çözümleme & TTS Yedek Uyarı Düzeltmesi",
                 "summary": "Canlı Çeviri motorunun backend/.env dosyasındaki API anahtarlarını (GEMINI_API_KEY vb.) okuyamayıp robotik Google Translate TTS yedeğine düşmesi giderildi; seçili TTS sağlayıcısının anahtarı eksikse test ekranında açık uyarı gösterilmesi eklendi.",
                 "features": [
@@ -72423,6 +72444,95 @@ def _resolve_live_translator_tts_route(user_info: Optional[dict] = None) -> dict
     return out
 
 
+_ELEVENLABS_USABLE_VOICE_CACHE: dict[str, tuple[float, list[dict]]] = {}
+_ELEVENLABS_VOICE_REMAP_CACHE: dict[str, tuple[float, str, str]] = {}
+_ELEVENLABS_LEGACY_MALE_IDS = {
+    "TxGEqnHWrfWFTfGW9XjX",  # Josh (legacy)
+    "ErXwobaYiN019PkySvjV",  # Antoni (legacy)
+    "VR6AewLTigWG4xSOukaG",  # Arnold (legacy)
+    "pNInz6obpgDQGcFmaJgB",  # Adam (legacy)
+    "yoZ06aGfZXsp3F3Dfd0g",  # Sam (legacy)
+    "JBFqnCBsd6RMkjVDRZzb",  # George
+    "CwhRBWXzGAHq8TQ4Fs17",  # Roger
+    "TX3LPaxmHKxFdv7VOQHJ",  # Liam
+    "onwK4e9ZLuTAKqWW03F9",  # Daniel
+    "nPczCjzI2devNBz1zQrb",  # Brian
+    "cjVigY5qzO86Huf0OWal",  # Eric
+}
+
+
+async def _resolve_elevenlabs_allowed_voice(
+    client: httpx.AsyncClient,
+    el_key: str,
+    requested_voice_id: str,
+) -> tuple[str, str]:
+    """
+    Fetches ElevenLabs voices permitted on the current API key (cached 10 min) and selects
+    a usable premade/cloned voice matching gender when a legacy library voice triggers HTTP 402/404.
+    """
+    import time as _t_el
+    import hashlib as _hl_el
+
+    now_m = _t_el.monotonic()
+    key_hash = _hl_el.sha256(el_key.encode("utf-8")).hexdigest()[:12]
+    remap_key = f"{key_hash}:{requested_voice_id}"
+    cached_remap = _ELEVENLABS_VOICE_REMAP_CACHE.get(remap_key)
+    if cached_remap and cached_remap[0] > now_m:
+        return cached_remap[1], cached_remap[2]
+
+    voices_entry = _ELEVENLABS_USABLE_VOICE_CACHE.get(key_hash)
+    voices_list: list[dict] = []
+    if voices_entry and voices_entry[0] > now_m:
+        voices_list = voices_entry[1]
+    else:
+        try:
+            rv = await client.get(
+                "https://api.elevenlabs.io/v1/voices",
+                headers={"xi-api-key": el_key},
+                timeout=8.0,
+            )
+            if rv.status_code == 200:
+                raw_v = rv.json().get("voices") or []
+                voices_list = [v for v in raw_v if isinstance(v, dict) and v.get("voice_id")]
+                _ELEVENLABS_USABLE_VOICE_CACHE[key_hash] = (now_m + 600.0, voices_list)
+        except Exception as _ve:
+            print(f"[LiveTranslator ElevenLabs Voices Lookup Warning]: {_ve}")
+
+    want_male = requested_voice_id in _ELEVENLABS_LEGACY_MALE_IDS
+    # Prefer user's own cloned/generated voices first, then premade voices matching requested gender
+    candidates = [
+        v for v in voices_list
+        if str(v.get("voice_id") or "") != requested_voice_id
+        and str(v.get("category") or "").lower() in ("cloned", "generated", "premade", "professional")
+    ]
+    if not candidates:
+        candidates = [v for v in voices_list if str(v.get("voice_id") or "") != requested_voice_id]
+
+    chosen = None
+    for v in candidates:
+        lbl = v.get("labels") if isinstance(v.get("labels"), dict) else {}
+        g = str(lbl.get("gender") or "").lower()
+        if want_male and g == "male":
+            chosen = v
+            break
+        if not want_male and g == "female":
+            chosen = v
+            break
+    if not chosen and candidates:
+        chosen = candidates[0]
+
+    if chosen:
+        vid_out = str(chosen.get("voice_id") or "").strip()
+        vname_out = str(chosen.get("name") or vid_out).strip()
+    else:
+        # Built-in default ElevenLabs premade fallback (George for male, Sarah for female)
+        vid_out = "JBFqnCBsd6RMkjVDRZzb" if want_male else "EXAVITQu4vr4xnSDxMaL"
+        vname_out = "George" if want_male else "Sarah"
+
+    _ELEVENLABS_VOICE_REMAP_CACHE[remap_key] = (now_m + 600.0, vid_out, vname_out)
+    return vid_out, vname_out
+
+
 async def _synthesize_translator_tts_base64(text: str, lang_code: str = "tr", user_info: Optional[dict] = None) -> tuple[str, str, str]:
     """
     Synthesizes natural speech audio (MP3/WAV base64) for real-time WebPhone voice interpretation.
@@ -72456,35 +72566,52 @@ async def _synthesize_translator_tts_base64(text: str, lang_code: str = "tr", us
         if float(route.get("elevenlabs_style", 0.0) or 0.0) > 0:
             voice_settings["style"] = float(route["elevenlabs_style"])
         try:
-            url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?optimize_streaming_latency=4"
-            r = await client.post(
-                url,
-                headers={"xi-api-key": el_key, "Content-Type": "application/json"},
-                json={
-                    "text": clean_text[:1500],
-                    "model_id": el_model,
-                    "voice_settings": voice_settings,
-                },
-                timeout=15.0,
-            )
-            if r.status_code == 200 and r.content:
-                return base64.b64encode(r.content).decode("utf-8"), "audio/mpeg", f"elevenlabs/{el_model}{agent_suffix}"
-            print(f"[LiveTranslator ElevenLabs TTS HTTP {r.status_code}] voice={voice_id} model={el_model}: {r.text[:220]}")
-            # If flash model not enabled on legacy plan, retry multilingual v2 once
-            if el_model != "eleven_multilingual_v2":
-                r2 = await client.post(
+            import hashlib as _hl_el2
+            import time as _t_el2
+            key_hash = _hl_el2.sha256(el_key.encode("utf-8")).hexdigest()[:12]
+            cached_remap = _ELEVENLABS_VOICE_REMAP_CACHE.get(f"{key_hash}:{voice_id}")
+            eff_voice_id = voice_id
+            eff_voice_tag = ""
+            if cached_remap and cached_remap[0] > _t_el2.monotonic():
+                eff_voice_id = cached_remap[1]
+                eff_voice_tag = f":{cached_remap[2]}"
+
+            async def _post_el(target_vid: str, target_mod: str):
+                url = f"https://api.elevenlabs.io/v1/text-to-speech/{target_vid}?optimize_streaming_latency=4"
+                return await client.post(
                     url,
                     headers={"xi-api-key": el_key, "Content-Type": "application/json"},
                     json={
                         "text": clean_text[:1500],
-                        "model_id": "eleven_multilingual_v2",
+                        "model_id": target_mod,
                         "voice_settings": voice_settings,
                     },
                     timeout=15.0,
                 )
+
+            r = await _post_el(eff_voice_id, el_model)
+            if r.status_code == 200 and r.content:
+                return base64.b64encode(r.content).decode("utf-8"), "audio/mpeg", f"elevenlabs/{el_model}{eff_voice_tag}{agent_suffix}"
+            print(f"[LiveTranslator ElevenLabs TTS HTTP {r.status_code}] voice={eff_voice_id} model={el_model}: {r.text[:220]}")
+
+            # Free-tier library voice restriction (HTTP 402) or deprecated voice (HTTP 404) -> auto-remap to account's allowed premade/cloned voice
+            if r.status_code in (402, 404) and eff_voice_id == voice_id:
+                alt_vid, alt_vname = await _resolve_elevenlabs_allowed_voice(client, el_key, voice_id)
+                if alt_vid and alt_vid != eff_voice_id:
+                    print(f"[LiveTranslator ElevenLabs] voice={voice_id} plan kısıtlı ({r.status_code}); hesapta izinli '{alt_vname}' ({alt_vid}) ile tekrar deneniyor.")
+                    r_alt = await _post_el(alt_vid, el_model)
+                    if r_alt.status_code == 200 and r_alt.content:
+                        return base64.b64encode(r_alt.content).decode("utf-8"), "audio/mpeg", f"elevenlabs/{el_model}:{alt_vname}{agent_suffix}"
+                    print(f"[LiveTranslator ElevenLabs Allowed-Voice HTTP {r_alt.status_code}] voice={alt_vid}: {r_alt.text[:220]}")
+                    eff_voice_id = alt_vid
+                    eff_voice_tag = f":{alt_vname}"
+
+            # If flash model not enabled on legacy plan, retry multilingual v2 once
+            if el_model != "eleven_multilingual_v2":
+                r2 = await _post_el(eff_voice_id, "eleven_multilingual_v2")
                 if r2.status_code == 200 and r2.content:
-                    return base64.b64encode(r2.content).decode("utf-8"), "audio/mpeg", f"elevenlabs/multilingual_v2{agent_suffix}"
-                print(f"[LiveTranslator ElevenLabs Retry HTTP {r2.status_code}] voice={voice_id}: {r2.text[:220]}")
+                    return base64.b64encode(r2.content).decode("utf-8"), "audio/mpeg", f"elevenlabs/multilingual_v2{eff_voice_tag}{agent_suffix}"
+                print(f"[LiveTranslator ElevenLabs Retry HTTP {r2.status_code}] voice={eff_voice_id}: {r2.text[:220]}")
         except Exception as el_err:
             print(f"[LiveTranslator ElevenLabs TTS Fallback]: {el_err}")
         return "", "audio/mpeg", ""
@@ -72800,14 +72927,7 @@ async def _record_bilingual_transcript_turn(
             stored_text = f"{primary_line}\n[[TRANS:{tgt_upper or 'EN'}]] {trans_clean}" if is_bilingual else primary_line
 
         if call_id:
-            await ws_manager.broadcast_to_call(
-                call_id,
-                {
-                    "type": "transcript",
-                    "speaker": speaker,
-                    "text": stored_text
-                }
-            )
+            await ws_manager.broadcast_transcript(call_id, speaker, stored_text)
 
         # Persist turn to PostgreSQL transcripts table across all matching active Call rows
         # (both WebRTC session.id and Asterisk CALL_UUID so Reports & Call History never re-transcribe)
@@ -72908,14 +73028,7 @@ async def _record_bilingual_transcript_turn(
                 )
                 if cid != call_id:
                     try:
-                        await ws_manager.broadcast_to_call(
-                            cid,
-                            {
-                                "type": "transcript",
-                                "speaker": speaker,
-                                "text": stored_text
-                            }
-                        )
+                        await ws_manager.broadcast_transcript(cid, speaker, stored_text)
                     except Exception:
                         pass
             if target_call_ids:

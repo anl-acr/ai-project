@@ -262,16 +262,16 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
   };
 
   const DEFAULT_ELEVENLABS_VOICES = [
-    { voice_id: "21m00Tcm4TlvDq8ikWAM", name: "Rachel (Female - Conversational)" },
-    { voice_id: "AZnzlk1XvdvUeBnXmlld", name: "Domi (Female - Energetic)" },
-    { voice_id: "EXAVITQu4vr4xnSDxMaL", name: "Bella (Female - Professional)" },
-    { voice_id: "ErXwobaYiN019PkySvjV", name: "Antoni (Male - Professional)" },
-    { voice_id: "MF3mGyEYCl7XYWbV9V6O", name: "Elli (Female - Emotional)" },
-    { voice_id: "TxGEqnHWrfWFTfGW9XjX", name: "Josh (Male - Deep & Trustworthy)" },
-    { voice_id: "VR6AewLTigWG4xSOukaG", name: "Arnold (Male - Authoritative)" },
-    { voice_id: "pNInz6obpgDQGcFmaJgB", name: "Adam (Male - Conversational)" },
-    { voice_id: "yoZ06aGfZXsp3F3Dfd0g", name: "Sam (Male - Dynamic)" },
-    { voice_id: "JBFqnCBsd6RMkjVDRZzb", name: "George (Male - Warm & Friendly)" }
+    { voice_id: "JBFqnCBsd6RMkjVDRZzb", name: "George (Erkek - Sıcak & Kurumsal • Tüm Planlar)" },
+    { voice_id: "EXAVITQu4vr4xnSDxMaL", name: "Sarah (Kadın - Doğal & Profesyonel • Tüm Planlar)" },
+    { voice_id: "CwhRBWXzGAHq8TQ4Fs17", name: "Roger (Erkek - Özgüvenli • Tüm Planlar)" },
+    { voice_id: "TX3LPaxmHKxFdv7VOQHJ", name: "Liam (Erkek - Enerjik & Akıcı • Tüm Planlar)" },
+    { voice_id: "Xb7hH8MSUJpSbSDYk0k2", name: "Alice (Kadın - Net & Güler Yüzlü • Tüm Planlar)" },
+    { voice_id: "onwK4e9ZLuTAKqWW03F9", name: "Daniel (Erkek - Otoriter & Net • Tüm Planlar)" },
+    { voice_id: "nPczCjzI2devNBz1zQrb", name: "Brian (Erkek - Derin & Güven Verici • Tüm Planlar)" },
+    { voice_id: "pFZP5JQG7iQjIQuC4Bku", name: "Lily (Kadın - Sıcak & Doğal • Tüm Planlar)" },
+    { voice_id: "cjVigY5qzO86Huf0OWal", name: "Eric (Erkek - Samimi • Tüm Planlar)" },
+    { voice_id: "cgSgspJ2msm6clMCkdW9", name: "Jessica (Kadın - Canlı • Tüm Planlar)" }
   ];
 
   const AMBIENT_NOISE_OPTIONS = [
