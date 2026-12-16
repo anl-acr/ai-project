@@ -2976,6 +2976,8 @@ class WebphoneManager {
         }
       } catch (e) {}
       this.silentFallbackCtx = null;
+      this.silentFallbackDest = null;
+      this.silentRtpTrack = null;
     }
   }
 
@@ -4025,6 +4027,7 @@ class WebphoneManager {
       osc.connect(gain);
       gain.connect(dst);
       osc.start();
+      this.silentFallbackDest = dst;
       return dst.stream;
     } catch (e) {
       console.error("[WebphoneManager] Silent fallback stream error:", e);
@@ -5195,6 +5198,68 @@ class WebphoneManager {
 
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
+
+      // Fast-path persistent WebRTC audio bridge: when rawMicSuppressed is active, the PeerConnection
+      // is ALREADY transmitting this.silentRtpTrack (this.silentFallbackDest). Mixing TTS directly
+      // into this persistent MediaStreamDestination avoids creating a new AudioContext and avoids
+      // per-utterance sender.replaceTrack() RTP timestamp/SSRC resets on Asterisk.
+      const audioSenders = pc.getSenders().filter((s) => s.track && s.track.kind === "audio");
+      const canUsePersistentBridge = Boolean(
+        this.rawMicSuppressed &&
+          this.silentFallbackCtx &&
+          this.silentFallbackCtx.state !== "closed" &&
+          this.silentFallbackDest &&
+          this.silentRtpTrack &&
+          this.silentRtpTrack.readyState === "live" &&
+          audioSenders.some((s) => s.track === this.silentRtpTrack)
+      );
+
+      if (canUsePersistentBridge) {
+        const ctx = this.silentFallbackCtx;
+        if (ctx.state === "suspended") {
+          await ctx.resume().catch(() => {});
+        }
+        if (
+          alsoPlayLocalMonitor &&
+          this.state.selectedSpeakerId &&
+          this.state.selectedSpeakerId !== "default" &&
+          typeof ctx.setSinkId === "function"
+        ) {
+          await ctx.setSinkId(this.state.selectedSpeakerId).catch(() => {});
+        }
+
+        const audioBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.connect(this.silentFallbackDest);
+
+        let monitorGain = null;
+        if (alsoPlayLocalMonitor) {
+          monitorGain = ctx.createGain();
+          monitorGain.gain.value = 0.6;
+          source.connect(monitorGain);
+          monitorGain.connect(ctx.destination);
+        }
+
+        return await new Promise((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(safetyTimer);
+            try {
+              source.disconnect();
+              if (monitorGain) monitorGain.disconnect();
+            } catch (e) {}
+            resolve(true);
+          };
+          const maxWaitMs = Math.max(2500, Math.ceil((audioBuffer.duration || 4) * 1000) + 1500);
+          const safetyTimer = setTimeout(finish, maxWaitMs);
+          source.onended = finish;
+          source.start(0);
+        });
+      }
+
       const ctx = new AudioCtx();
       if (ctx.state === "suspended") {
         await ctx.resume().catch(() => {});
@@ -5229,7 +5294,6 @@ class WebphoneManager {
       }
 
       const ttsTrack = dest.stream.getAudioTracks()[0];
-      const audioSenders = pc.getSenders().filter((s) => s.track && s.track.kind === "audio");
 
       // Save original mic track reference
       audioSenders.forEach((sender) => {
@@ -5243,7 +5307,11 @@ class WebphoneManager {
       }
 
       return await new Promise((resolve) => {
-        source.onended = async () => {
+        let settled = false;
+        const finish = async () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(safetyTimer);
           try {
             const restoreTrack =
               this.rawMicSuppressed && this.silentRtpTrack && this.silentRtpTrack.readyState === "live"
@@ -5266,6 +5334,9 @@ class WebphoneManager {
           } catch (e) {}
           resolve(true);
         };
+        const maxWaitMs = Math.max(2500, Math.ceil((audioBuffer.duration || 4) * 1000) + 1500);
+        const safetyTimer = setTimeout(finish, maxWaitMs);
+        source.onended = finish;
         source.start(0);
       });
     } catch (err) {

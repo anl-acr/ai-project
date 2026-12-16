@@ -56,44 +56,44 @@ const TTS_OUTPUT_MODES = [
 const SPEECH_PACE_PROFILES = [
   {
     id: "natural",
-    label: "Doğal (1.0 sn)",
-    desc: "Normal nefes duraksamalarını tolere eder, cümleyi beklemeden akıcı gönderir (önerilen)",
-    customerPauseMs: 800,
-    customerSoftMs: 5200,
-    customerHardMs: 9000,
-    agentPauseMs: 1000,
-    agentSoftMs: 4600,
-    agentHardMs: 8500
-  },
-  {
-    id: "fast",
-    label: "Hızlı (0.65 sn)",
-    desc: "Kısa soru-cevap ve anlık diyaloglar için en düşük gecikme",
-    customerPauseMs: 500,
-    customerSoftMs: 3000,
-    customerHardMs: 5000,
-    agentPauseMs: 650,
-    agentSoftMs: 3200,
+    label: "Doğal (0.75 sn)",
+    desc: "Cümleleri eşzamanlı parçalayarak düşük gecikmeyle karşıya aktarır (önerilen)",
+    customerPauseMs: 700,
+    customerSoftMs: 4200,
+    customerHardMs: 7500,
+    agentPauseMs: 750,
+    agentSoftMs: 2800,
     agentHardMs: 5500
   },
   {
+    id: "fast",
+    label: "Hızlı (0.5 sn)",
+    desc: "Anlık simultane tercüme ve kısa soru-cevap için en düşük gecikme",
+    customerPauseMs: 450,
+    customerSoftMs: 2600,
+    customerHardMs: 4500,
+    agentPauseMs: 500,
+    agentSoftMs: 2000,
+    agentHardMs: 3800
+  },
+  {
     id: "long_read",
-    label: "Uzun Okuma (2.0 sn)",
+    label: "Uzun Okuma (1.8 sn)",
     desc: "Sözleşme, KVKK ve uzun metin okumalarında duraksamaları tolere eder",
     customerPauseMs: 1000,
     customerSoftMs: 7500,
     customerHardMs: 13000,
-    agentPauseMs: 2000,
-    agentSoftMs: 14000,
-    agentHardMs: 22000
+    agentPauseMs: 1800,
+    agentSoftMs: 12000,
+    agentHardMs: 20000
   },
   {
     id: "manual_ptt",
     label: "Bas-Konuş (Manuel)",
     desc: "Temsilci 'Kayda Başla' diyip bitirince gönderir; arada istediği kadar duraksayabilir",
-    customerPauseMs: 850,
-    customerSoftMs: 5500,
-    customerHardMs: 9500,
+    customerPauseMs: 800,
+    customerSoftMs: 5000,
+    customerHardMs: 9000,
     agentPauseMs: 999999,
     agentSoftMs: 999999,
     agentHardMs: 60000
@@ -840,11 +840,14 @@ export default function LiveTranslatorPanel({
     webphoneManager.setRemoteAudioDucking(false);
   };
 
-  const postTranslatorJson = async (path, bodyObj) => {
+  const postTranslatorJson = async (path, bodyObj, timeoutMs = 9500) => {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const abortTimer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
       const res = await tenantFetch(`${API_BASE}${path}`, {
         method: "POST",
         credentials: "include",
+        signal: controller ? controller.signal : undefined,
         headers: {
           "Content-Type": "application/json",
           "X-User-ID": (typeof window !== "undefined" && localStorage.getItem("current_user_id")) || "admin"
@@ -880,12 +883,18 @@ export default function LiveTranslatorPanel({
       }
       return data;
     } catch (err) {
-      console.error(`[LiveTranslator] Request failed (${path}):`, err);
+      const errMsg = err?.name === "AbortError" ? "timeout" : err?.message || String(err || "network");
+      console.error(`[LiveTranslator] Request failed (${path}): ${errMsg}`);
       setTranslatorNotice({
-        type: "error",
-        text: "Çeviri sunucusuna bağlanılamadı. Ağ bağlantınızı kontrol edin."
+        type: "warning",
+        text:
+          err?.name === "AbortError"
+            ? "Çeviri isteği zaman aşımına uğradı, sonraki cümleyle devam ediliyor."
+            : "Çeviri sunucusuna bağlanılamadı. Ağ bağlantınızı kontrol edin."
       });
       return null;
+    } finally {
+      if (abortTimer) clearTimeout(abortTimer);
     }
   };
 
@@ -1030,6 +1039,7 @@ export default function LiveTranslatorPanel({
     const activeTargetLang = resolveEffectiveTargetLang();
     const shouldAutoSpeakTts = Boolean(canVoiceInterpret && autoVoiceTtsRef.current);
     const prevAgentCtx = recentAgentContextRef.current.slice(-2).join(" ");
+    const dispatchedAt = Date.now();
 
     const fetchPromise = postTranslatorJson("/api/live-translator/translate-audio", {
       audio_base64: wavB64,
@@ -1062,6 +1072,7 @@ export default function LiveTranslatorPanel({
           recentAgentContextRef.current = [...recentAgentContextRef.current.slice(-1), cleanAgentOrig];
         }
 
+        const rttMs = Date.now() - dispatchedAt;
         const newItem = {
           id: `tr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           direction: "agent_to_customer",
@@ -1070,6 +1081,8 @@ export default function LiveTranslatorPanel({
           originalText: data.original_text || "",
           translatedText: data.translated_text || "",
           providerUsed: data.provider_used || "",
+          latencyMs: rttMs,
+          timings: data.timings || null,
           ttsAudioBase64: data.tts_audio_base64 || "",
           ttsMimeType: data.tts_mime_type || "audio/mpeg",
           timestamp: new Date().toLocaleTimeString("tr-TR", {
@@ -1082,7 +1095,12 @@ export default function LiveTranslatorPanel({
         emitLiveTurn(newItem);
 
         if (shouldAutoSpeakTts && data.tts_audio_base64) {
-          playTtsIntoCall(data.tts_audio_base64, data.tts_mime_type || "audio/mpeg", newItem.id);
+          const playQueuedAt = Date.now();
+          playTtsIntoCall(data.tts_audio_base64, data.tts_mime_type || "audio/mpeg", newItem.id).then(() => {
+            console.info(
+              `[LiveTranslator Timing] agent->cust rtt=${rttMs}ms backend=${data.timings?.total_ms || 0}ms audio=${data.timings?.audio_sec || 0}s totalToPlayEnd=${Date.now() - playQueuedAt}ms`
+            );
+          });
         }
       } finally {
         activeAgentReqsRef.current = Math.max(0, activeAgentReqsRef.current - 1);
@@ -1580,7 +1598,19 @@ export default function LiveTranslatorPanel({
                             <span>{isSpeakingThis ? "Okunuyor..." : "TR Dinle"}</span>
                           </button>
                         )}
-                        <span className="text-[9px] text-slate-400 font-mono">{item.timestamp}</span>
+                        {item.latencyMs > 0 && (
+                        <span
+                          className="text-[9px] font-bold text-slate-500 dark:text-slate-400 font-mono"
+                          title={
+                            item.timings
+                              ? `Ses: ${item.timings.audio_sec}s | STT: ${item.timings.stt_ms}ms | Çeviri: ${item.timings.translate_ms}ms | TTS: ${item.timings.tts_ms}ms`
+                              : "Çeviri işlem süresi"
+                          }
+                        >
+                          {(item.latencyMs / 1000).toFixed(1)}s
+                        </span>
+                      )}
+                      <span className="text-[9px] text-slate-400 font-mono">{item.timestamp}</span>
                       </div>
                     </div>
                     <p
@@ -1664,6 +1694,18 @@ export default function LiveTranslatorPanel({
                           <Volume2 size={10} aria-hidden="true" />
                           <span>{isSpeakingThis ? "Okunuyor..." : "Dinlet"}</span>
                         </button>
+                      )}
+                      {item.latencyMs > 0 && (
+                        <span
+                          className="text-[9px] font-bold text-slate-500 dark:text-slate-400 font-mono"
+                          title={
+                            item.timings
+                              ? `Ses: ${item.timings.audio_sec}s | STT: ${item.timings.stt_ms}ms | Çeviri: ${item.timings.translate_ms}ms | TTS: ${item.timings.tts_ms}ms`
+                              : "Çeviri işlem süresi"
+                          }
+                        >
+                          {(item.latencyMs / 1000).toFixed(1)}s
+                        </span>
                       )}
                       <span className="text-[9px] text-slate-400 font-mono">{item.timestamp}</span>
                     </div>

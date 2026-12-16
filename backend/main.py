@@ -15167,7 +15167,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.61"
+CURRENT_SYSTEM_VERSION = "v3.16.62"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63676,6 +63676,27 @@ async def get_system_version_info():
                 "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "WebRTC Kalıcı TTS Ses Köprüsü & Eşzamanlı Simultane Cümle Akışı",
+                "summary": "Her cümlede yeni AudioContext ve WebRTC replaceTrack() çağrısı yerine kalıcı ses köprüsü kurularak RTP gecikmesi ve takılma sıfırlandı; temsilci konuşması 2.8 sn akıcı cümle aralıklarıyla simultane akışa geçirildi, 'eee/ııı' duraksama dolguları temizlendi ve 9.5 sn fetch zaman aşımı eklendi.",
+                "features": [
+                    {
+                        "category": "WebRTC & Canlı Çeviri",
+                        "title": "Kalıcı WebRTC TTS Ses Köprüsü (Sıfır replaceTrack Gecikmesi)",
+                        "desc": "Otomatik sesli çeviri aktifken ses sentezi her cümlede track değiştirmeden doğrudan açık RTP ses köprüsüne basılır; Asterisk jitter buffer sıfırlanması ve oynatma kilidi ortadan kalkar."
+                    },
+                    {
+                        "category": "Canlı Çeviri Akıcılığı",
+                        "title": "2.8 sn Simultane Cümle Akışı, Dolgu Temizliği & Gecikme Göstergesi",
+                        "desc": "Doğal ritim 0.75 sn duraksama / 2.8 sn cümle bölme ile temsilci ikinci cümleyi söylerken ilkinin müşteriye okunmasını sağlar; 'eee/ııı' dolguları çeviri öncesi temizlenir ve her baloncukta gerçek işlem süresi gösterilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.61",
+                "commit_hash": live_commit,
+                "release_date": "17 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Web Telefon Canlı Çeviri Düşük Gecikme (~2 sn) & Kurumsal Çeviri Kalkanı",
                 "summary": "Temsilci -> Müşteri yönünde 15 sn'ye varan VAD takılması ve seri API gecikmesi giderildi; ElevenLabs telephony MP3 (mp3_22050_32), 2.8 sn çeviri zaman aşımı, kurumsal dil/halüsinasyon filtresi ve aşama bazlı milisaniye loglaması eklendi.",
                 "features": [
@@ -73316,6 +73337,13 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
         t = re.sub(r"\([^)]{1,40}\)|\[[^\]]{1,40}\]", " ", str(raw_t or ""))
         return re.sub(r"\s+", " ", t).strip()
 
+    def _strip_hesitation_fillers(raw_t: str) -> str:
+        """Removes standalone Turkish/English hesitation fillers (eee, ııı, mmm, uh, um) before translation."""
+        s = re.sub(r"(?i)(?:^|(?<=[\s,;:\-]))(?:e{2,}|ı{2,}|m{3,}|uh+|um+)(?:[,;:\.\s]+|$)", " ", str(raw_t or ""))
+        s = re.sub(r"\s+([,.;!?])", r"\1", s)
+        s = re.sub(r"^[,;\-\s]+", "", s)
+        return re.sub(r"\s+", " ", s).strip() or str(raw_t or "").strip()
+
     async def _run_stt_elevenlabs() -> bool:
         nonlocal original_text, detected_lang, provider_used, stt_confirmed_empty
         if not elevenlabs_key or not audio_bytes or _GEMINI_MODEL_COOLDOWN_UNTIL.get("elevenlabs_scribe", 0.0) >= now_mono:
@@ -73701,17 +73729,17 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
             original_text = tr_text or original_text
             detected_lang = src_code
         else:
+            # Strip standalone hesitation fillers (eee, ııı, uh, um) before translation so LLM/TTS stays concise & fast
+            tr_input_text = _strip_hesitation_fillers(original_text)
             # Only inject prior context for multi-word sentences (>= 4 words) so short replies like "Okay." can NEVER be contaminated
-            safe_ctx_instruction = ctx_instruction if len(original_text.split()) >= 4 else ""
-            # High-accuracy, strictly formal corporate translation (Gemini Flash zero-thinking 2.8s cap -> Groq LLM -> Google Translate ~150ms)
+            safe_ctx_instruction = ctx_instruction if len(tr_input_text.split()) >= 4 else ""
+            # High-accuracy, strictly formal corporate translation (Gemini Flash zero-thinking 2.2s cap -> Groq LLM -> Google Translate ~150ms)
             if gemini_key and _GEMINI_MODEL_COOLDOWN_UNTIL.get("gemini_tr_text", 0.0) < now_mono:
                 try:
                     g_tr_prompt = (
-                        f"You are a professional corporate call-center translator. Translate ONLY the speaker's new text literally and naturally into {tgt_name}. "
-                        f"STRICT RULES: Use formal business register (formal 'Siz' in Turkish). Preserve exact meaning, names, and numbers. "
-                        f"NEVER invent or add any words, terms of endearment, slang, or kinship labels (such as aşkım, canım, tatlım, abla, abi, birader, sister, honey, love, dear) "
-                        f"unless the speaker literally said them. Omit meaningless hesitation fillers (eee, ııı, uh, um).{safe_ctx_instruction} "
-                        f"Output ONLY the translated text.\n\nText: {original_text}"
+                        f"Translate to {tgt_name} in formal corporate call-center register (formal 'Siz' in Turkish). "
+                        f"Literal meaning only; NEVER add slang or endearments (aşkım, canım, abla, sister, dear, love). "
+                        f"Drop fillers (eee, well, uh).{safe_ctx_instruction} Output ONLY translation.\n\n{tr_input_text}"
                     )
                     r_gtr = await client.post(
                         f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
@@ -73719,11 +73747,11 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
                             "contents": [{"parts": [{"text": g_tr_prompt}]}],
                             "generationConfig": {
                                 "temperature": 0.02,
-                                "maxOutputTokens": 256,
+                                "maxOutputTokens": 180,
                                 "thinkingConfig": {"thinkingBudget": 0},
                             },
                         },
-                        timeout=2.8,
+                        timeout=2.2,
                     )
                     if r_gtr.status_code == 200:
                         gtr_txt = (
@@ -73740,7 +73768,7 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
                     pass
             if not translated_text and groq_key and _GEMINI_MODEL_COOLDOWN_UNTIL.get("groq_llm", 0.0) < now_mono:
                 try:
-                    use_prior_for_groq = bool(prev_ctx and len(original_text.split()) >= 4)
+                    use_prior_for_groq = bool(prev_ctx and len(tr_input_text.split()) >= 4)
                     r_gllm = await client.post(
                         "https://api.groq.com/openai/v1/chat/completions",
                         headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"},
@@ -73760,7 +73788,7 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
                                 },
                                 {
                                     "role": "user",
-                                    "content": (f'Prior context: "{prev_ctx}"\n' if use_prior_for_groq else "") + f'New utterance to translate: "{original_text}"',
+                                    "content": (f'Prior context: "{prev_ctx}"\n' if use_prior_for_groq else "") + f'New utterance to translate: "{tr_input_text}"',
                                 },
                             ],
                         },
@@ -73778,7 +73806,7 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
                     pass
             if not translated_text:
                 translated_text = await _fallback_google_text_translate(
-                    original_text,
+                    tr_input_text,
                     "auto" if is_auto_src and provider_used == "chromium_stt" else effective_src,
                     tgt_code
                 )
