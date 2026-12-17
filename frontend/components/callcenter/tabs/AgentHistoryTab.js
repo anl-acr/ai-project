@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
 import { findContactByPhone, maskPhoneLast4 } from "../../../utils/contactUtils";
-import WaveformAudioPlayer from "../../common/WaveformAudioPlayer";
+import StudioAudioPlayerModal from "../../common/StudioAudioPlayerModal";
 import TablePagination from "../../ui/TablePagination";
 
 function parseBilingualTurnText(rawText) {
@@ -799,7 +799,7 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
                             {canListenRecords && (
                               <button
                                 onClick={() => setActiveAudio(call)}
-                                className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${activeAudio?.id === call.id ? "bg-emerald-500 text-white shadow-md shadow-emerald-500/20" : !call.recording_path ? "bg-slate-100 text-slate-400 dark:bg-slate-800/50 dark:text-slate-600 cursor-not-allowed" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"}`}
+                                className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${activeAudio?.id === call.id ? `${bg} text-white shadow-md` : !call.recording_path ? "bg-slate-100 text-slate-400 dark:bg-slate-800/50 dark:text-slate-600 cursor-not-allowed" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"}`}
                                 title={call.recording_path ? "Ses Kaydını Dinle" : "Ses kaydı bulunamadı"}
                                 disabled={!call.recording_path}
                               >
@@ -993,7 +993,7 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
           document.body
         )}
 
-      {/* Floating Audio Player */}
+      {/* Studio Audio Player Modal (Model 1 + Style B Real Acoustic Needle Waveform) */}
       {typeof document !== "undefined" &&
         canListenRecords &&
         activeAudio &&
@@ -1011,82 +1011,59 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
               : [
                   {
                     id: "master",
+                    kind: "master",
                     label: "Tüm Görüşme (Tek Birleşik Ana Kayıt)",
                     recording_path: activeAudio.recording_path,
                     duration_sec: activeAudio.talk_duration || activeAudio.duration
                   }
                 ];
-          const curSeg =
-            segments.find((s) => s.id === (activeAudio._selectedSegId || "master")) || segments[0];
+          const isOut =
+            String(activeAudio.direction || "").toLowerCase() === "outbound" ||
+            (currentUser?.extension && String(activeAudio.caller_number || "") === String(currentUser.extension));
+          const isInt = String(activeAudio.direction || "").toLowerCase() === "internal";
+          const dirTxt = isOut ? "Giden" : isInt ? "Dahili" : "Gelen";
+          const peerRaw = isOut ? (activeAudio.redial_number || activeAudio.callee_number) : activeAudio.caller_number;
+          const peerMasked = maskPhoneLast4(peerRaw, maskPhoneNumbers);
+          const matchedContact = activeAudio.matchedContact || findContactByPhone(peerRaw, contacts, directory);
+          const contactLabel = matchedContact?.displayName || matchedContact?.name;
+          const customerTxt = contactLabel ? `${contactLabel} (${peerMasked})` : peerMasked || "-";
+          const stRaw = String(activeAudio.status || "").toLowerCase();
+          const statusTxt =
+            stRaw === "completed" || stRaw === "answered" || stRaw === "transferred"
+              ? "Başarılı"
+              : stRaw === "voicemail"
+              ? "Sesli Posta"
+              : stRaw === "no_answer" || stRaw === "missed"
+              ? "Cevapsız"
+              : stRaw === "busy"
+              ? "Meşgul"
+              : stRaw === "failed"
+              ? "Başarısız"
+              : "";
+          const dateTxt = activeAudio.start_time
+            ? new Date(
+                activeAudio.start_time + (/[zZ]|[+-]\d{2}:\d{2}$/.test(activeAudio.start_time) ? "" : "Z")
+              ).toLocaleString("tr-TR")
+            : "";
+          const conversantTxt =
+            activeAudio.agent_name ||
+            currentUser?.full_name ||
+            currentUser?.name ||
+            (currentUser?.extension ? `Dahili ${currentUser.extension}` : "");
           return createPortal(
-            <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 dark:bg-slate-950 border border-slate-700 dark:border-slate-800 shadow-2xl rounded-2xl p-4 w-[92%] max-w-lg z-[9999] flex flex-col gap-3 animate-in slide-in-from-bottom-10 fade-in duration-300">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-10 w-10 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center shrink-0">
-                    <Headphones size={18} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-white tracking-wide truncate">
-                      {curSeg.label} ({maskPhoneLast4(activeAudio.caller_number === currentUser?.extension ? activeAudio.callee_number : activeAudio.caller_number, maskPhoneNumbers)})
-                    </p>
-                    <p className="text-[10px] text-slate-400 font-mono mt-0.5 truncate">
-                      {curSeg.participants ||
-                        (activeAudio.start_time
-                          ? new Date(activeAudio.start_time + (activeAudio.start_time.endsWith("Z") ? "" : "Z")).toLocaleString("tr-TR")
-                          : "")}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setActiveAudio(null)}
-                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                  title="Kapat"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              {segments.length > 1 && (
-                <div className="flex items-center gap-1.5 flex-wrap pb-1 border-b border-slate-800">
-                  {segments.map((seg) => {
-                    const isAct = curSeg.id === seg.id;
-                    return (
-                      <button
-                        key={seg.id}
-                        type="button"
-                        onClick={() => setActiveAudio({ ...activeAudio, _selectedSegId: seg.id })}
-                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
-                          isAct
-                            ? `${bg} text-white`
-                            : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                        }`}
-                      >
-                        {seg.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <WaveformAudioPlayer
-                key={`${activeAudio.id}_${curSeg.id}`}
-                src={(() => {
-                  const base = `${window.location.protocol}//${backendHost}${curSeg.recording_path}`;
-                  const sep = base.includes("?") ? "&" : "?";
-                  const q = new URLSearchParams();
-                  const tid = localStorage.getItem("active_tenant_id");
-                  const tok = localStorage.getItem("nornia_auth_token") || sessionStorage.getItem("nornia_auth_token");
-                  if (tid) q.set("tenant_id", tid);
-                  if (tok) q.set("auth_token", tok);
-                  const qs = q.toString();
-                  return qs ? `${base}${sep}${qs}` : base;
-                })()}
-                initialDuration={curSeg.duration_sec || activeAudio.talk_duration || activeAudio.duration}
-                autoPlay
-                size="sm"
-                barCount={28}
-                title={curSeg.label}
-                className="w-full"
+            <div className="relative z-[9999]">
+              <StudioAudioPlayerModal
+                call={activeAudio}
+                segments={segments}
+                selectedSegId={activeAudio._selectedSegId || "master"}
+                onSelectSegment={(segId) => setActiveAudio({ ...activeAudio, _selectedSegId: segId })}
+                onClose={() => setActiveAudio(null)}
+                backendHost={backendHost}
+                customerNumber={customerTxt}
+                directionLabel={dirTxt}
+                statusLabel={statusTxt}
+                dateLabel={dateTxt}
+                conversantLabel={conversantTxt}
               />
             </div>,
             document.body

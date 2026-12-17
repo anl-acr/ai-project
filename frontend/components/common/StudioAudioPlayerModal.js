@@ -99,7 +99,12 @@ function extractRealPeaks(audioBuffer, targetBars = 240) {
 function getAuthHeaders() {
   const headers = {};
   try {
-    const tok = localStorage.getItem("token") || localStorage.getItem("authToken") || "";
+    const tok =
+      localStorage.getItem("nornia_auth_token") ||
+      sessionStorage.getItem("nornia_auth_token") ||
+      localStorage.getItem("token") ||
+      localStorage.getItem("authToken") ||
+      "";
     if (tok) headers["Authorization"] = `Bearer ${tok}`;
     const tid = localStorage.getItem("active_tenant_id") || localStorage.getItem("tenant_id") || "";
     if (tid) headers["X-Tenant-ID"] = tid;
