@@ -154,6 +154,7 @@ export default function AgentWebphoneTab({
   const [crmIframeReloadKey, setCrmIframeReloadKey] = useState(0);
   const [isDictatingNote, setIsDictatingNote] = useState(false);
   const [aiNoteLoading, setAiNoteLoading] = useState(false);
+  const [aiNoteManualLoading, setAiNoteManualLoading] = useState(false);
   const [aiNoteSuggestion, setAiNoteSuggestion] = useState(null);
   const [aiNoteError, setAiNoteError] = useState("");
   const [acwWrapUp, setAcwWrapUp] = useState({
@@ -479,8 +480,9 @@ export default function AgentWebphoneTab({
   }, [isDictatingNote]);
 
   useEffect(() => {
-    emitSmartAcwActivity("ai_note", Boolean(aiNoteLoading));
-  }, [aiNoteLoading]);
+    // Only engage Smart ACW Hold when the user MANUALLY clicks "AI Not Çıkar" (never on automatic background AI note generation)
+    emitSmartAcwActivity("ai_note", Boolean(aiNoteManualLoading));
+  }, [aiNoteManualLoading]);
 
   const stopNoteDictation = () => {
     if (noteDictationRecRef.current) {
@@ -556,6 +558,9 @@ export default function AgentWebphoneTab({
     const targetCallId = overrideCallId || activeCallId || acwWrapUp.callId || lastActiveCallSnapshotRef.current?.callId;
     const snap = lastActiveCallSnapshotRef.current || {};
     setAiNoteLoading(true);
+    if (!opts?.auto) {
+      setAiNoteManualLoading(true);
+    }
     setAiNoteError("");
     try {
       const protocol = window.location.protocol;
@@ -621,6 +626,7 @@ export default function AgentWebphoneTab({
       }
     } finally {
       setAiNoteLoading(false);
+      setAiNoteManualLoading(false);
     }
   };
 
@@ -1985,7 +1991,10 @@ export default function AgentWebphoneTab({
                           <button
                             key={code}
                             type="button"
-                            onClick={() => handleSaveCallDispositionAndNote(code)}
+                            onClick={() => {
+                              emitSmartAcwActivity("typing", true, { hasUnsavedNote: true });
+                              handleSaveCallDispositionAndNote(code);
+                            }}
                             className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
                               selectedDisposition === code
                                 ? `${bg} text-white ${border}`
@@ -2002,7 +2011,10 @@ export default function AgentWebphoneTab({
                           onClick={() => {
                             const next = !acwCallbackOpen;
                             setAcwCallbackOpen(next);
-                            if (next && !acwCallbackAt) applyCallbackPreset("1h");
+                            if (next) {
+                              emitSmartAcwActivity("typing", true, { hasUnsavedNote: true });
+                              if (!acwCallbackAt) applyCallbackPreset("1h");
+                            }
                           }}
                           className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border flex items-center gap-1 transition-all cursor-pointer ${
                             acwCallbackOpen || acwCallbackSavedMsg
@@ -2178,6 +2190,7 @@ export default function AgentWebphoneTab({
                       <textarea
                         ref={noteInputRef}
                         value={callNote}
+                        onClick={() => emitSmartAcwActivity("typing", true, { hasUnsavedNote: Boolean(String(callNote || "").trim()) })}
                         onChange={(e) => handleNoteTextChange(e.target.value)}
                         onKeyDown={(e) => {
                           if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -2187,7 +2200,6 @@ export default function AgentWebphoneTab({
                         }}
                         placeholder="Çağrı sonrası görüşme notunu yazın veya mikrofonla dikte edin..."
                         className="w-full flex-1 min-h-[140px] p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs font-medium text-slate-800 dark:text-white leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-slate-600"
-                        autoFocus
                       />
                       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
                         <div className="flex items-center gap-2">
@@ -3899,7 +3911,10 @@ export default function AgentWebphoneTab({
                           <button
                             key={code}
                             type="button"
-                            onClick={() => handleSaveCallDispositionAndNote(code)}
+                            onClick={() => {
+                              emitSmartAcwActivity("typing", true, { hasUnsavedNote: true });
+                              handleSaveCallDispositionAndNote(code);
+                            }}
                             className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
                               selectedDisposition === code
                                 ? `${bg} text-white ${border}`

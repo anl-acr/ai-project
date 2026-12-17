@@ -1566,57 +1566,7 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
             </div>
           )}
 
-          {/* ACW MODE: Countdown + Quick Disposition Selector + Finish ACW Button */}
-          {agentState.is_logged_in && agentState.status === "acw" && (
-            <div className={`p-3.5 rounded-xl border ${borderLight} ${lightBg} space-y-3`}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Clock size={14} className={text} />
-                  <span className={`text-xs font-extrabold ${text}`}>Çağrı Sonrası İşlem (ACW)</span>
-                </div>
-                <span className={`px-2 py-0.5 rounded-lg text-xs font-black font-mono ${bg} text-white`}>
-                  {formatTimer(acwRemaining)}
-                </span>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
-                    <Tag size={11} /> Çağrı Sonuç Kodu Seçin:
-                  </span>
-                  {dispositionSaved && (
-                    <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                      <CheckCircle2 size={11} /> Kaydedildi
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {dispositionCodes.map((code) => (
-                    <button
-                      key={code}
-                      type="button"
-                      onClick={() => handleSaveDisposition(code)}
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all ${
-                        selectedDisposition === code
-                          ? `${bg} text-white ${border} shadow-sm`
-                          : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400"
-                      }`}
-                    >
-                      {code}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <button
-                onClick={handleEndBreak}
-                className={`w-full flex items-center justify-center gap-2 py-2.5 ${bg} ${hover} text-white rounded-xl text-xs font-bold transition-all shadow-sm`}
-              >
-                <Play size={14} />
-                <span>Hazırım (ACW Bitir & Müsait Ol)</span>
-              </button>
-            </div>
-          )}
+          {/* ACW workspace is rendered cleanly in the main WebPhone panel (no duplicate box in sidebar) */}
 
           {/* ONLINE/BREAK: Interactive Buttons */}
           {agentState.is_logged_in && agentState.status !== "acw" && (

@@ -15167,7 +15167,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.68"
+CURRENT_SYSTEM_VERSION = "v3.16.69"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63676,6 +63676,27 @@ async def get_system_version_info():
                 "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Sol Menü Çift ACW Kartı Kaldırıldı & Aktif (Smart) ACW Yalnızca Kullanıcı Etkileşimine Bağlandı",
+                "summary": "Sol temsilci oturum kartı altında beliren mükerrer ACW kutusu kaldırıldı. Arka plandaki otomatik AI not hazırlamanın temsilci hiçbir şeye tıklamadan ACW süresini dondurması (Çağrı Bekletiliyor) hatası giderildi; aktif ACW artık yalnızca temsilci not alanına, sonuç koduna, geri arama planlayıcıya, dikteye veya AI Not Çıkar butonuna tıkladığında devreye girer.",
+                "features": [
+                    {
+                        "category": "Web Telefon & ACW",
+                        "title": "Mükerrer Sol Menü ACW Kartı Temizlendi",
+                        "desc": "Çağrı sonrası işlem paneli yalnızca ana Web Telefon ekranında gösterilir; sol oturum kartı altındaki çift kutu kaldırıldı."
+                    },
+                    {
+                        "category": "Akıllı ACW Koruması",
+                        "title": "Yalnızca Kullanıcı Etkileşimiyle Aktif ACW Bekletmesi",
+                        "desc": "Temsilci hiçbir şeye tıklamazsa ACW süresi normal geri sayıp otomatik müsait duruma geçer; yalnızca not yazma/tıklama, sonuç kodu seçme, geri arama planlama, dikte veya manuel AI Not Çıkar tetiklendiğinde aktif ACW bekletmesi devreye girer."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.68",
+                "commit_hash": live_commit,
+                "release_date": "17 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Sadeleştirilmiş Tek Satır Canlı Çeviri Üst Çubuğu & Ayarlar Çarkı (Web + PiP)",
                 "summary": "Canlı Çeviri arayüzündeki çok satırlı ayar kalabalığı şık bir Ayarlar (çark) açılır menüsüne toplandı; hem Web popup hem Document PiP penceresinde sohbet metin alanı ciddi oranda büyütüldü.",
                 "features": [
