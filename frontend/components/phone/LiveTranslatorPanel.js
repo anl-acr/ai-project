@@ -203,6 +203,23 @@ function encodeInt16ChunksToWavBase64(chunks, totalSamples, sampleRate = 16000) 
   return typeof window !== "undefined" ? window.btoa(parts.join("")) : "";
 }
 
+function encodeInt16ChunksToPcmBase64(chunks, totalSamples) {
+  if (!chunks || !chunks.length || !totalSamples) return "";
+  const merged = new Int16Array(totalSamples);
+  let offset = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    merged.set(chunks[i], offset);
+    offset += chunks[i].length;
+  }
+  const bytes = new Uint8Array(merged.buffer, merged.byteOffset, merged.byteLength);
+  const step = 0x8000;
+  const parts = [];
+  for (let i = 0; i < bytes.length; i += step) {
+    parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + step)));
+  }
+  return typeof window !== "undefined" ? window.btoa(parts.join("")) : "";
+}
+
 export default function LiveTranslatorPanel({
   backendHost = "localhost:8000",
   callId = null,
@@ -299,6 +316,27 @@ export default function LiveTranslatorPanel({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const settingsWrapRef = useRef(null);
 
+  // Tenant-wide Live Translator Engine Config (Classic vs Realtime WebSocket Streaming)
+  const [engineConfig, setEngineConfig] = useState({
+    engine_mode: "classic",
+    streaming_stt_provider: "auto",
+    show_interim_captions: true,
+    vad_silence_sec: 0.8,
+    disclosure_enabled: true
+  });
+  const [realtimeFallbackToClassic, setRealtimeFallbackToClassic] = useState(false);
+  const [wsConnectionState, setWsConnectionState] = useState("idle"); // "idle" | "connecting" | "connected" | "fallback"
+  const [liveCustomerDraft, setLiveCustomerDraft] = useState(null);
+  const [liveAgentDraft, setLiveAgentDraft] = useState(null);
+  const isRealtimeWsActive = engineConfig.engine_mode === "realtime_ws" && !realtimeFallbackToClassic;
+
+  const engineConfigRef = useRef(engineConfig);
+  const isRealtimeWsActiveRef = useRef(isRealtimeWsActive);
+  const realtimeWsRef = useRef(null);
+  const realtimeWsReadyRef = useRef(false);
+  const realtimePingRef = useRef(null);
+  const pcmBatchRef = useRef({ customer: [], customerLen: 0, agent: [], agentLen: 0 });
+
   // Continuous WebAudio VAD Streamer refs
   const customerVadRef = useRef(null);
   const agentVadRef = useRef(null);
@@ -363,12 +401,49 @@ export default function LiveTranslatorPanel({
     SUPPORTED_LANGUAGES[0];
 
   useEffect(() => {
+    engineConfigRef.current = engineConfig;
+  }, [engineConfig]);
+
+  useEffect(() => {
+    isRealtimeWsActiveRef.current = isRealtimeWsActive;
+  }, [isRealtimeWsActive]);
+
+  // Fetch tenant-level Live Translator engine config (Classic vs Realtime WS)
+  useEffect(() => {
+    if (!isPanelOpen) return;
+    let cancelled = false;
+    tenantFetch(`${API_BASE}/api/settings/live-translator`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setEngineConfig((prev) => ({
+          ...prev,
+          engine_mode: data.engine_mode === "realtime_ws" ? "realtime_ws" : "classic",
+          streaming_stt_provider: data.streaming_stt_provider || "auto",
+          show_interim_captions: data.show_interim_captions !== false,
+          vad_silence_sec: Number(data.vad_silence_sec || 0.8),
+          disclosure_enabled: data.disclosure_enabled !== false
+        }));
+        if (data.engine_mode === "realtime_ws") {
+          setRealtimeFallbackToClassic(false);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [API_BASE, isPanelOpen]);
+
+  useEffect(() => {
     callIdRef.current = callId;
     if (callId && prevCallIdRef.current && callId !== prevCallIdRef.current) {
       // New call started: clear previous call's conversation history & detected language
       setItems([]);
+      setLiveCustomerDraft(null);
+      setLiveAgentDraft(null);
       setDetectedCustomerLang("");
       setTranslatorNotice(null);
+      setRealtimeFallbackToClassic(false);
       lastCustomerTextRef.current = "";
       lastAgentTextRef.current = "";
       recentCustomerContextRef.current = [];
@@ -409,7 +484,7 @@ export default function LiveTranslatorPanel({
   }, [fontSizePx]);
 
   useEffect(() => {
-    if (items.length === 0) {
+    if (items.length === 0 && !liveCustomerDraft && !liveAgentDraft) {
       setHasUnreadBelow(false);
       isPinnedToBottomRef.current = true;
       return;
@@ -417,10 +492,10 @@ export default function LiveTranslatorPanel({
     if (isPinnedToBottomRef.current) {
       feedEndRef.current?.scrollIntoView({ behavior: "smooth" });
       setHasUnreadBelow(false);
-    } else {
+    } else if (items.length > 0) {
       setHasUnreadBelow(true);
     }
-  }, [items.length]);
+  }, [items.length, liveCustomerDraft?.originalText, liveAgentDraft?.originalText]);
 
   const handleFeedScroll = () => {
     const el = feedContainerRef.current;
@@ -570,11 +645,281 @@ export default function LiveTranslatorPanel({
   useEffect(() => {
     return () => {
       stopAllVadListeners();
+      if (realtimePingRef.current) {
+        clearInterval(realtimePingRef.current);
+        realtimePingRef.current = null;
+      }
+      if (realtimeWsRef.current) {
+        try {
+          realtimeWsRef.current.close();
+        } catch (e) {}
+        realtimeWsRef.current = null;
+      }
+      realtimeWsReadyRef.current = false;
       webphoneManager.setRemoteAudioBaseVolume(1.0);
       webphoneManager.setRemoteAudioDucking(false);
       webphoneManager.setRawMicSuppressed(false);
     };
   }, []);
+
+  // Push live setting updates over open Realtime WebSocket
+  useEffect(() => {
+    const ws = realtimeWsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    try {
+      ws.send(
+        JSON.stringify({
+          type: "config",
+          call_id: callId || null,
+          customer_lang: customerLang,
+          customer_tts: Boolean(canVoiceInterpret && customerVoiceTts),
+          agent_tts: Boolean(canVoiceInterpret && autoVoiceTts),
+          vad_silence_sec: Number(engineConfig.vad_silence_sec || 0.8)
+        })
+      );
+    } catch (e) {}
+  }, [callId, customerLang, customerVoiceTts, autoVoiceTts, canVoiceInterpret, engineConfig.vad_silence_sec]);
+
+  // Realtime WebSocket dual-lane streaming connection (ONLY active when engine_mode === "realtime_ws")
+  useEffect(() => {
+    const shouldRunWs =
+      isRealtimeWsActive &&
+      callStatus === "InCall" &&
+      effectiveIsActiveInstance &&
+      isPanelOpen &&
+      (canLiveTranslate || canVoiceInterpret);
+
+    if (!shouldRunWs) {
+      if (realtimePingRef.current) {
+        clearInterval(realtimePingRef.current);
+        realtimePingRef.current = null;
+      }
+      if (realtimeWsRef.current) {
+        try {
+          realtimeWsRef.current.close();
+        } catch (e) {}
+        realtimeWsRef.current = null;
+      }
+      realtimeWsReadyRef.current = false;
+      pcmBatchRef.current = { customer: [], customerLen: 0, agent: [], agentLen: 0 };
+      setLiveCustomerDraft(null);
+      setLiveAgentDraft(null);
+      if (!realtimeFallbackToClassic) {
+        setWsConnectionState("idle");
+      }
+      return;
+    }
+
+    let disposed = false;
+    setWsConnectionState("connecting");
+
+    const wsProtocol = typeof window !== "undefined" && window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsHost = backendHost || (typeof window !== "undefined" ? window.location.host : "localhost:8000");
+    const wsTid = (typeof window !== "undefined" && localStorage.getItem("active_tenant_id")) || "tenant-default";
+    const wsUid = (typeof window !== "undefined" && localStorage.getItem("current_user_id")) || "admin";
+    const wsTok =
+      (typeof window !== "undefined" &&
+        (sessionStorage.getItem("nornia_auth_token") || localStorage.getItem("nornia_auth_token"))) ||
+      "";
+    const qs = new URLSearchParams({
+      tenant_id: wsTid,
+      user_id: wsUid,
+      customer_lang: customerLangRef.current || "auto"
+    });
+    if (callIdRef.current) qs.set("call_id", String(callIdRef.current));
+    if (wsTok) qs.set("token", wsTok);
+
+    const wsUrl = `${wsProtocol}//${wsHost}/api/ws/live-translator?${qs.toString()}`;
+    let ws = null;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch (err) {
+      console.warn("[LiveTranslator WS] Cannot open socket, falling back to Classic:", err);
+      setRealtimeFallbackToClassic(true);
+      setWsConnectionState("fallback");
+      return;
+    }
+    realtimeWsRef.current = ws;
+
+    ws.onopen = () => {
+      if (disposed) {
+        try {
+          ws.close();
+        } catch (e) {}
+        return;
+      }
+      realtimeWsReadyRef.current = true;
+      setWsConnectionState("connected");
+      try {
+        ws.send(
+          JSON.stringify({
+            type: "config",
+            call_id: callIdRef.current || null,
+            customer_lang: customerLangRef.current || "auto",
+            customer_tts: Boolean(canVoiceInterpret && customerVoiceTtsRef.current),
+            agent_tts: Boolean(canVoiceInterpret && autoVoiceTtsRef.current),
+            vad_silence_sec: Number(engineConfigRef.current?.vad_silence_sec || 0.8)
+          })
+        );
+      } catch (e) {}
+      if (realtimePingRef.current) clearInterval(realtimePingRef.current);
+      realtimePingRef.current = setInterval(() => {
+        if (ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(JSON.stringify({ type: "ping" }));
+          } catch (e) {}
+        }
+      }, 25000);
+    };
+
+    ws.onmessage = async (event) => {
+      if (disposed) return;
+      let msg = null;
+      try {
+        msg = JSON.parse(event.data);
+      } catch (e) {
+        return;
+      }
+      if (!msg || !msg.type) return;
+
+      if (msg.type === "partial") {
+        if (!engineConfigRef.current?.show_interim_captions) return;
+        const role = msg.role === "agent" ? "agent" : "customer";
+        if (role === "customer") {
+          setIsCustomerSpeaking(true);
+          setLiveCustomerDraft({
+            originalText: msg.original_text || "",
+            translatedText: msg.translated_text || "",
+            sourceLang: msg.source_lang || lastDetectedCustomerLangRef.current || "en"
+          });
+        } else {
+          setIsAgentSpeaking(true);
+          setLiveAgentDraft({
+            originalText: msg.original_text || "",
+            translatedText: msg.translated_text || "",
+            targetLang: msg.target_lang || resolveEffectiveTargetLang()
+          });
+        }
+        return;
+      }
+
+      if (msg.type === "final") {
+        const role = msg.role === "agent" ? "agent" : "customer";
+        if (role === "customer") {
+          setLiveCustomerDraft(null);
+          setIsCustomerSpeaking(false);
+          if (msg.detected_lang && msg.detected_lang !== "tr" && msg.detected_lang !== "auto") {
+            lastDetectedCustomerLangRef.current = msg.detected_lang;
+            setDetectedCustomerLang(msg.detected_lang);
+          }
+        } else {
+          setLiveAgentDraft(null);
+          setIsAgentSpeaking(false);
+        }
+
+        const newItem = {
+          id: `ws-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          direction: msg.direction || (role === "customer" ? "customer_to_agent" : "agent_to_customer"),
+          sourceLang: msg.source_lang || (role === "customer" ? "en" : "tr"),
+          targetLang: msg.target_lang || (role === "customer" ? "tr" : resolveEffectiveTargetLang()),
+          originalText: msg.original_text || "",
+          translatedText: msg.translated_text || "",
+          providerUsed: msg.provider_used || "realtime_ws",
+          latencyMs: Number(msg.latency_ms || 0),
+          timings: msg.timings || null,
+          ttsAudioBase64: msg.tts_audio_base64 || "",
+          ttsMimeType: msg.tts_mime_type || "audio/mpeg",
+          timestamp: new Date().toLocaleTimeString("tr-TR", {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit"
+          })
+        };
+        emitLiveTurn(newItem);
+
+        if (msg.tts_audio_base64) {
+          if (role === "customer" && canVoiceInterpret && customerVoiceTtsRef.current) {
+            playTtsIntoCall(
+              msg.tts_audio_base64,
+              msg.tts_mime_type || "audio/mpeg",
+              newItem.id,
+              "agent_only",
+              true
+            );
+          } else if (role === "agent" && canVoiceInterpret && autoVoiceTtsRef.current) {
+            const callKey = String(callIdRef.current || "live-active-call");
+            if (!announcedCallsRef.current.has(callKey) && announcingCallKeyRef.current !== callKey) {
+              await triggerCustomerDisclosureAnnouncement(newItem.targetLang || resolveEffectiveTargetLang());
+            }
+            playTtsIntoCall(msg.tts_audio_base64, msg.tts_mime_type || "audio/mpeg", newItem.id);
+          }
+        }
+        return;
+      }
+
+      if (msg.type === "fallback_classic") {
+        console.warn("[LiveTranslator WS] Server requested Classic fallback:", msg.reason);
+        realtimeWsReadyRef.current = false;
+        setLiveCustomerDraft(null);
+        setLiveAgentDraft(null);
+        setRealtimeFallbackToClassic(true);
+        setWsConnectionState("fallback");
+        setTranslatorNotice({
+          type: "warning",
+          text: msg.reason || "Realtime WebSocket akışı başlatılamadı; otomatik olarak Klasik Moda geçildi."
+        });
+        try {
+          ws.close();
+        } catch (e) {}
+      }
+    };
+
+    ws.onerror = () => {
+      if (disposed) return;
+      realtimeWsReadyRef.current = false;
+      setLiveCustomerDraft(null);
+      setLiveAgentDraft(null);
+      setRealtimeFallbackToClassic(true);
+      setWsConnectionState("fallback");
+    };
+
+    ws.onclose = () => {
+      realtimeWsReadyRef.current = false;
+      if (realtimePingRef.current) {
+        clearInterval(realtimePingRef.current);
+        realtimePingRef.current = null;
+      }
+      if (!disposed) {
+        setLiveCustomerDraft(null);
+        setLiveAgentDraft(null);
+        setRealtimeFallbackToClassic(true);
+        setWsConnectionState("fallback");
+      }
+    };
+
+    return () => {
+      disposed = true;
+      realtimeWsReadyRef.current = false;
+      if (realtimePingRef.current) {
+        clearInterval(realtimePingRef.current);
+        realtimePingRef.current = null;
+      }
+      if (realtimeWsRef.current === ws) {
+        realtimeWsRef.current = null;
+      }
+      try {
+        ws.close();
+      } catch (e) {}
+    };
+  }, [
+    isRealtimeWsActive,
+    callStatus,
+    effectiveIsActiveInstance,
+    isPanelOpen,
+    canLiveTranslate,
+    canVoiceInterpret,
+    backendHost
+  ]);
 
   // Start continuous VAD capture strictly when call is established ("InCall"), active instance AND panel is open
   useEffect(() => {
@@ -753,6 +1098,39 @@ export default function LiveTranslatorPanel({
       const srcRate = ev.inputBuffer.sampleRate || ctx.sampleRate || 48000;
       const pcm16 = downsampleFloat32ToInt16(inputData, srcRate, 16000);
       if (!pcm16.length) return;
+
+      // Realtime WebSocket Streaming Path (when admin enabled Realtime WS mode & socket is open)
+      // Manual Push-to-Talk always keeps its dedicated single-utterance collector untouched.
+      if (
+        isRealtimeWsActiveRef.current &&
+        realtimeWsReadyRef.current &&
+        realtimeWsRef.current?.readyState === WebSocket.OPEN &&
+        !(role === "agent" && speechPaceModeRef.current === "manual_ptt")
+      ) {
+        const b = pcmBatchRef.current;
+        const arrKey = role === "agent" ? "agent" : "customer";
+        const lenKey = role === "agent" ? "agentLen" : "customerLen";
+        b[arrKey].push(pcm16);
+        b[lenKey] += pcm16.length;
+        // Stream ~100ms (1600 samples @ 16kHz) chunks for low-latency word-by-word captions
+        if (b[lenKey] >= 1600) {
+          const b64 = encodeInt16ChunksToPcmBase64(b[arrKey], b[lenKey]);
+          b[arrKey] = [];
+          b[lenKey] = 0;
+          if (b64) {
+            try {
+              realtimeWsRef.current.send(
+                JSON.stringify({
+                  type: "audio",
+                  role,
+                  pcm16_b64: b64
+                })
+              );
+            } catch (e) {}
+          }
+        }
+        return;
+      }
 
       const frameMs = (pcm16.length / 16000) * 1000;
 
@@ -1127,6 +1505,10 @@ export default function LiveTranslatorPanel({
       .trim()
       .toLowerCase();
     if (!cleanLang || cleanLang === "auto") return false;
+
+    if (engineConfigRef.current && engineConfigRef.current.disclosure_enabled === false) {
+      return false;
+    }
 
     const callKey = String(callIdRef.current || "live-active-call");
     if (!force && (announcedCallsRef.current.has(callKey) || announcingCallKeyRef.current === callKey)) {
@@ -1596,7 +1978,15 @@ export default function LiveTranslatorPanel({
           {isListeningCustomer && isAgentSpeaking && speechPaceMode !== "manual_ptt" && (
             <button
               type="button"
-              onClick={() => agentVadRef.current?.flushNow?.()}
+              onClick={() => {
+                if (isRealtimeWsActiveRef.current && realtimeWsRef.current?.readyState === WebSocket.OPEN) {
+                  try {
+                    realtimeWsRef.current.send(JSON.stringify({ type: "commit", role: "agent" }));
+                  } catch (e) {}
+                } else {
+                  agentVadRef.current?.flushNow?.();
+                }
+              }}
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${bg} ${hover} text-white shadow-xs transition-all cursor-pointer`}
               title="Duraksamayı beklemeden konuştuğunuz cümleyi hemen çevirip müşteriye gönder"
             >
@@ -1711,6 +2101,27 @@ export default function LiveTranslatorPanel({
                 >
                   <X size={12} />
                 </button>
+              </div>
+
+              {/* Active Engine Mode Read-Only Badge (Managed in System Settings > Live Translator) */}
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 text-[10px]">
+                <span className="font-bold text-slate-500 dark:text-slate-400">Aktif Motor</span>
+                <span
+                  className={`inline-flex items-center gap-1 font-extrabold px-2 py-0.5 rounded-md ${
+                    isRealtimeWsActive
+                      ? `${lightBg} ${text} border ${borderLight}`
+                      : "bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                  }`}
+                >
+                  <Radio size={9} className={isRealtimeWsActive && wsConnectionState === "connected" ? "animate-pulse" : ""} />
+                  {isRealtimeWsActive
+                    ? wsConnectionState === "connected"
+                      ? "Realtime WS (Canlı)"
+                      : "Realtime WS"
+                    : realtimeFallbackToClassic
+                      ? "Klasik (Otomatik Yedek)"
+                      : "Klasik (Cümle Bazlı)"}
+                </span>
               </div>
 
               {/* 1. Customer Language */}
@@ -1929,7 +2340,7 @@ export default function LiveTranslatorPanel({
               : "max-h-72 min-h-[160px] overflow-y-auto flex flex-col gap-2.5 px-1 py-1 bg-slate-50/40 dark:bg-slate-950/30 rounded-xl"
           }
         >
-        {items.length === 0 ? (
+        {items.length === 0 && !liveCustomerDraft && !liveAgentDraft ? (
           <div className="my-auto py-8 text-center text-xs text-slate-400 dark:text-slate-500">
             Görüşme sırasındaki konuşmalar burada sohbet akışı olarak görünür.
           </div>
@@ -2181,6 +2592,76 @@ export default function LiveTranslatorPanel({
             );
           })
         )}
+
+        {/* Live Word-by-Word Interim Captions (Realtime WebSocket Mode) */}
+        {liveCustomerDraft && (liveCustomerDraft.originalText || liveCustomerDraft.translatedText) && (
+          <div className="flex flex-col items-start gap-1 opacity-90">
+            <div
+              className={`max-w-[88%] rounded-2xl rounded-tl-sm px-3.5 ${
+                fontSizePx <= 9 ? "py-1 px-2.5" : fontSizePx <= 12 ? "py-1.5" : "py-2"
+              } border border-dashed border-amber-400/80 dark:border-amber-500/60 bg-amber-50/40 dark:bg-amber-950/20`}
+            >
+              <div className="flex items-center gap-1.5 mb-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" />
+                <span className="text-[9px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  Müşteri • Canlı akıyor...
+                </span>
+              </div>
+              <p
+                lang="tr"
+                style={{ fontSize: `${fontSizePx}px` }}
+                className="font-semibold text-slate-700 dark:text-slate-200 leading-snug break-words"
+              >
+                {liveCustomerDraft.translatedText || liveCustomerDraft.originalText}
+              </p>
+              {liveCustomerDraft.translatedText &&
+                liveCustomerDraft.originalText &&
+                liveCustomerDraft.translatedText.toLowerCase() !== liveCustomerDraft.originalText.toLowerCase() && (
+                  <p
+                    style={{ fontSize: `${Math.max(5, fontSizePx - 2)}px` }}
+                    className="text-slate-500 dark:text-slate-400 italic mt-0.5 leading-snug break-words"
+                  >
+                    &ldquo;{liveCustomerDraft.originalText}&rdquo;
+                  </p>
+                )}
+            </div>
+          </div>
+        )}
+
+        {liveAgentDraft && (liveAgentDraft.originalText || liveAgentDraft.translatedText) && (
+          <div className="flex justify-end opacity-90">
+            <div
+              className={`max-w-[88%] rounded-2xl rounded-tr-sm px-3.5 ${
+                fontSizePx <= 9 ? "py-1 px-2.5" : fontSizePx <= 12 ? "py-1.5" : "py-2"
+              } border border-dashed ${borderLight} ${lightBg}`}
+            >
+              <div className="flex items-center gap-1.5 mb-0.5">
+                <span className={`w-1.5 h-1.5 rounded-full ${bg} animate-ping`} />
+                <span className={`text-[9px] font-extrabold uppercase tracking-wider ${text}`}>
+                  Müşteri Temsilcisi • Canlı akıyor...
+                </span>
+              </div>
+              <p
+                lang="tr"
+                style={{ fontSize: `${fontSizePx}px` }}
+                className="font-semibold text-slate-700 dark:text-slate-200 leading-snug break-words"
+              >
+                {liveAgentDraft.originalText || liveAgentDraft.translatedText}
+              </p>
+              {liveAgentDraft.translatedText &&
+                liveAgentDraft.originalText &&
+                liveAgentDraft.translatedText.toLowerCase() !== liveAgentDraft.originalText.toLowerCase() && (
+                  <p
+                    style={{ fontSize: `${Math.max(5, fontSizePx - 2)}px` }}
+                    className="text-slate-500 dark:text-slate-400 italic mt-0.5 leading-snug break-words"
+                  >
+                    &ldquo;{liveAgentDraft.translatedText}&rdquo;
+                  </p>
+                )}
+            </div>
+          </div>
+        )}
+
         <div ref={feedEndRef} />
       </div>
       {hasUnreadBelow && (

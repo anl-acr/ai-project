@@ -2296,6 +2296,7 @@ DEFAULT_SETTINGS = {
                 "storage:access",
                 "api_budgets:read", "api_budgets:write",
                 "ai_task_routing:read", "ai_task_routing:write",
+                "live_translator_settings:read", "live_translator_settings:write",
                 "tenants:read", "tenants:write", "tenant_license:read", "tenant_license:write", "tenant_license:delete", "tenants:delete",
                 "email_notifications:read", "email_notifications:write", "email_notifications:delete",
                 "restore_points:read", "restore_points:write", "restore_points:delete",
@@ -2397,6 +2398,7 @@ DEFAULT_SETTINGS = {
                 "email_notifications:read", "email_notifications:write",
                 "restore_points:read", "restore_points:write",
                 "ai_task_routing:read",
+                "live_translator_settings:read",
                 "customer_360:read", "customer_360:write",
                 "callback_tasks:read", "callback_tasks:write", "callback_tasks:delete",
                 "crisis_alerts:access",
@@ -3605,6 +3607,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     "kvkk_consent:read", "kvkk_consent:write",
                     "federation_multisite:read", "federation_multisite:write", "federation_multisite:delete",
                     "datetime_settings:read", "datetime_settings:write",
+                    "live_translator_settings:read", "live_translator_settings:write",
                     "setup_wizard:access",
                 ):
                     if net_p not in new_perms:
@@ -15167,7 +15170,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.69"
+CURRENT_SYSTEM_VERSION = "v3.16.70"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -32805,7 +32808,7 @@ async def get_license_status(request: Request):
 
     _af_is_all = (not allowed_features) or ("*" in allowed_features)
     _cc_keys = ("acd_queues", "qa_triage", "breaks", "wallboard", "supervisor", "call_monitor", "callback_tasks", "smart_callback", "omnichannel_csat", "dialer")
-    _ai_keys = ("dashboard", "ai_agents", "rag_kb", "rule_editor", "ai_config_assistant", "live_translator", "lang_detect", "emotion_management", "crisis_alerts", "ai_whisper", "qa", "qa_triage", "voice_biometrics", "ai_providers", "ai_task_routing", "api_budgets", "roi_settings")
+    _ai_keys = ("dashboard", "ai_agents", "rag_kb", "rule_editor", "ai_config_assistant", "live_translator", "live_translator_settings", "lang_detect", "emotion_management", "crisis_alerts", "ai_whisper", "qa", "qa_triage", "voice_biometrics", "ai_providers", "ai_task_routing", "api_budgets", "roi_settings")
     license_capabilities = {
         "pbx": True,
         "call_center": _af_is_all or any(k in allowed_features for k in _cc_keys),
@@ -44074,6 +44077,17 @@ async def websocket_transcript_endpoint(websocket: WebSocket, call_id: str):
             await websocket.receive_text()
     except WebSocketDisconnect:
         ws_manager.disconnect(call_id, websocket)
+
+
+@app.websocket("/ws/live-translator")
+@app.websocket("/api/ws/live-translator")
+async def websocket_live_translator_endpoint(websocket: WebSocket):
+    auth_u = _authenticate_websocket_session(websocket)
+    if not isinstance(auth_u, dict) or not auth_u.get("uid"):
+        await websocket.close(code=4401)
+        return
+    from backend.services.live_translator_ws import handle_live_translator_websocket
+    await handle_live_translator_websocket(websocket, auth_user=auth_u)
 
 # ----------------------------------------------------
 # API Routes: Real-time Dashboard & ChanSpy
@@ -63676,6 +63690,27 @@ async def get_system_version_info():
                 "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Sistem Ayarları > Canlı Çeviri Motor Merkezi & Realtime WebSocket (Kelime Kelime Canlı Akış) Modu",
+                "summary": "Sistem Ayarları altına özel 'Canlı Çeviri Ayarları' ekranı eklendi. Mevcut kararlı cümle bazlı motor (Klasik Mod) tamamen korunurken, ElevenLabs Scribe v2 Realtime ve Deepgram Nova-3 Streaming destekli çift kanallı WebSocket akış motoru (Realtime Mod) seçenek olarak eklendi. Konuşurken kelime kelime canlı altyazı, cümle bitiminde ~1 sn sesli çeviri, anlık WebSocket bağlantı testi ve hata durumunda otomatik Klasik Moda geçiş desteği sağlandı.",
+                "features": [
+                    {
+                        "category": "Canlı Çeviri Motor Merkezi",
+                        "title": "Klasik Mod & Realtime WebSocket Modu Arasında Tek Tıkla Geçiş",
+                        "desc": "Sistem Ayarları > Yapay Zeka > Canlı Çeviri Ayarları üzerinden tenant bazlı motor modu, akış STT sağlayıcısı (ElevenLabs Scribe v2 Realtime / Deepgram Nova-3), canlı ara altyazı, sunucu VAD sessizlik eşiği, giriş bilgilendirme anonsu metni ve kurumsal dil koruması yönetilebilir."
+                    },
+                    {
+                        "category": "Realtime Akış & WebSocket",
+                        "title": "Çift Yönlü Kelime Kelime Canlı Altyazı & Otomatik Klasik Mod Yedeği",
+                        "desc": "Müşteri ve temsilci ses kanalları 16kHz PCM16 WebSocket akışı ile anlık işlenir; ara metinler konuşma bitmeden ekrana canlı akar, cümle bitiminde anında çevrilip seslendirilir ve bağlantı kesintisinde görüşme kopmadan Klasik Moda düşer."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.69",
+                "commit_hash": live_commit,
+                "release_date": "17 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Sol Menü Çift ACW Kartı Kaldırıldı & Aktif (Smart) ACW Yalnızca Kullanıcı Etkileşimine Bağlandı",
                 "summary": "Sol temsilci oturum kartı altında beliren mükerrer ACW kutusu kaldırıldı. Arka plandaki otomatik AI not hazırlamanın temsilci hiçbir şeye tıklamadan ACW süresini dondurması (Çağrı Bekletiliyor) hatası giderildi; aktif ACW artık yalnızca temsilci not alanına, sonuç koduna, geri arama planlayıcıya, dikteye veya AI Not Çıkar butonuna tıkladığında devreye girer.",
                 "features": [
@@ -74204,32 +74239,236 @@ class LiveTranslatorDisclosurePayload(BaseModel):
     call_id: Optional[str] = None
 
 
+DEFAULT_LIVE_TRANSLATOR_SETTINGS = {
+    "engine_mode": "classic",  # "classic" | "realtime_ws"
+    "streaming_stt_provider": "auto",  # "auto" | "elevenlabs_realtime" | "deepgram_realtime"
+    "show_interim_captions": True,
+    "vad_silence_sec": 0.8,
+    "disclosure_enabled": True,
+    "disclosure_text_tr": "Bu çağrıda yapay zeka destekli canlı çeviri yapılmaktadır. Anlayışınız için teşekkür ederiz.",
+    "strip_fillers": True,
+    "formal_corporate_guard": True,
+}
+
+
+def get_live_translator_settings_for_tenant(tenant_id: str = "tenant-default") -> dict:
+    tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    cfg = dict(DEFAULT_LIVE_TRANSLATOR_SETTINGS)
+    t_map = settings_db.get("tenant_live_translator_settings")
+    raw = None
+    if isinstance(t_map, dict) and isinstance(t_map.get(tid), dict):
+        raw = t_map.get(tid)
+    elif is_default_tenant(tid) and isinstance(settings_db.get("live_translator_settings"), dict):
+        raw = settings_db.get("live_translator_settings")
+    if isinstance(raw, dict):
+        for k, default_v in DEFAULT_LIVE_TRANSLATOR_SETTINGS.items():
+            if k in raw and raw[k] is not None:
+                cfg[k] = raw[k]
+    if cfg.get("engine_mode") not in ("classic", "realtime_ws"):
+        cfg["engine_mode"] = "classic"
+    if cfg.get("streaming_stt_provider") not in ("auto", "elevenlabs_realtime", "deepgram_realtime"):
+        cfg["streaming_stt_provider"] = "auto"
+    try:
+        cfg["vad_silence_sec"] = round(max(0.4, min(2.0, float(cfg.get("vad_silence_sec", 0.8)))), 2)
+    except Exception:
+        cfg["vad_silence_sec"] = 0.8
+    cfg["show_interim_captions"] = bool(cfg.get("show_interim_captions", True))
+    cfg["disclosure_enabled"] = bool(cfg.get("disclosure_enabled", True))
+    cfg["strip_fillers"] = bool(cfg.get("strip_fillers", True))
+    cfg["formal_corporate_guard"] = bool(cfg.get("formal_corporate_guard", True))
+    disc_txt = str(cfg.get("disclosure_text_tr") or "").strip()
+    cfg["disclosure_text_tr"] = disc_txt or DEFAULT_LIVE_TRANSLATOR_SETTINGS["disclosure_text_tr"]
+    return cfg
+
+
+@app.get("/api/settings/live-translator")
+async def get_live_translator_settings_endpoint(user_info: dict = Depends(get_user_info)):
+    tid = str((user_info or {}).get("tenant_id") or "tenant-default")
+    cfg = get_live_translator_settings_for_tenant(tid)
+    keys = _resolve_translator_ai_keys(user_info)
+    return {
+        **cfg,
+        "has_elevenlabs_key": bool(keys.get("elevenlabs_key")),
+        "has_deepgram_key": bool(keys.get("deepgram_key")),
+        "has_gemini_key": bool(keys.get("gemini_key")),
+    }
+
+
+@app.post("/api/settings/live-translator")
+async def save_live_translator_settings_endpoint(
+    payload: dict,
+    request: Request,
+    user_info: dict = Depends(get_user_info),
+):
+    tid = str((user_info or {}).get("tenant_id") or "tenant-default")
+    current = get_live_translator_settings_for_tenant(tid)
+    updated = dict(current)
+    if "engine_mode" in payload:
+        updated["engine_mode"] = "realtime_ws" if payload.get("engine_mode") == "realtime_ws" else "classic"
+    if "streaming_stt_provider" in payload and payload.get("streaming_stt_provider") in ("auto", "elevenlabs_realtime", "deepgram_realtime"):
+        updated["streaming_stt_provider"] = payload["streaming_stt_provider"]
+    if "show_interim_captions" in payload:
+        updated["show_interim_captions"] = bool(payload.get("show_interim_captions"))
+    if "vad_silence_sec" in payload:
+        try:
+            updated["vad_silence_sec"] = round(max(0.4, min(2.0, float(payload["vad_silence_sec"]))), 2)
+        except Exception:
+            pass
+    if "disclosure_enabled" in payload:
+        updated["disclosure_enabled"] = bool(payload.get("disclosure_enabled"))
+    if "disclosure_text_tr" in payload:
+        txt = str(payload.get("disclosure_text_tr") or "").strip()
+        updated["disclosure_text_tr"] = txt or DEFAULT_LIVE_TRANSLATOR_SETTINGS["disclosure_text_tr"]
+    if "strip_fillers" in payload:
+        updated["strip_fillers"] = bool(payload.get("strip_fillers"))
+    if "formal_corporate_guard" in payload:
+        updated["formal_corporate_guard"] = bool(payload.get("formal_corporate_guard"))
+
+    if not isinstance(settings_db.get("tenant_live_translator_settings"), dict):
+        settings_db["tenant_live_translator_settings"] = {}
+    settings_db["tenant_live_translator_settings"][tid] = updated
+    if is_default_tenant(tid):
+        settings_db["live_translator_settings"] = updated
+    save_settings(settings_db)
+    _LIVE_TRANSLATOR_DISCLOSURE_TTS_CACHE.clear()
+    keys = _resolve_translator_ai_keys(user_info)
+    return {
+        "status": "ok",
+        **updated,
+        "has_elevenlabs_key": bool(keys.get("elevenlabs_key")),
+        "has_deepgram_key": bool(keys.get("deepgram_key")),
+        "has_gemini_key": bool(keys.get("gemini_key")),
+    }
+
+
+@app.post("/api/settings/live-translator/test-ws")
+async def test_live_translator_ws_endpoint(
+    payload: dict = Body(default={}),
+    user_info: dict = Depends(get_user_info),
+):
+    import time as _t_ws
+    import websockets as _ws_lib
+
+    tid = str((user_info or {}).get("tenant_id") or "tenant-default")
+    cfg = get_live_translator_settings_for_tenant(tid)
+    provider = str((payload or {}).get("streaming_stt_provider") or cfg.get("streaming_stt_provider") or "auto")
+    keys = _resolve_translator_ai_keys(user_info)
+    el_key = keys.get("elevenlabs_key") or ""
+    dg_key = keys.get("deepgram_key") or ""
+
+    async def _probe_el():
+        if not el_key:
+            return {"ok": False, "provider": "elevenlabs_realtime", "latency_ms": 0, "detail": "ElevenLabs API anahtarı tanımlı değil."}
+        t0 = _t_ws.perf_counter()
+        url = "wss://api.elevenlabs.io/v1/speech-to-text/realtime?model_id=scribe_v2_realtime&audio_format=pcm_16000"
+        try:
+            try:
+                conn_cm = _ws_lib.connect(url, additional_headers={"xi-api-key": el_key}, open_timeout=7)
+            except TypeError:
+                conn_cm = _ws_lib.connect(url, extra_headers={"xi-api-key": el_key}, open_timeout=7)
+            async with conn_cm as ws:
+                msg_raw = await asyncio.wait_for(ws.recv(), timeout=5)
+                ms = int((_t_ws.perf_counter() - t0) * 1000)
+                return {
+                    "ok": True,
+                    "provider": "elevenlabs_realtime",
+                    "latency_ms": ms,
+                    "detail": f"ElevenLabs Scribe v2 Realtime bağlantısı başarılı ({ms} ms).",
+                    "session_preview": str(msg_raw)[:140],
+                }
+        except Exception as err:
+            return {"ok": False, "provider": "elevenlabs_realtime", "latency_ms": 0, "detail": f"ElevenLabs Realtime bağlantı hatası: {str(err)[:200]}"}
+
+    async def _probe_dg():
+        if not dg_key:
+            return {"ok": False, "provider": "deepgram_realtime", "latency_ms": 0, "detail": "Deepgram API anahtarı tanımlı değil."}
+        t0 = _t_ws.perf_counter()
+        url = "wss://api.deepgram.com/v1/listen?model=nova-3&encoding=linear16&sample_rate=16000&channels=1&interim_results=true"
+        try:
+            try:
+                conn_cm = _ws_lib.connect(url, additional_headers={"Authorization": f"Token {dg_key}"}, open_timeout=7)
+            except TypeError:
+                conn_cm = _ws_lib.connect(url, extra_headers={"Authorization": f"Token {dg_key}"}, open_timeout=7)
+            async with conn_cm as ws:
+                ms = int((_t_ws.perf_counter() - t0) * 1000)
+                return {
+                    "ok": True,
+                    "provider": "deepgram_realtime",
+                    "latency_ms": ms,
+                    "detail": f"Deepgram Nova-3 Streaming bağlantısı başarılı ({ms} ms).",
+                }
+        except Exception as err:
+            return {"ok": False, "provider": "deepgram_realtime", "latency_ms": 0, "detail": f"Deepgram Streaming bağlantı hatası: {str(err)[:200]}"}
+
+    if provider == "deepgram_realtime":
+        return await _probe_dg()
+    if provider == "elevenlabs_realtime":
+        return await _probe_el()
+    if el_key:
+        r = await _probe_el()
+        if r.get("ok") or not dg_key:
+            return r
+    if dg_key:
+        return await _probe_dg()
+    return {
+        "ok": False,
+        "provider": "none",
+        "latency_ms": 0,
+        "detail": "Realtime WebSocket için ElevenLabs veya Deepgram API anahtarı bulunamadı. Yapay Zeka API Ayarları bölümünden anahtar ekleyin.",
+    }
+
+
 @app.post("/api/live-translator/disclosure-announcement")
 @app.post("/live-translator/disclosure-announcement")
 async def live_translator_disclosure_endpoint(
     payload: LiveTranslatorDisclosurePayload,
     user_info: dict = Depends(get_user_info)
 ):
+    import hashlib as _hl_disc
     import time as _t_disc
+
+    tenant_id = str((user_info or {}).get("tenant_id") or "tenant-default")
+    lt_cfg = get_live_translator_settings_for_tenant(tenant_id)
+    if not lt_cfg.get("disclosure_enabled", True):
+        return {
+            "lang": (payload.lang or "en").split("-")[0].strip().lower() or "en",
+            "text": "",
+            "turkish_text": "",
+            "tts_audio_base64": "",
+            "tts_mime_type": "",
+            "tts_provider": "",
+            "cached": False,
+            "skipped": True,
+            "warning": "",
+        }
 
     raw_lang = (payload.lang or "en").split("-")[0].strip().lower()
     lang_code = _normalize_detected_lang_code(raw_lang, default="en")
     if lang_code == "auto":
         lang_code = "en"
 
-    turkish_text = _LIVE_TRANSLATOR_DISCLOSURE_TEXTS["tr"]
-    disclosure_text = _LIVE_TRANSLATOR_DISCLOSURE_TEXTS.get(lang_code)
-    if not disclosure_text:
-        translated = await _fallback_google_text_translate(turkish_text, "tr", lang_code)
-        disclosure_text = (translated or _LIVE_TRANSLATOR_DISCLOSURE_TEXTS["en"]).strip()
+    default_tr_text = _LIVE_TRANSLATOR_DISCLOSURE_TEXTS["tr"]
+    turkish_text = str(lt_cfg.get("disclosure_text_tr") or default_tr_text).strip() or default_tr_text
+    is_custom_text = turkish_text != default_tr_text
+    if is_custom_text:
+        if lang_code == "tr":
+            disclosure_text = turkish_text
+        else:
+            translated = await _fallback_google_text_translate(turkish_text, "tr", lang_code)
+            disclosure_text = (translated or _LIVE_TRANSLATOR_DISCLOSURE_TEXTS.get(lang_code) or _LIVE_TRANSLATOR_DISCLOSURE_TEXTS["en"]).strip()
+    else:
+        disclosure_text = _LIVE_TRANSLATOR_DISCLOSURE_TEXTS.get(lang_code)
+        if not disclosure_text:
+            translated = await _fallback_google_text_translate(turkish_text, "tr", lang_code)
+            disclosure_text = (translated or _LIVE_TRANSLATOR_DISCLOSURE_TEXTS["en"]).strip()
 
-    tenant_id = str((user_info or {}).get("tenant_id") or "tenant-default")
     route = _resolve_live_translator_tts_route(user_info)
     route_sig = (
         f"{route.get('provider')}:{route.get('model')}:"
         f"{route.get('elevenlabs_voice_id')}:{route.get('openai_voice')}:{route.get('gemini_voice')}"
     )
-    cache_key = f"{tenant_id}|{lang_code}|{route_sig}"
+    txt_hash = _hl_disc.md5(turkish_text.encode("utf-8")).hexdigest()[:8]
+    cache_key = f"{tenant_id}|{lang_code}|{txt_hash}|{route_sig}"
     now_m = _t_disc.monotonic()
     cached = _LIVE_TRANSLATOR_DISCLOSURE_TTS_CACHE.get(cache_key)
     if cached and cached[0] > now_m and cached[2]:

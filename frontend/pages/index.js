@@ -2496,7 +2496,7 @@ export default function Home() {
             "ai_whisper", "voice_biometrics", "canned_responses", "universal_api",
             "api_management", "api_rate_limit", "error_center", "uat_qa_center", "autoprovision_templates",
             "roi_settings", "ssl", "backup_restore", "recording_retention",
-            "ai_providers", "ai_task_routing", "tenants", "tenant_license",
+            "ai_providers", "ai_task_routing", "live_translator_settings", "tenants", "tenant_license",
             "email_notifications", "restore_points", "datetime_settings",
             "kvkk_consent", "crm_integrations", "active_directory",
             "hotel_pms", "omnichannel_csat", "server_control", "server_network",

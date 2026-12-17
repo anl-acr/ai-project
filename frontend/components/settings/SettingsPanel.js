@@ -83,6 +83,7 @@ const BackupRestorePanel = lazySub(() => import("./BackupRestorePanel"));
 const RecordingRetentionSettings = lazySub(() => import("./RecordingRetentionSettings"));
 const AIProvidersSettings = lazySub(() => import("./AIProvidersSettings"));
 const AITaskRoutingSettings = lazySub(() => import("./AITaskRoutingSettings"));
+const LiveTranslatorSettings = lazySub(() => import("./LiveTranslatorSettings"));
 const TenantManagementPanel = lazySub(() => import("./TenantManagementPanel"));
 const LicenseSettingsPanel = lazySub(() => import("./LicenseSettingsPanel"));
 const ChangelogPanel = lazySub(() => import("./ChangelogPanel"));
@@ -171,6 +172,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
   const [hasRecordingRetentionPermission, setHasRecordingRetentionPermission] = useState(false);
   const [hasApiBudgetsPermission, setHasApiBudgetsPermission] = useState(true);
   const [hasAiTaskRoutingPermission, setHasAiTaskRoutingPermission] = useState(true);
+  const [hasLiveTranslatorSettingsPermission, setHasLiveTranslatorSettingsPermission] = useState(true);
   const [hasWorkHoursPermission, setHasWorkHoursPermission] = useState(true);
   const [hasServerSshPermission, setHasServerSshPermission] = useState(true);
   const [hasServerControlPermission, setHasServerControlPermission] = useState(true);
@@ -319,6 +321,11 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
         setHasAiTaskRoutingPermission(
           currentRole.permissions.includes("ai_task_routing:read") ||
             currentRole.permissions.includes("ai_task_routing:write")
+        );
+        setHasLiveTranslatorSettingsPermission(
+          currentRole.permissions.includes("*") ||
+            currentRole.permissions.includes("live_translator_settings:read") ||
+            currentRole.permissions.includes("live_translator_settings:write")
         );
         setHasWorkHoursPermission(
           currentRole.permissions.includes("work_hours:read")
@@ -563,6 +570,13 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             visible: hasAiTaskRoutingPermission
           },
           {
+            id: "live-translator-settings",
+            label: "Canlı Çeviri Ayarları",
+            subtitle: "Klasik & Realtime WebSocket akış motoru",
+            icon: Languages,
+            visible: hasLiveTranslatorSettingsPermission
+          },
+          {
             id: "qa",
             label: "Çağrı Kalite Kontrol",
             subtitle: "Otomatik değerlendirme kriterleri",
@@ -763,6 +777,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       license: "tenant_license",
       "ai-providers": "ai_providers",
       "ai-task-routing": "ai_task_routing",
+      "live-translator-settings": "live_translator",
       qa: "qa",
       "lang-detect": "lang_detect",
       "emotion-management": "emotion_management",
@@ -854,6 +869,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
     hasWorkHoursPermission,
     hasQAPermission,
     hasAiTaskRoutingPermission,
+    hasLiveTranslatorSettingsPermission,
     hasBioPermission,
     hasRoiSettingsPermission,
     hasCannedPermission,
@@ -1202,6 +1218,9 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             )}
             {activeSubTab === "ai-task-routing" && (
               <AITaskRoutingSettings backendHost={backendHost} />
+            )}
+            {activeSubTab === "live-translator-settings" && (
+              <LiveTranslatorSettings backendHost={backendHost} />
             )}
             {activeSubTab === "tenants" && (
               <TenantManagementPanel backendHost={backendHost} />
