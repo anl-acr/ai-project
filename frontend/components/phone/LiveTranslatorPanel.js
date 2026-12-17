@@ -2030,7 +2030,7 @@ export default function LiveTranslatorPanel({
               }
             >
               {autoVoiceTts ? <Volume2 size={12} aria-hidden="true" /> : <VolumeX size={12} aria-hidden="true" />}
-              <span>Oto. Ses</span>
+              <span>Oto Çeviri</span>
             </button>
           )}
 
