@@ -22,7 +22,7 @@ const DEFAULT_TENANTS = [
     allowed_stt_providers: ["google", "deepgram", "openai", "elevenlabs"],
     allowed_tts_providers: ["google", "elevenlabs", "openai"],
     allowed_llm_providers: ["google", "elevenlabs", "openai", "anthropic", "groq"],
-    max_users: 100, max_announcements: 50, max_queues: 50, max_inbound_rules: 100, max_outbound_rules: 100, max_pickup_groups: 20, max_subscriber_groups: 20, max_phonebook_contacts: 2000, max_trunks: 20, max_conference_rooms: 20, max_emergency_alerts: 50, max_speed_dials: 100, max_blacklist_entries: 500, max_locations: 20, max_departments: 30,
+    max_users: 100, max_announcements: 50, max_queues: 50, max_queue_agents: 25, max_inbound_rules: 100, max_outbound_rules: 100, max_pickup_groups: 20, max_subscriber_groups: 20, max_phonebook_contacts: 2000, max_trunks: 20, max_conference_rooms: 20, max_emergency_alerts: 50, max_speed_dials: 100, max_blacklist_entries: 500, max_locations: 20, max_departments: 30,
     max_call_flows: 50, max_dialers: 20
   },
   { 
@@ -32,7 +32,7 @@ const DEFAULT_TENANTS = [
     allowed_stt_providers: ["google", "deepgram", "openai", "elevenlabs"],
     allowed_tts_providers: ["google", "elevenlabs", "openai"],
     allowed_llm_providers: ["google", "elevenlabs", "openai", "anthropic", "groq"],
-    max_users: 50, max_announcements: 20, max_queues: 10, max_inbound_rules: 25, max_outbound_rules: 25, max_pickup_groups: 10, max_subscriber_groups: 10, max_phonebook_contacts: 500, max_trunks: 5, max_conference_rooms: 5, max_emergency_alerts: 10, max_speed_dials: 50, max_blacklist_entries: 100, max_locations: 5, max_departments: 10,
+    max_users: 50, max_announcements: 20, max_queues: 10, max_queue_agents: 10, max_inbound_rules: 25, max_outbound_rules: 25, max_pickup_groups: 10, max_subscriber_groups: 10, max_phonebook_contacts: 500, max_trunks: 5, max_conference_rooms: 5, max_emergency_alerts: 10, max_speed_dials: 50, max_blacklist_entries: 100, max_locations: 5, max_departments: 10,
     max_call_flows: 10, max_dialers: 5
   }
 ];
@@ -48,7 +48,7 @@ const PLAN_PRESETS = {
   trial: {
     max_concurrent_calls: 2,
     max_agents: 1, max_rag_docs: 20, max_scenarios: 5,
-    max_users: 5, max_announcements: 5, max_queues: 2, max_inbound_rules: 5, max_outbound_rules: 5,
+    max_users: 5, max_announcements: 5, max_queues: 2, max_queue_agents: 2, max_inbound_rules: 5, max_outbound_rules: 5,
     max_pickup_groups: 2, max_subscriber_groups: 2, max_phonebook_contacts: 100, max_trunks: 2,
     max_conference_rooms: 2, max_emergency_alerts: 2, max_speed_dials: 10, max_blacklist_entries: 50, max_locations: 2, max_departments: 2,
     max_call_flows: 2, max_dialers: 1
@@ -56,7 +56,7 @@ const PLAN_PRESETS = {
   starter: {
     max_concurrent_calls: 4,
     max_agents: 2, max_rag_docs: 50, max_scenarios: 10,
-    max_users: 10, max_announcements: 10, max_queues: 5, max_inbound_rules: 10, max_outbound_rules: 10,
+    max_users: 10, max_announcements: 10, max_queues: 5, max_queue_agents: 3, max_inbound_rules: 10, max_outbound_rules: 10,
     max_pickup_groups: 5, max_subscriber_groups: 5, max_phonebook_contacts: 500, max_trunks: 3,
     max_conference_rooms: 5, max_emergency_alerts: 5, max_speed_dials: 25, max_blacklist_entries: 100, max_locations: 3, max_departments: 5,
     max_call_flows: 5, max_dialers: 2
@@ -64,7 +64,7 @@ const PLAN_PRESETS = {
   professional: {
     max_concurrent_calls: 10,
     max_agents: 10, max_rag_docs: 200, max_scenarios: 30,
-    max_users: 50, max_announcements: 30, max_queues: 20, max_inbound_rules: 50, max_outbound_rules: 50,
+    max_users: 50, max_announcements: 30, max_queues: 20, max_queue_agents: 10, max_inbound_rules: 50, max_outbound_rules: 50,
     max_pickup_groups: 15, max_subscriber_groups: 15, max_phonebook_contacts: 2000, max_trunks: 10,
     max_conference_rooms: 15, max_emergency_alerts: 15, max_speed_dials: 100, max_blacklist_entries: 500, max_locations: 10, max_departments: 15,
     max_call_flows: 20, max_dialers: 10
@@ -72,7 +72,7 @@ const PLAN_PRESETS = {
   enterprise: {
     max_concurrent_calls: 30,
     max_agents: 50, max_rag_docs: 1000, max_scenarios: 100,
-    max_users: 250, max_announcements: 100, max_queues: 50, max_inbound_rules: 200, max_outbound_rules: 200,
+    max_users: 250, max_announcements: 100, max_queues: 50, max_queue_agents: 50, max_inbound_rules: 200, max_outbound_rules: 200,
     max_pickup_groups: 50, max_subscriber_groups: 50, max_phonebook_contacts: 10000, max_trunks: 30,
     max_conference_rooms: 50, max_emergency_alerts: 50, max_speed_dials: 500, max_blacklist_entries: 2000, max_locations: 30, max_departments: 50,
     max_call_flows: 50, max_dialers: 25
@@ -80,7 +80,7 @@ const PLAN_PRESETS = {
   unlimited: {
     max_concurrent_calls: 999,
     max_agents: 999, max_rag_docs: 9999, max_scenarios: 999,
-    max_users: 9999, max_announcements: 9999, max_queues: 999, max_inbound_rules: 9999, max_outbound_rules: 9999,
+    max_users: 9999, max_announcements: 9999, max_queues: 999, max_queue_agents: 9999, max_inbound_rules: 9999, max_outbound_rules: 9999,
     max_pickup_groups: 999, max_subscriber_groups: 999, max_phonebook_contacts: 99999, max_trunks: 999,
     max_conference_rooms: 999, max_emergency_alerts: 999, max_speed_dials: 9999, max_blacklist_entries: 99999, max_locations: 999, max_departments: 999,
     max_call_flows: 999, max_dialers: 999
@@ -137,6 +137,7 @@ export default function TenantManagementPanel({ backendHost }) {
   const [maxUsers, setMaxUsers] = useState(50);
   const [maxAnnouncements, setMaxAnnouncements] = useState(30);
   const [maxQueues, setMaxQueues] = useState(20);
+  const [maxQueueAgents, setMaxQueueAgents] = useState(10);
   const [maxInboundRules, setMaxInboundRules] = useState(50);
   const [maxOutboundRules, setMaxOutboundRules] = useState(50);
   const [maxPickupGroups, setMaxPickupGroups] = useState(15);
@@ -271,6 +272,7 @@ export default function TenantManagementPanel({ backendHost }) {
     setMaxUsers(p.max_users);
     setMaxAnnouncements(p.max_announcements);
     setMaxQueues(p.max_queues);
+    setMaxQueueAgents(p.max_queue_agents ?? 10);
     setMaxInboundRules(p.max_inbound_rules);
     setMaxOutboundRules(p.max_outbound_rules);
     setMaxPickupGroups(p.max_pickup_groups);
@@ -335,6 +337,7 @@ export default function TenantManagementPanel({ backendHost }) {
     setMaxUsers(t.max_users || p.max_users);
     setMaxAnnouncements(t.max_announcements || p.max_announcements);
     setMaxQueues(t.max_queues || p.max_queues);
+    setMaxQueueAgents(t.max_queue_agents !== undefined && t.max_queue_agents !== null ? t.max_queue_agents : "");
     setMaxInboundRules(t.max_inbound_rules || p.max_inbound_rules);
     setMaxOutboundRules(t.max_outbound_rules || p.max_outbound_rules);
     setMaxPickupGroups(t.max_pickup_groups || p.max_pickup_groups);
@@ -494,6 +497,9 @@ export default function TenantManagementPanel({ backendHost }) {
           max_users: parseInt(maxUsers) || 50,
           max_announcements: parseInt(maxAnnouncements) || 20,
           max_queues: parseInt(maxQueues) || 10,
+          ...(maxQueueAgents !== "" && maxQueueAgents !== null && maxQueueAgents !== undefined && Number.isFinite(parseInt(maxQueueAgents, 10))
+            ? { max_queue_agents: Math.max(0, parseInt(maxQueueAgents, 10)) }
+            : {}),
           max_inbound_rules: parseInt(maxInboundRules) || 25,
           max_outbound_rules: parseInt(maxOutboundRules) || 25,
           max_pickup_groups: parseInt(maxPickupGroups) || 10,
@@ -1067,6 +1073,7 @@ export default function TenantManagementPanel({ backendHost }) {
                   {renderQuotaCard("Kullanıcılar", "max_users", maxUsers, null, "Kişi", "blue")}
                   {renderQuotaCard("Dış Hat (SIP Trunk)", "max_trunks", maxTrunks, null, "Hat", "blue")}
                   {renderQuotaCard("Kuyruklar", "max_queues", maxQueues, null, "Kuyruk", "blue")}
+                  {renderQuotaCard("Kuyruk Temsilcileri (Agent)", "max_queue_agents", maxQueueAgents === "" ? 9999 : maxQueueAgents, null, "Kişi", "blue")}
                   {renderQuotaCard("Anonslar", "max_announcements", maxAnnouncements, null, "Ses", "blue")}
                   {renderQuotaCard("Gelen Arama Kuralları", "max_inbound_rules", maxInboundRules, null, "Kural", "blue")}
                   {renderQuotaCard("Giden Arama Kuralları", "max_outbound_rules", maxOutboundRules, null, "Kural", "blue")}

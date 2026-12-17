@@ -1033,6 +1033,7 @@ export default function MasterDashboard() {
     { key: "max_users", label: "Kullanıcılar", defaultVal: 50, unit: "Kişi" },
     { key: "max_trunks", label: "Dış Hat (SIP Trunk)", defaultVal: 10, unit: "Hat" },
     { key: "max_queues", label: "Kuyruklar", defaultVal: 20, unit: "Kuyruk" },
+    { key: "max_queue_agents", label: "Kuyruk Temsilcileri (Agent)", defaultVal: 10, unit: "Kişi" },
     { key: "max_ring_groups", label: "Çalma Grupları", defaultVal: 20, unit: "Grup" },
     { key: "max_announcements", label: "Anonslar", defaultVal: 30, unit: "Ses" },
     { key: "max_inbound_rules", label: "Gelen Arama Kuralları", defaultVal: 50, unit: "Kural" },

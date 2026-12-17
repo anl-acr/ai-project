@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Shield, ShieldAlert, ShieldCheck, Key, Calendar, Clock, Check, AlertTriangle, RefreshCw, X, Copy, Activity, User, PhoneCall, Cpu, Building2, BellRing } from "lucide-react";
+import { Shield, ShieldAlert, ShieldCheck, Key, Calendar, Clock, Check, AlertTriangle, RefreshCw, X, Copy, Activity, User, PhoneCall, Cpu, Building2, BellRing, Headset } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
 import {
@@ -327,6 +327,10 @@ export default function LicenseModal({ isOpen, onClose, backendHost, onLicenseUp
             const isCcLicensed = hasCallCenterModule(licenseStatus);
             const isAiLicensed = hasAIModule(licenseStatus);
             const isEmergencyAlertsLicensed = isFeatureAllowedByLicense(licenseStatus, "emergency_alerts");
+            const hasQueueAgentQuota =
+              isCcLicensed &&
+              licenseStatus.limits?.max_queue_agents !== undefined &&
+              licenseStatus.limits?.max_queue_agents !== null;
             const isMultiTenantLicensed =
               isFeatureAllowedByLicense(licenseStatus, "tenants") ||
               Number(licenseStatus.limits?.max_tenants || 1) > 1;
@@ -394,6 +398,25 @@ export default function LicenseModal({ isOpen, onClose, backendHost, onLicenseUp
                         </div>
                         <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
                           <div className={`h-full rounded-full transition-all ${pct >= 100 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-blue-500"}`} style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Kuyruk Temsilcisi (Agent) Kotası */}
+                  {hasQueueAgentQuota && (() => {
+                    const used = licenseStatus.usage.used_queue_agents || 0;
+                    const max = Number(licenseStatus.limits.max_queue_agents);
+                    const isInf = max >= 9999;
+                    const pct = isInf ? (used > 0 ? 12 : 0) : (max <= 0 ? 100 : Math.min(100, Math.round((used / max) * 100)));
+                    return (
+                      <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                          <span className="flex items-center gap-1"><Headset size={13} className={text} /> Kuyruk Temsilcisi (Agent)</span>
+                          <span className="font-mono text-slate-900 dark:text-white font-extrabold">{used} / {isInf ? "♾️" : max}</span>
+                        </div>
+                        <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full transition-all ${pct >= 100 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-primary"}`} style={{ width: `${pct}%` }} />
                         </div>
                       </div>
                     );

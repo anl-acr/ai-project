@@ -1744,6 +1744,7 @@ class TenantSchema(BaseModel):
     max_users: Optional[int] = 50
     max_announcements: Optional[int] = 20
     max_queues: Optional[int] = 10
+    max_queue_agents: Optional[int] = None
     max_inbound_rules: Optional[int] = 25
     max_outbound_rules: Optional[int] = 25
     max_pickup_groups: Optional[int] = 10
@@ -1784,6 +1785,7 @@ class TenantCreateSchema(BaseModel):
     max_users: Optional[int] = 50
     max_announcements: Optional[int] = 20
     max_queues: Optional[int] = 10
+    max_queue_agents: Optional[int] = None
     max_inbound_rules: Optional[int] = 25
     max_outbound_rules: Optional[int] = 25
     max_pickup_groups: Optional[int] = 10
@@ -15170,7 +15172,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.71"
+CURRENT_SYSTEM_VERSION = "v3.16.72"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -25707,6 +25709,30 @@ async def save_subscriber_group(payload: dict, user_info: dict = Depends(get_use
     if group_id:
         idx = next((i for i, g in enumerate(settings_db["subscriber_groups"]) if g.get("id") == group_id), None)
         if idx is not None:
+            _existing_groups = list(settings_db["subscriber_groups"])
+            _proposed_groups = list(_existing_groups)
+            _proposed_groups[idx] = data
+            _grp_ref = f"group_{group_id}"
+            _tenant_qs_for_grp = _load_tenant_queues_sync(target_tenant, settings_db)
+            if any(
+                any(
+                    (isinstance(m, dict) and str(m.get("user_id") or "") == _grp_ref) or str(m or "") == _grp_ref
+                    for m in (
+                        json.loads(q.get("members"))
+                        if isinstance(q.get("members"), str) and q.get("members").strip().startswith("[")
+                        else (q.get("queueMembers") if isinstance(q.get("queueMembers"), list) else (q.get("members") if isinstance(q.get("members"), list) else []))
+                    )
+                )
+                for q in _tenant_qs_for_grp
+                if isinstance(q, dict)
+            ):
+                check_queue_agent_quota(
+                    target_tenant,
+                    _tenant_qs_for_grp,
+                    _tenant_qs_for_grp,
+                    existing_groups=_existing_groups,
+                    proposed_groups=_proposed_groups,
+                )
             settings_db["subscriber_groups"][idx] = data
         else:
             tenant_sg_cnt = len([g for g in settings_db["subscriber_groups"] if isinstance(g, dict) and _tenant_owns_record(g.get("tenant_id"), target_tenant)])
@@ -32183,6 +32209,7 @@ _QUOTA_RESOURCE_LABELS = {
     "users": "Dahili Kullanıcılar",
     "announcements": "Anonslar",
     "queues": "ACD Kuyruklar",
+    "queue_agents": "Kuyruk Temsilcileri (Agent)",
     "inbound_rules": "Gelen Arama Kuralı",
     "outbound_rules": "Giden Arama Kuralı",
     "pickup_groups": "Çağrı Toplama Grubu",
@@ -32332,6 +32359,227 @@ def check_tenant_quota_limit(tenant_id: str, resource_type: str, current_count: 
         )
 
 
+def _load_tenant_queues_sync(tenant_id: str, current_settings: Optional[dict] = None) -> list:
+    """Loads all PBX queues belonging to tenant_id from PostgreSQL (with settings fallback)."""
+    eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    if is_global_tenant(eff_tid):
+        eff_tid = "tenant-default"
+    queues_out = []
+    try:
+        from backend.database.config import SyncSessionLocal
+        from backend.database.models import PBXQueue
+        with SyncSessionLocal() as _s:
+            for q in _s.query(PBXQueue).all():
+                if _tenant_owns_record(getattr(q, "tenant_id", None), eff_tid):
+                    queues_out.append({c.name: getattr(q, c.name) for c in q.__table__.columns})
+        if queues_out:
+            return queues_out
+    except Exception:
+        pass
+    cfg = current_settings if isinstance(current_settings, dict) else settings_db
+    raw_q = cfg.get("queues") or []
+    return [q for q in raw_q if isinstance(q, dict) and _tenant_owns_record(q.get("tenant_id"), eff_tid)]
+
+
+def _collect_unique_queue_human_agents(
+    queues_list: list,
+    tenant_id: str,
+    users_list: Optional[list] = None,
+    groups_list: Optional[list] = None,
+    ai_agents_list: Optional[list] = None,
+    current_settings: Optional[dict] = None,
+) -> set:
+    """
+    Returns the set of canonical keys for UNIQUE HUMAN users assigned as members
+    to at least one queue belonging to `tenant_id`.
+    - Same user assigned to multiple queues is counted once.
+    - Subscriber groups (`group_<id>`) are expanded into their human members.
+    - AI agents (`is_ai`, `ai_pool`, `ai_` prefix, or matching `ai_agents`) are excluded.
+    - Queue supervisors are excluded (they are not queue agents).
+    """
+    eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    if is_global_tenant(eff_tid):
+        eff_tid = "tenant-default"
+    cfg = current_settings if isinstance(current_settings, dict) else settings_db
+
+    # Build user lookup maps (id -> canonical key, ext -> canonical key)
+    if users_list is None:
+        resolved_users = []
+        try:
+            from backend.database.config import SyncSessionLocal
+            from backend.database.models import SystemUser
+            with SyncSessionLocal() as _s:
+                for u in _s.query(SystemUser).all():
+                    if _tenant_owns_record(getattr(u, "tenant_id", None), eff_tid):
+                        resolved_users.append({"id": u.id, "extension": u.extension})
+        except Exception:
+            pass
+        if not resolved_users:
+            resolved_users = [
+                u for u in (cfg.get("users") or [])
+                if isinstance(u, dict) and _tenant_owns_record(u.get("tenant_id"), eff_tid)
+            ]
+    else:
+        resolved_users = users_list
+
+    uid_to_canon = {}
+    ext_to_canon = {}
+    for u in resolved_users:
+        if not isinstance(u, dict):
+            continue
+        u_id = str(u.get("id") if u.get("id") is not None else "").strip()
+        u_ext = str(u.get("extension") or "").strip()
+        canon = f"u:{u_id}" if u_id else (f"e:{u_ext}" if u_ext else "")
+        if not canon:
+            continue
+        if u_id:
+            uid_to_canon[u_id] = canon
+        if u_ext:
+            ext_to_canon[u_ext] = canon
+
+    if ai_agents_list is None:
+        ai_agents_list = cfg.get("ai_agents") or []
+    ai_ids = set()
+    for a in ai_agents_list:
+        if isinstance(a, dict) and a.get("id") is not None:
+            ai_ids.add(str(a.get("id")).strip())
+            ai_ids.add(f"ai_{str(a.get('id')).strip()}")
+
+    if groups_list is None:
+        groups_list = cfg.get("subscriber_groups") or []
+    group_map = {str(g.get("id")): g for g in groups_list if isinstance(g, dict) and g.get("id") is not None}
+
+    def _to_human_canon(raw_id: str, raw_ext: str = "") -> Optional[str]:
+        s_id = str(raw_id or "").strip()
+        s_ext = str(raw_ext or "").strip()
+        if s_id and s_id in uid_to_canon:
+            return uid_to_canon[s_id]
+        if s_id and s_id in ext_to_canon:
+            return ext_to_canon[s_id]
+        if s_ext and s_ext in ext_to_canon:
+            return ext_to_canon[s_ext]
+        if s_ext and s_ext.isdigit():
+            return f"e:{s_ext}"
+        if s_id and s_id.isdigit():
+            return f"u:{s_id}"
+        if s_id and not s_id.startswith(("group_", "ai_")) and s_id not in ("undefined", "null"):
+            return f"u:{s_id}"
+        return None
+
+    unique_agents = set()
+    for q in (queues_list or []):
+        if hasattr(q, "__table__"):
+            q_dict = {c.name: getattr(q, c.name) for c in q.__table__.columns}
+        elif isinstance(q, dict):
+            q_dict = q
+        else:
+            continue
+        if "tenant_id" in q_dict and not _tenant_owns_record(q_dict.get("tenant_id"), eff_tid):
+            continue
+        raw_members = q_dict.get("queueMembers") if q_dict.get("queueMembers") is not None else q_dict.get("members")
+        if isinstance(raw_members, str):
+            try:
+                raw_members = json.loads(raw_members)
+            except Exception:
+                raw_members = []
+        if not isinstance(raw_members, list):
+            continue
+
+        for m in raw_members:
+            if isinstance(m, dict):
+                m_uid = str(m.get("user_id") if m.get("user_id") is not None else (m.get("id") if m.get("id") is not None else "")).strip()
+                m_ext = str(m.get("extension") or "").strip()
+                m_type = str(m.get("type") or "").strip().lower()
+                is_ai = bool(m.get("is_ai")) or m_type == "ai_pool" or m_uid.startswith("ai_") or (m_uid in ai_ids)
+                is_grp = bool(m.get("is_subscriber_group")) or m_uid.startswith("group_")
+            else:
+                m_uid = str(m or "").strip()
+                m_ext = m_uid if m_uid.isdigit() else ""
+                is_ai = m_uid.startswith("ai_") or (m_uid in ai_ids)
+                is_grp = m_uid.startswith("group_")
+
+            if not m_uid and not m_ext:
+                continue
+            if is_ai:
+                continue
+            if is_grp:
+                gid = m_uid.replace("group_", "", 1)
+                grp = group_map.get(gid)
+                if grp:
+                    for g_mem in (grp.get("extensions") or grp.get("members") or []):
+                        c_key = _to_human_canon(str(g_mem or ""), str(g_mem or ""))
+                        if c_key:
+                            unique_agents.add(c_key)
+                continue
+            c_key = _to_human_canon(m_uid, m_ext)
+            if c_key:
+                unique_agents.add(c_key)
+
+    return unique_agents
+
+
+def check_queue_agent_quota(
+    tenant_id: str,
+    existing_queues: list,
+    proposed_queues: list,
+    existing_groups: Optional[list] = None,
+    proposed_groups: Optional[list] = None,
+    current_settings: Optional[dict] = None,
+):
+    """
+    Enforces `max_queue_agents` (unique human users assigned to >= 1 queue).
+    - If `max_queue_agents` is not configured (None) or unlimited, allows without blocking.
+    - Blocks ONLY when at least one brand-new unique human agent is introduced AND
+      the resulting total unique agent count exceeds `max_allowed`.
+    - Editing queue settings, removing members, adding an already-licensed agent to
+      another queue, or adding AI agents is always allowed.
+    """
+    eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    if is_global_tenant(eff_tid):
+        eff_tid = "tenant-default"
+
+    current = current_settings if isinstance(current_settings, dict) else load_settings()
+    tenants = current.get("tenants", [])
+    matched = next((t for t in tenants if isinstance(t, dict) and t.get("id") == eff_tid), None)
+    if not matched and is_default_tenant(eff_tid) and tenants:
+        matched = tenants[0]
+    if not matched:
+        return
+
+    max_allowed, is_unlim = _resolve_tenant_quota_limit(matched, "queue_agents")
+    if is_unlim or max_allowed is None:
+        return
+
+    existing_set = _collect_unique_queue_human_agents(
+        existing_queues, eff_tid, groups_list=existing_groups, current_settings=current
+    )
+    proposed_set = _collect_unique_queue_human_agents(
+        proposed_queues, eff_tid, groups_list=proposed_groups if proposed_groups is not None else existing_groups, current_settings=current
+    )
+    newly_added = proposed_set - existing_set
+    if len(newly_added) > 0 and len(proposed_set) > max_allowed:
+        label = _QUOTA_RESOURCE_LABELS.get("queue_agents", "Kuyruk Temsilcileri (Agent)")
+        try:
+            from backend.services.notification_service import trigger_notification_bg
+            trigger_notification_bg(
+                "license_limit_reached",
+                f"Lisans Kotası Doldu: {label}",
+                f"'{matched.get('name')}' müşterisi için {label} lisans kotası ({len(existing_set)}/{max_allowed}) dolmuştur; {len(newly_added)} yeni temsilci eklemesi engellenmiştir.",
+                severity="warning",
+                tenant_id=eff_tid
+            )
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"{label} lisans kotası dolmuştur! Limit: {max_allowed} benzersiz temsilci "
+                f"(Mevcut: {len(existing_set)}, İstenen: {len(proposed_set)}). "
+                f"Yeni kullanıcıyı kuyruğa ekleyebilmek için mevcut bir temsilciyi çıkarın veya lisans kotanızı yükseltin."
+            )
+        )
+
+
 def compute_tenant_usage_dict(current_settings: dict, t_id: str) -> dict:
     """Calculates live usage counts for all 20 feature quotas (including concurrent call channels) for a specific tenant."""
     def count_items(keys):
@@ -32365,6 +32613,7 @@ def compute_tenant_usage_dict(current_settings: dict, t_id: str) -> dict:
         "max_users": count_items(["users", "system_users"]),
         "max_announcements": count_items(["announcements"]),
         "max_queues": count_items(["queues", "acd_queues"]),
+        "max_queue_agents": len(_collect_unique_queue_human_agents(_load_tenant_queues_sync(t_id, current_settings), t_id, current_settings=current_settings)),
         "max_inbound_rules": count_items(["inbound_rules"]),
         "max_outbound_rules": count_items(["outbound_rules"]),
         "max_pickup_groups": count_items(["pickup_groups", "call_pickup_groups"]),
@@ -32498,6 +32747,7 @@ async def create_tenant(payload: TenantCreateSchema, request: Request):
         "max_users": payload.max_users or 50,
         "max_announcements": payload.max_announcements or 20,
         "max_queues": payload.max_queues or 10,
+        **({"max_queue_agents": max(0, int(payload.max_queue_agents))} if payload.max_queue_agents is not None else {}),
         "max_inbound_rules": payload.max_inbound_rules or 25,
         "max_outbound_rules": payload.max_outbound_rules or 25,
         "max_pickup_groups": payload.max_pickup_groups or 10,
@@ -32613,6 +32863,8 @@ async def update_tenant(tenant_id: str, payload: TenantCreateSchema, request: Re
         target_tenant["max_users"] = payload.max_users or target_tenant.get("max_users", 50)
         target_tenant["max_announcements"] = payload.max_announcements or target_tenant.get("max_announcements", 20)
         target_tenant["max_queues"] = payload.max_queues or target_tenant.get("max_queues", 10)
+        if payload.max_queue_agents is not None:
+            target_tenant["max_queue_agents"] = max(0, int(payload.max_queue_agents))
         target_tenant["max_inbound_rules"] = payload.max_inbound_rules or target_tenant.get("max_inbound_rules", 25)
         target_tenant["max_outbound_rules"] = payload.max_outbound_rules or target_tenant.get("max_outbound_rules", 25)
         target_tenant["max_pickup_groups"] = payload.max_pickup_groups or target_tenant.get("max_pickup_groups", 10)
@@ -32882,6 +33134,7 @@ async def get_license_status(request: Request):
         "users": used_users,
         "trunks": int(usage_map.get("max_trunks", 0)),
         "queues": int(usage_map.get("max_queues", 0)),
+        "queue_agents": int(usage_map.get("max_queue_agents", 0)),
         "announcements": custom_anns_used,
         "inbound_rules": int(usage_map.get("max_inbound_rules", 0)),
         "outbound_rules": int(usage_map.get("max_outbound_rules", 0)),
@@ -32959,6 +33212,7 @@ async def get_license_status(request: Request):
             "used_concurrent_calls": used_channels,
             "used_tolerance_calls": max(0, used_channels - call_info["max_concurrent_calls"]),
             "used_ai_agents": used_ai_agents,
+            "used_queue_agents": int(usage_map.get("max_queue_agents", 0)),
             "used_emergency_alerts": used_emergency_alerts,
             "used_tenants": used_tenants
         }
@@ -60635,6 +60889,36 @@ async def new_save_queues_endpoint(payload: Union[List[Dict[str, Any]], Dict[str
                 else:
                     check_tenant_quota_limit(target_tenant, "queues", len(existing_queues_db), new_total=len(items_list))
 
+            # Enforce unique human queue-agent license quota (max_queue_agents)
+            _existing_q_dicts = [{c.name: getattr(q, c.name) for c in q.__table__.columns} for q in existing_queues_db]
+            if is_single:
+                _it_d = items_list[0].model_dump() if hasattr(items_list[0], "model_dump") else dict(items_list[0])
+                _it_id = _it_d.get("id")
+                _it_ext = str(_it_d.get("extension") or _it_d.get("queue_number") or "").strip()
+                _proposed_q_dicts = []
+                _replaced_q = False
+                for _ex_d in _existing_q_dicts:
+                    _ex_ext = str(_ex_d.get("extension") or _ex_d.get("queue_number") or "").strip()
+                    if (_it_id is not None and _ex_d.get("id") == _it_id) or (_it_ext and _ex_ext == _it_ext):
+                        _merged_q = {**_ex_d, **_it_d, "tenant_id": target_tenant}
+                        if "queueMembers" in _it_d and _it_d["queueMembers"] is not None:
+                            _merged_q["members"] = _it_d["queueMembers"]
+                        _proposed_q_dicts.append(_merged_q)
+                        _replaced_q = True
+                    else:
+                        _proposed_q_dicts.append(_ex_d)
+                if not _replaced_q:
+                    _new_q_d = {**_it_d, "tenant_id": target_tenant}
+                    if "queueMembers" in _it_d and _it_d["queueMembers"] is not None:
+                        _new_q_d["members"] = _it_d["queueMembers"]
+                    _proposed_q_dicts.append(_new_q_d)
+            else:
+                _proposed_q_dicts = [
+                    {**(it.model_dump() if hasattr(it, "model_dump") else dict(it)), "tenant_id": target_tenant}
+                    for it in items_list
+                ]
+            check_queue_agent_quota(target_tenant, _existing_q_dicts, _proposed_q_dicts)
+
             for idx, item in enumerate(items_list):
                 data = item.model_dump() if hasattr(item, "model_dump") else item.copy()
                 target_q = None
@@ -63690,6 +63974,27 @@ async def get_system_version_info():
                 "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kuyruk Temsilcisi (Agent) Lisans Kotası & Otomatik Benzersiz Sayım",
+                "summary": "Kullanıcılara ayrı bir 'agent' bayrağı tanımlamaya gerek kalmadan, en az bir ACD kuyruğuna atanan benzersiz insan kullanıcıları otomatik sayan max_queue_agents lisans kotası eklendi. Aynı kullanıcı birden fazla kuyruğa eklense dahi 1 hak kullanır; yapay zeka temsilcileri ve kuyruk yöneticileri sayılmaz.",
+                "features": [
+                    {
+                        "category": "Lisans & Kuyruk Yönetimi",
+                        "title": "Otomatik Benzersiz Kuyruk Temsilcisi (Agent) Limiti",
+                        "desc": "Merkezi Lisans Portalı (PBX kotaları) ve santral tarafına max_queue_agents kotası eklendi. Kuyruk ekleme/düzenleme, toplu konfigürasyon ve kuyruğa bağlı abone grubu güncellemelerinde limit aşımı anında engellenir."
+                    },
+                    {
+                        "category": "Arayüz & Canlı Sayaç",
+                        "title": "Anlık Kota Göstergesi ve Engel Modalı",
+                        "desc": "Kuyruk düzenleme penceresindeki Üyeler & Yöneticiler sekmesinde canlı Agent Lisansı (kullanılan/limit) rozeti gösterilir; başka kuyrukta zaten kayıtlı olan kullanıcılar ekstra hak tüketmeden eklenebilir, kota dolduğunda yeni kullanıcı tıklamada engellenir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.71",
+                "commit_hash": "9e9aba57",
+                "release_date": "17 Aralık 2026",
+                "badge": "Kararlı Sürüm",
+                "badge_type": "stable",
                 "title": "Acil Durum & Otomatik Sesli Bildirim Kurumsal REST API v1, Dinamik Türkçe TTS & DTMF Webhook Desteği",
                 "summary": "Harici CRM, ERP ve izleme sistemlerinin X-API-Key / IP kısıtlamalı kurumsal API üzerinden otomatik dış arama ve sesli bildirim başlatabilmesi için 4 yeni /api/v1/emergency-alerts/* uç noktası, çağrı başına dinamik Türkçe TTS metni (tts_text) / hedef numara (targets) geçersiz kılma ve HMAC-SHA256 imzalı DTMF onay / arama sonucu webhook olayları eklendi.",
                 "features": [
@@ -75405,6 +75710,19 @@ async def apply_bulk_configuration(
 
         def _has_qval(k: str) -> bool:
             return k in changes and changes[k] is not None and changes[k] != "__UNCHANGED__"
+
+        _bulk_m_action = str(changes.get("member_action") or "").strip().lower()
+        _bulk_m_exts = [str(x).strip() for x in (changes.get("member_extensions") or []) if str(x).strip()]
+        if _bulk_m_action == "add" and _bulk_m_exts:
+            _matched_obj_ids = {id(mq) for mq in matched_queues}
+            _proposed_tq = []
+            for _tq in tenant_queues:
+                if id(_tq) in _matched_obj_ids:
+                    _base_m = list(_tq.get("queueMembers") if _tq.get("queueMembers") is not None else (_tq.get("members") or []))
+                    _proposed_tq.append({**_tq, "queueMembers": _base_m + _bulk_m_exts})
+                else:
+                    _proposed_tq.append(_tq)
+            check_queue_agent_quota(target_tenant, tenant_queues, _proposed_tq)
 
         for q in matched_queues:
             if _has_qval("strategy"):

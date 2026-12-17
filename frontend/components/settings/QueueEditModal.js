@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { X, Settings, Volume2, Users, ChevronRight, ChevronLeft, Check, Search, PhoneCall, Music, AlertCircle, AlertTriangle, PhoneForwarded, Bot, Shield, Clock, Shuffle, Repeat, BarChart2, HelpCircle, Star, Plus, Trash2, Play, Square, Sparkles, RefreshCw, LogOut, Calendar, FileText, BellRing, MessageSquare, Globe, Bell, Mail } from "lucide-react";
 import { createPortal } from "react-dom";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import LicenseQuotaModal from "../common/LicenseQuotaModal";
 import { useTheme } from "../../utils/theme";
 import { tenantFetch } from "../../utils/apiHost";
 
@@ -238,6 +239,8 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
   const [supervisors, setSupervisors] = useState([]);
   const [systemRoles, setSystemRoles] = useState([]);
   const [systemWorkHoursCfg, setSystemWorkHoursCfg] = useState(null);
+  const [agentQuotaInfo, setAgentQuotaInfo] = useState({ limit: null, isUnlimited: true, used: 0, tenantName: "" });
+  const [agentQuotaModal, setAgentQuotaModal] = useState({ isOpen: false, used: 0, limit: 0 });
 
   useEffect(() => {
     if (isOpen) {
@@ -292,6 +295,33 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
       fetchAiAgents();
 
       // Fetch Call Flows / Workflows
+      const fetchLicenseQuota = async () => {
+        try {
+          const res = await tenantFetch(`${API_BASE}/api/settings/license/status?t=${Date.now()}`, { credentials: "include" });
+          if (res.ok) {
+            const data = await res.json();
+            const qInfo = data?.quotas?.queue_agents;
+            if (qInfo) {
+              setAgentQuotaInfo({
+                limit: qInfo.limit !== null && qInfo.limit !== undefined ? Number(qInfo.limit) : null,
+                isUnlimited: Boolean(qInfo.is_unlimited),
+                used: Number(qInfo.used || 0),
+                tenantName: data?.tenant_name || ""
+              });
+            } else if (data?.limits?.max_queue_agents !== null && data?.limits?.max_queue_agents !== undefined) {
+              setAgentQuotaInfo({
+                limit: Number(data.limits.max_queue_agents),
+                isUnlimited: Boolean(data.is_unlimited) && Number(data.limits.max_queue_agents) >= 9999,
+                used: Number(data?.usage?.used_queue_agents || 0),
+                tenantName: data?.tenant_name || ""
+              });
+            } else {
+              setAgentQuotaInfo({ limit: null, isUnlimited: true, used: 0, tenantName: data?.tenant_name || "" });
+            }
+          }
+        } catch (_) {}
+      };
+      fetchLicenseQuota();
       const fetchCallFlows = async () => {
         try {
           const res = await tenantFetch(`${API_BASE}/api/settings/call-flow/workflows`);
@@ -2651,6 +2681,75 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
   };
 
   const renderMembersTab = () => {
+    // Canonical key helpers for unique human queue-agent license counting (max_queue_agents)
+    const aiIdSet = new Set();
+    (aiAgentsList || []).forEach(a => {
+      if (a?.id !== undefined && a?.id !== null) {
+        aiIdSet.add(String(a.id).trim());
+        aiIdSet.add(`ai_${String(a.id).trim()}`);
+      }
+    });
+    const toHumanCanonKey = (rawId, rawExt = "") => {
+      const sId = String(rawId ?? "").trim();
+      const sExt = String(rawExt ?? "").trim();
+      if (!sId && !sExt) return null;
+      const matchedU = (allUsers || []).find(
+        u => (sId && (String(u.id) === sId || String(u.extension) === sId)) || (sExt && String(u.extension) === sExt)
+      );
+      if (matchedU) return `u:${String(matchedU.id)}`;
+      if (sExt && /^\d+$/.test(sExt)) return `e:${sExt}`;
+      if (sId && !sId.startsWith("group_") && !sId.startsWith("ai_") && !aiIdSet.has(sId) && sId !== "undefined" && sId !== "null") {
+        return `u:${sId}`;
+      }
+      return null;
+    };
+    const collectHumansFromMembers = (rawList, targetSet) => {
+      let arr = rawList;
+      if (typeof arr === "string") {
+        try { arr = JSON.parse(arr); } catch (_) { arr = []; }
+      }
+      if (!Array.isArray(arr)) return;
+      arr.forEach(m => {
+        const isObj = m && typeof m === "object";
+        const mUid = String(isObj ? (m.user_id ?? m.id ?? "") : (m ?? "")).trim();
+        const mExt = String(isObj ? (m.extension ?? "") : (/^\d+$/.test(mUid) ? mUid : "")).trim();
+        const mType = String(isObj ? (m.type ?? "") : "").trim().toLowerCase();
+        const isAi = (isObj && Boolean(m.is_ai)) || mType === "ai_pool" || mUid.startsWith("ai_") || aiIdSet.has(mUid);
+        const isGrp = (isObj && Boolean(m.is_subscriber_group)) || mUid.startsWith("group_");
+        if (isAi) return;
+        if (isGrp) {
+          const gid = mUid.replace("group_", "");
+          const grpObj = (subscriberGroupsList || []).find(g => String(g.id) === gid);
+          if (grpObj) {
+            getGroupMemberUserIds(grpObj, allUsers).forEach(uid => {
+              const k = toHumanCanonKey(uid);
+              if (k) targetSet.add(k);
+            });
+          }
+          return;
+        }
+        const k = toHumanCanonKey(mUid, mExt);
+        if (k) targetSet.add(k);
+      });
+    };
+
+    const editingQId = queueData?.id !== undefined && queueData?.id !== null ? String(queueData.id) : null;
+    const editingQExt = String(queueData?.extension || queueData?.queue_number || "").trim();
+    const otherQueuesAgentKeys = new Set();
+    (allQueues || []).forEach(q => {
+      if (!q || typeof q !== "object") return;
+      const qId = q.id !== undefined && q.id !== null ? String(q.id) : null;
+      const qExt = String(q.extension || q.queue_number || "").trim();
+      if ((editingQId && qId === editingQId) || (editingQExt && qExt === editingQExt)) return;
+      collectHumansFromMembers(q.queueMembers ?? q.members, otherQueuesAgentKeys);
+    });
+    const currentQueueAgentKeys = new Set();
+    collectHumansFromMembers(queueMembers, currentQueueAgentKeys);
+    const totalUniqueAgentKeys = new Set([...otherQueuesAgentKeys, ...currentQueueAgentKeys]);
+    const agentLimit = (!agentQuotaInfo.isUnlimited && agentQuotaInfo.limit !== null && agentQuotaInfo.limit !== undefined)
+      ? Number(agentQuotaInfo.limit)
+      : null;
+
     // Combine Subscriber Groups, Human Users, and AI Agents
     const combinedAvailable = [
       ...(subscriberGroupsList || []).map(g => {
@@ -2764,6 +2863,18 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             });
           });
         } else {
+          // Abone grubu eklendiğinde benzersiz insan temsilci lisans kotasını kontrol et
+          if (agentLimit !== null) {
+            const newGroupHumans = new Set();
+            memberUserIds.forEach(uid => {
+              const k = toHumanCanonKey(uid);
+              if (k && !totalUniqueAgentKeys.has(k)) newGroupHumans.add(k);
+            });
+            if (newGroupHumans.size > 0 && (totalUniqueAgentKeys.size + newGroupHumans.size) > agentLimit) {
+              setAgentQuotaModal({ isOpen: true, used: totalUniqueAgentKeys.size, limit: agentLimit });
+              return;
+            }
+          }
           // Abone grubu eklendiğinde hem abone grubunu hem de içindeki tüm user'ları ekle
           setQueueMembers(prev => {
             const next = [...prev];
@@ -2796,6 +2907,14 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
       if (exists) {
         setQueueMembers(prev => prev.filter(qm => String(qm.user_id) !== String(targetId) && String(qm.user_id) !== String(user.id)));
       } else {
+        // İnsan kullanıcı eklenirken benzersiz kuyruk temsilcisi (Agent) lisans kotasını kontrol et
+        if (!user.is_ai && agentLimit !== null) {
+          const uKey = toHumanCanonKey(targetId, user.extension);
+          if (uKey && !totalUniqueAgentKeys.has(uKey) && (totalUniqueAgentKeys.size + 1) > agentLimit) {
+            setAgentQuotaModal({ isOpen: true, used: totalUniqueAgentKeys.size, limit: agentLimit });
+            return;
+          }
+        }
         setQueueMembers(prev => [...prev, { 
           user_id: targetId, 
           type: user.is_ai ? 'ai_pool' : 'dynamic', 
@@ -2847,7 +2966,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
       <div className="flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300">
         
         {/* Sub-Tabs */}
-        <div className="flex p-4 px-6 gap-2 bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800/60 shrink-0 sticky top-0 z-10 backdrop-blur-sm">
+        <div className="flex flex-wrap items-center p-4 px-6 gap-2 bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800/60 shrink-0 sticky top-0 z-10 backdrop-blur-sm">
           <button 
             type="button"
             onClick={() => setMemberView("agents")}
@@ -2862,6 +2981,19 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           >
             Kuyruk Yöneticileri
           </button>
+          {memberView === "agents" && agentLimit !== null && (
+            <div
+              className={`ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold border ${
+                totalUniqueAgentKeys.size >= agentLimit
+                  ? "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"
+                  : `${lightBg} ${lightText} ${borderLight}`
+              }`}
+              title="En az bir kuyruğa ekli benzersiz insan kullanıcı sayısı. Aynı kullanıcı birden fazla kuyrukta yalnızca 1 lisans hakkı kullanır; AI temsilcileri sayılmaz."
+            >
+              <Users size={13} />
+              <span>Agent Lisansı: <span className="font-mono font-extrabold">{totalUniqueAgentKeys.size} / {agentLimit}</span></span>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-6">
@@ -2940,6 +3072,14 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
                       {u.is_subscriber_group && (
                         <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lightBg} ${text} border ${borderLight}`}>
                           Abone Grubu
+                        </span>
+                      )}
+                      {memberView === "agents" && !u.is_ai && !u.is_subscriber_group && otherQueuesAgentKeys.has(toHumanCanonKey(u.id, u.extension)) && (
+                        <span
+                          className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300 shrink-0"
+                          title="Bu kullanıcı başka bir kuyrukta zaten kayıtlı; eklemek yeni agent lisans hakkı tüketmez."
+                        >
+                          Başka kuyrukta
                         </span>
                       )}
                     </div>
@@ -5214,6 +5354,15 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           onConfirm={handleConfirmDeleteSurveyQuestion}
           title="Anket Sorusunu Sil"
           message={`${deleteQuestionIdx !== null ? deleteQuestionIdx + 1 : ""}. anket sorusunu silmek istediğinize emin misiniz?`}
+        />
+
+        <LicenseQuotaModal
+          isOpen={agentQuotaModal.isOpen}
+          onClose={() => setAgentQuotaModal({ isOpen: false, used: 0, limit: 0 })}
+          label="Kuyruk Temsilcileri (Agent)"
+          used={agentQuotaModal.used}
+          limit={agentQuotaModal.limit}
+          tenantName={agentQuotaInfo.tenantName}
         />
       </div>
     </div>,
