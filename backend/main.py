@@ -73030,7 +73030,7 @@ def _resolve_translator_ai_keys(user_info: Optional[dict] = None) -> dict:
         or env_file_map["google"]
         or ""
     ).strip()
-    gemini_key = raw_gemini_key if raw_gemini_key.startswith("AIza") else ""
+    gemini_key = raw_gemini_key if raw_gemini_key.startswith(("AIza", "AQ.")) else ""
 
     groq_key = (
         _dec(tenant_prov.get("groq_api_key"))

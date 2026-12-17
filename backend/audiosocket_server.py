@@ -5373,7 +5373,38 @@ async def handle_audiosocket_connection(
             print(f"[Multi-Engine Failover] Birincil motorlar ({_primary_non_gemini}) başarısız, Gemini Live yedeğine dönülüyor...", flush=True)
 
         # 2. Connect to Google Gemini Multimodal Live API via WebSocket
-        if not GEMINI_API_KEY:
+        # Resolve key dynamically from panel (tenant/global ai_providers) first, then .env / module constant
+        active_gemini_key = ""
+        try:
+            from backend.main import _resolve_translator_ai_keys as _res_tr_keys
+            _gk = (_res_tr_keys({"tenant_id": _rt_tenant_id}) or {}).get("gemini_key") or ""
+            if _gk:
+                active_gemini_key = str(_gk).strip()
+        except Exception as _gk_err:
+            print(f"[AudioSocket] Dynamic Gemini key resolve warning: {_gk_err}")
+        if not active_gemini_key:
+            try:
+                _gk_settings = load_settings() or {}
+                _t_provs = (_gk_settings.get("tenant_ai_providers") or {}).get(_rt_tenant_id) or {}
+                _g_provs = _gk_settings.get("ai_providers") or {}
+                _cand = (
+                    _t_provs.get("google_api_key")
+                    or _t_provs.get("gemini_api_key")
+                    or _g_provs.get("google_api_key")
+                    or _g_provs.get("gemini_api_key")
+                    or _rt_keys.get("google_api_key")
+                    or os.getenv("GEMINI_API_KEY", "")
+                    or GEMINI_API_KEY
+                    or ""
+                )
+                active_gemini_key = str(_cand).strip()
+                if active_gemini_key.startswith("ENC_V1:"):
+                    from backend.services.crypto_vault import decrypt_secret as _dec_gk
+                    active_gemini_key = str(_dec_gk(active_gemini_key) or "").strip()
+            except Exception:
+                active_gemini_key = str(GEMINI_API_KEY or os.getenv("GEMINI_API_KEY", "")).strip()
+
+        if not active_gemini_key:
             _fallback_alts = [e for e in _rt_chain if e != "gemini_live"]
             if _fallback_alts and await _try_alt_realtime_engines(_fallback_alts, reason_label="gemini_key_missing_failover"):
                 writer.close()
@@ -5396,7 +5427,7 @@ async def handle_audiosocket_connection(
 
         # Initialize Gemini WebSocket connection
         gemini_ws = None
-        gemini_url = f"wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key={GEMINI_API_KEY}"
+        gemini_url = f"wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key={active_gemini_key}"
         
         # We need a long timeout for the WebSocket connection since the model can take time to answer
         # The connection must stay alive during silence.
