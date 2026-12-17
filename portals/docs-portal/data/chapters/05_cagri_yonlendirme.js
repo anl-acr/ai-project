@@ -134,7 +134,7 @@ export const CHAPTERS_CAGRI_YONLENDIRME = [
       }
     ],
     fieldTable: [
-      { field: "Kampanya Adı & Arama Modu", type: "AI Asistan / ACD Kuyruk / Sesli Anons", defaultVal: "AI Asistan", required: true, description: "AI Modu: Müşteri açtığında seçilen AI Temsilci kişiselleştirilmiş veriyle (isim, borç, randevu saati) konuşur. Kuyruk Modu: Müsait temsilciye aktarır." },
+      { field: "Kampanya Adı & Çağrı Yanıtlandığında Hedef", type: "AI Asistan / ACD Kuyruk / Anons Oku & Kapat / Arama Akışı (IVR)", defaultVal: "AI Asistan", required: true, description: "AI Modu: Müşteri açtığında seçilen AI Temsilci kişiselleştirilmiş veriyle konuşur. Kuyruk Modu: Müsait temsilciye aktarır. Anons Oku & Kapat: Seçili sesli anonsu çalıp çağrıyı otomatik sonlandırır ve CDR'a işler. Arama Akışına Git: Seçili görsel IVR / çağrı akışını (AudioSocket) başlatır." },
       { field: "Eşzamanlı Kanal Sayısı (Concurrency)", type: "Integer (1–50)", defaultVal: "3", required: true, description: "Aynı anda kaç dış arama yapılacağını belirler. Lisans ve SIP Trunk kanal limitini aşmamalıdır." },
       { field: "Çıkış CallerID & Zaman Penceresi", type: "DID + Saat Aralığı", defaultVal: "09:30–18:30", required: true, description: "Müşterilerin gece veya mesai dışında aranmasını yasal olarak engelleyen çalışma saati penceresi." },
       { field: "Tekrar Deneme (Retry) Politikası", type: "Deneme Sayısı + Bekleme (dk)", defaultVal: "2 deneme / 30 dk arayla", required: false, description: "Meşgul veya cevapsız kalan numaraları belirtilen dakika sonra otomatik tekrar arar." },

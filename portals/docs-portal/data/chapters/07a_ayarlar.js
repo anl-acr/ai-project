@@ -222,7 +222,7 @@ export const CHAPTERS_YONETIM_A = [
       }
     ],
     fieldTable: [
-      { field: "Rol & Yetki Matrisi (roles)", type: ":read / :write / :delete / :access", defaultVal: "Admin / Süpervizör / Temsilci", required: true, description: "Her modül (CDR Teknik İz & SIP/Core Log [cdr_technical_trace], Yönetici AI Sekreter [ai_concierge], Kişisel AI Sekreter [personal_ai_secretary], Departman & Abone Grubu Raporu, Acil Durum Bildirim Merkezi dahil) ve Temsilci Panelindeki her tekil sekme (Ses Kaydı Dinleme, Transfer, Call Flip, Diğer Agent Süreleri vb.) ayrı ayrı açılıp kapatılabilir; backend API uç noktaları da bu yetkileri zorunlu kılar." },
+      { field: "Rol & Yetki Matrisi (roles)", type: ":read / :write / :delete / :access", defaultVal: "Admin / Süpervizör / Temsilci", required: true, description: "Her modül (Canlı Çeviri Motor Ayarları [live_translator_settings], Üst Bar Müşteri Seçici [tenant_switcher:access], CDR Teknik İz & SIP/Core Log [cdr_technical_trace], Yönetici AI Sekreter [ai_concierge], Kişisel AI Sekreter [personal_ai_secretary], Departman & Abone Grubu Raporu, Acil Durum Bildirim Merkezi dahil) ve Temsilci Panelindeki her tekil sekme (Ses Kaydı Dinleme, Transfer, Call Flip, Diğer Agent Süreleri vb.) ayrı ayrı açılıp kapatılabilir; backend API uç noktaları da bu yetkileri zorunlu kılar." },
       { field: "Temsilci Profil Ayarları Sekme Yetkileri (profile_settings:*)", type: "11 Bağımsız Sekme Yetkisi", defaultVal: "Tek Tıkla Tümünü Aç/Kapat", required: false, description: "Avatar & Tema (profile), Başlangıç Ekranı (landing), Profiller & Yönlendirme (profiles), Donanım (hardware), Klavye Kısayolları (shortcuts), Ortak Masa Telefonu (hotdesk), Güvenlik (security), Uygulamalar & İndir (applications), Çağrı Paneli (call_panel), Üst Bar Özelleştirme (topbar) ve Canlı İzleme Paneli (wallboard) sekmeleri rol bazlı açılıp kapatılır. Tüm sekmeler kapatılırsa Profil Ayarları menüsü kullanıcıdan tamamen gizlenir." },
       { field: "KVKK & Gizlilik Onayı (kvkk-consent)", type: "Sürüm + Zorunlu Onay + Hukuki Log", defaultVal: "Sürüm v1.0", required: false, description: "Metin güncellendiğinde tüm kullanıcılar (Admin dahil) oturum açtığında onay ekranını görür; IP, zaman damgası ve metin hash'i değiştirilemez denetim tablosuna kaydedilir." },
       { field: "Active Directory / LDAP (active-directory)", type: "Microsoft AD / Azure Entra / OpenLDAP / FreeIPA", defaultVal: "Opsiyonel", required: false, description: "Kurumsal dizindeki personelleri tek tıkla veya periyodik olarak Nornia'ya aktarır ve şirket şifresiyle giriş (LDAP Auth) sağlar." },
@@ -319,23 +319,34 @@ export const CHAPTERS_YONETIM_A = [
     category: "Yönetim & Sistem Ayarları",
     title: "Yapay Zeka API Sağlayıcıları, Model Yönlendirme, QA, Dil, Duygu, Fısıldama, Biyometri & ROI",
     shortTitle: "Yapay Zeka & Analiz Ayarları",
-    menuPath: "Yönetim & Ayarlar → Sistem Ayarları → Yapay Zeka & Analiz (8 Alt Ekran)",
+    menuPath: "Yönetim & Ayarlar → Sistem Ayarları → Yapay Zeka & Analiz (9 Alt Ekran)",
     pbxRoute: "/?tab=ayarlar&subtab=yapay-zeka-saglayicilari",
-    permissions: ["ai_providers:write", "ai_task_routing:write", "qa:write", "lang_detect:write", "emotion_management:write", "ai_whisper:write", "voice_biometrics:write", "roi_settings:write"],
-    badge: "8 AI Ayar Ekranı • Yerel LLM • Biyometri • ROI",
-    readMinutes: 12,
+    permissions: ["ai_providers:write", "ai_task_routing:write", "live_translator_settings:read", "live_translator_settings:write", "qa:write", "lang_detect:write", "emotion_management:write", "ai_whisper:write", "voice_biometrics:write", "roi_settings:write"],
+    badge: "9 AI Ayar Ekranı • Realtime Çeviri • Yerel LLM • Biyometri",
+    readMinutes: 14,
     summary:
-      "Yapay zeka sağlayıcı anahtarlarını, görev bazlı model seçimini, kalite değerlendirme kriterlerini, dil/duygu ayarlarını, ses biyometrisini ve ROI parametrelerini yönetir.",
+      "Yapay zeka sağlayıcı anahtarlarını, görev bazlı model yönlendirmeyi, Canlı Çeviri Motor Merkezini (Klasik / Realtime WebSocket), kalite değerlendirme kriterlerini, dil/duygu ayarlarını, ses biyometrisini ve ROI parametrelerini yönetir.",
     screenshots: [
       {
         src: "/screenshots/42-settings-ai-providers.jpg",
         caption: "Yapay Zeka API Ayarları — Sağlayıcı anahtarları (maskeli güvenli saklama), bağlantı testi ve model yönlendirme",
         routeHint: "Sistem Ayarları → Yapay Zeka API Ayarları"
+      },
+      {
+        src: "/screenshots/v316/shot_6_realtime.png",
+        caption: "Canlı Çeviri Motor & Akış Ayarları — Klasik Mod ile Realtime WebSocket Modu seçimi, canlı WebSocket bağlantı testi ve kelime kelime akan altyazılar",
+        routeHint: "Sistem Ayarları → Yapay Zeka → Canlı Çeviri Ayarları"
+      },
+      {
+        src: "/screenshots/v316/shot_4_disclosure.png",
+        caption: "Çeviri Bilgilendirme Anonsu Yönetimi — 9 hazır dilde otomatik seslendirilen ve özelleştirilebilen giriş anonsu",
+        routeHint: "Sistem Ayarları → Yapay Zeka → Canlı Çeviri Ayarları → Bilgilendirme Anonsu"
       }
     ],
     fieldTable: [
       { field: "Yapay Zeka API Sağlayıcıları", type: "API Key + Bağlantı Testi", defaultVal: "Gemini / OpenAI / ElevenLabs / Deepgram / Groq / Anthropic", required: true, description: "Girilen anahtarlar veritabanında güvenli saklanır; arayüzde maskelenir." },
-      { field: "AI Görev & Model Yönlendirme (ai-task-routing)", type: "Görev → Model Eşleşmesi (12 Görev)", defaultVal: "Hibrit Bulut / Yerel AI", required: false, description: "Transkript (faster-whisper), özetleme, QA puanlama, RAG vektörleme, rapor/konfigürasyon asistanı ve Santral Karşılama & IVR Anons Ses Üretici (Local TTS Yerel CPU / Microsoft Edge Neural / Gemini / ElevenLabs) görevlerini ayrı ayrı yerel veya bulut modellere yönlendirir." },
+      { field: "AI Görev & Model Yönlendirme (ai-task-routing)", type: "Görev → Model Eşleşmesi (14 Görev)", defaultVal: "Hibrit Bulut / Yerel AI + Canlı Çeviri STT/TTS", required: false, description: "Transkript (faster-whisper), özetleme, QA puanlama, RAG vektörleme, rapor/konfigürasyon asistanı, Santral Karşılama & IVR Anons Ses Üretici (Local TTS / Edge / Gemini / ElevenLabs) ve Web Telefon Canlı Çeviri STT & TTS (mevcut bir AI Asistanın ElevenLabs/OpenAI/Gemini ses profilini tek tıkla bağlama + çok dilli canlı ses önizleme) görevlerini ayrı ayrı yönetir." },
+      { field: "Canlı Çeviri Motor & Akış Ayarları (live-translator-settings)", type: "Klasik Mod ↔ Realtime WebSocket Modu", defaultVal: "ElevenLabs Scribe v2 / Deepgram Nova-3 + Oto. Yedek", required: false, description: "Web Telefon canlı çevirisinde mevcut kararlı cümle bazlı motor (Klasik Mod) ile çift yönlü 16 kHz WebSocket akış motoru (Realtime Canlı Akış) arasında tek tıkla geçiş sağlar. Canlı 'WebSocket Bağlantı Testi', sunucu VAD sessizlik eşiği (0.4–2.0 sn), kelime kelime ara altyazı (Interim Captions), özelleştirilebilir müşteri bilgilendirme anonsu, kurumsal resmi dil koruması ve tereddüt dolgu sesi (eee/uh) temizliği tek ekrandan yönetilir." },
       { field: "Santral Karşılama & IVR Anons Ses Üretici (Local TTS)", type: "Yerel CPU Türkçe TTS • 7 Stil • Test Oynatıcı", defaultVal: "ahenk_tts / edge_tts", required: false, description: "Local TTS (Ahenk Cep tabanlı, ~34 MB, 48 kHz, CC-BY-4.0) seçildiğinde IVR anonsları internet ve API anahtarı olmadan sunucu CPU'sunda sentezlenir; satırdaki 'Test' butonu anında satır içi ses oynatıcısı açar. 4 vCPU / 4 GB RAM koruma kalkanlarına (maksimum çekirdek sınırı, FIFO kilit, işlem sonrası RAM boşaltma) tam uyumludur." },
       { field: "Çağrı Kalite Kontrol (QA)", type: "Soru + Kategori + Ağırlık Puanı", defaultVal: "Toplam 100 Puan", required: false, description: "AI denetçinin her çağrıda kontrol edeceği kurumsal kalite soru havuzu." },
       { field: "Otomatik Dil Algılama & Dinamik Duygu", type: "Eşik & Aksiyon", defaultVal: "TR/EN/DE/AR/RU", required: false, description: "Arayanın konuştuğu dili ilk cümlede algılayıp AI dilini değiştirir; öfke skoru eşiği aşarsa Kriz Alarmı tetikler." },
@@ -360,13 +371,18 @@ export const CHAPTERS_YONETIM_A = [
       {
         heading: "3. Web Telefon Üzerinden Canlı Biyometrik Ses İzi Kaydı & Doğrulama Akışı",
         body: "Bu modül Sistem Ayarları → Biyometrik Ses Analizi ekranından aktif edildiğinde, yetkili temsilcilerin tam ekran Web Telefon (InCall) kontrol şeridinde 'Ses İzi' butonu belirir. Temsilci 'Müşteri Ses İzini Kaydet (3 sn)' butonuna bastığında tarayıcıdaki WebAudio DSP motoru aktif çağrının müşteri ses akışını görüşmeyi kesmeden dinler, sessizlikleri VAD ile eler ve 3 saniyelik gerçek konuşmadan 48 boyutlu L2-normalize Mel-band akustik vektör (EMB_V1) çıkarıp PostgreSQL rehber kaydına (son 10 hane esnek numara eşleşmesiyle) yazar. Sonraki görüşmelerde 'Canlı Ses Doğrula (3 sn)' ile canlı ses vektörü kayıtlı EMB_V1 vektörüyle Cosine Similarity üzerinden karşılaştırılır; sonuç 'Doğrulandı (%)', 'Düşük Eşleşme' veya anti-spoofing eşiği aşılırsa 'Deepfake / Sentetik Risk' olarak anında gösterilir."
+      },
+      {
+        heading: "4. Canlı Çeviri Motor Merkezi — Klasik Mod vs. Realtime WebSocket Akışı",
+        body: "Sistem Ayarları → Yapay Zeka → Canlı Çeviri Ayarları ekranı, kurumların mevcut kararlı Klasik (Cümle Bazlı) çeviri motorunu koruyarak istedikleri an Realtime Canlı Akış (WebSocket) moduna geçmesini sağlar. Realtime modda 16 kHz PCM16 ses kanalları doğrudan ElevenLabs Scribe v2 Realtime veya Deepgram Nova-3 Streaming WebSocket sunucusuna akar; konuşma bitmeden ekranda kelime kelime canlı altyazı görünür, cümle tamamlandığında (~0,8–1,2 sn) sesli çeviri iletilir ve olası bağlantı sorununda görüşme kopmadan otomatik Klasik Moda düşülür. Giriş bilgilendirme anonsunun Türkçe metni buradan özelleştirilebilir ve tüm hedef dillere otomatik uyarlanır."
       }
     ],
     troubleshooting: [
       { problem: "AI sağlayıcı testi '401/403' hatası veriyor", cause: "API anahtarı süresi dolmuş, kredi bakiyesi bitmiş veya kopyalanırken başında/sonunda boşluk kalmış.", solution: "Anahtarı sağlayıcı konsolundan teyit edip yeniden yapıştırın ve 'Bağlantıyı Test Et' ile yeşil onay alın." },
+      { problem: "Realtime WebSocket testi başarısız oluyor veya Klasik Moda düşüyor", cause: "ElevenLabs veya Deepgram API anahtarı tanımlı değil ya da sunucu dışarıya WSS (443) çıkışı engelli.", solution: "Yapay Zeka API Ayarlarından geçerli bir ElevenLabs veya Deepgram anahtarı girip Canlı Çeviri Ayarları ekranındaki 'WebSocket Bağlantı Testi' butonuyla bağlantıyı doğrulayın." },
       { problem: "Local TTS testi 'henüz kurulu değil' uyarısı veriyor", cause: "Sunucuda CPU-only PyTorch / ema-lightning / trnorm veya /opt/ai-project/models/ahenk-cep-tr ağırlıkları henüz indirilmemiş.", solution: "SSH üzerinden `cd /opt/ai-project && sudo bash scripts/install_ahenk_tts.sh && pm2 restart aida-backend` komutunu çalıştırıp testi tekrarlayın." }
     ],
-    relatedPages: ["anons-yonetimi", "ai-temsilcileri", "api-butce-ve-tuketim", "rapor-duygu-analizi"],
-    relatedApis: ["GET /api/settings/ai-task-routing", "POST /api/settings/ai-task-routing/test", "GET /api/settings/voice-biometrics", "GET /api/contacts/{phone}/voiceprint/status", "POST /api/contacts/{phone}/voiceprint/register", "POST /api/calls/active/biometrics/verify", "GET /api/qa/questions", "POST /api/qa/questions", "POST /api/live-translator/translate-text"]
+    relatedPages: ["anons-yonetimi", "ai-temsilcileri", "cagri-paneli-web-telefon-aktif-cagri", "api-butce-ve-tuketim", "rapor-duygu-analizi"],
+    relatedApis: ["GET /api/settings/ai-task-routing", "POST /api/settings/ai-task-routing/test", "GET /api/settings/live-translator", "POST /api/settings/live-translator", "POST /api/settings/live-translator/test-ws", "POST /api/live-translator/disclosure-announcement", "WS /api/ws/live-translator", "GET /api/settings/voice-biometrics", "GET /api/contacts/{phone}/voiceprint/status", "POST /api/contacts/{phone}/voiceprint/register", "POST /api/calls/active/biometrics/verify", "GET /api/qa/questions", "POST /api/qa/questions", "POST /api/live-translator/translate-text"]
   }
 ];

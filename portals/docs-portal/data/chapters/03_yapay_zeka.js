@@ -69,6 +69,11 @@ export const CHAPTERS_YAPAY_ZEKA = [
         src: "/screenshots/08-ai-agents.jpg",
         caption: "AI Temsilcileri — Sesli asistan listesi, 7 sekmeli detaylı yapılandırma ve Görsel Senaryo Editörü",
         routeHint: "Yapay Zeka & Bilgi → AI Temsilcileri"
+      },
+      {
+        src: "/screenshots/v316/shot_2_directory.png",
+        caption: "4'lü Akıllı Rehber & AI → AI Sıcak Devir — Personel, ACD Kuyrukları, Çalma Grupları ve AI Temsilcilere doğal dille aktarım",
+        routeHint: "AI Temsilcileri → Görsel Senaryo Editörü → İsimle Transfer (directory_lookup)"
       }
     ],
     fieldTable: [
@@ -81,7 +86,7 @@ export const CHAPTERS_YAPAY_ZEKA = [
       { field: "Sekme 7: Müşteri CRM Entegrasyonu (crm_integration)", type: "Async Tool Engine", defaultVal: "Opsiyonel", required: false, description: "Evrensel API Sihirbazı ile tanımlanan dış REST servislerini konuşma kesilmeden arka planda (Async Tool Execution — WebSocket 1007 çökmesi olmadan) sorgulayıp müşteriye sesli aktarır." },
       { field: "Görsel Senaryo Editörü & Hazır Şablonlar", type: "Node-Based Akış", defaultVal: "Sürükle-Bırak + Manuel Bağlantı", required: false, description: "Karşılama, Diyalog, Niyet Dallanması (dal başına çıkış portu), KVKK Onayı, Form & Veri Toplama (satır/virgül alanları), Sessiz E-Posta Gönder (send_email / SMTP), İsimle Dahili Transferi, GSM/Kuyruk Aktarımı ve Kapanış düğümlerini destekler. Düğümleri sürükle-bırak veya tıkla-bağla portlarıyla manuel bağlayabilir, 'Teknik Destek — Seviye 1 Çözüm + Arıza Maili & Eskalasyon' gibi hazır şablonları tek tıkla yükleyebilirsiniz." },
       { field: "GSM / Harici Transfer Çıkış Kuralı & Hızlı Test", type: "Giden Kural / SIP Trunk / Otomatik", defaultVal: "Rotayı Kontrol Et + GSM'i Çaldır", required: false, description: "Transfer düğümünde hedef 'Özel / GSM' seçildiğinde hangi Giden Arama Kuralı veya SIP Trunk üzerinden dışarı çıkılacağı belirlenir. Editör içindeki 'Rotayı Kontrol Et' ve 'GSM'i Şimdi Çaldır' butonlarıyla uzun senaryo testi yapmadan 2 saniyede dış arama doğrulanır." },
-      { field: "İsimle Aktarma (Directory Lookup), Çoklu İsim Ayrıştırma & Yedek Hedefler", type: "Yapılandırılabilir Deneme (1–5x) + Çoklu Yedek", defaultVal: "3 Deneme • Dahili/Kuyruk/Çalma Grubu/IVR", required: false, description: "Müşteri görüşmek istediği kişinin adını söylediğinde AI aktif kullanıcı dizininden eşleştirir; bulamazsa hemen aktarmak yerine yapılandırılan deneme hakkı (örn. 3 kez) boyunca tekrar sorar. Sistemde aynı isimde birden fazla kullanıcı varsa departman veya dahili numarasını sorarak kesinleştirir; yine bulunamazsa seçilen varsayılan hedefe (Dahili, Kuyruk, Çalma Grubu veya IVR) aktarır." },
+      { field: "İsimle Aktarma — 4'lü Akıllı Rehber (Personel + Kuyruk + Çalma Grubu + AI → AI Sıcak Devir)", type: "4 Kapsam + Çoklu İsim Ayrıştırma + Döngü Koruması", defaultVal: "Personel • Kuyruk • Grup • AI Temsilci", required: false, description: "Müşteri bir personelin adını ('Anıl Acar'), bir departman/ACD kuyruğunu veya çalma grubunu ('Muhasebe') ya da başka bir AI temsilciyi ('Teknik Destek') söylediğinde AI otomatik eşleştirip bağlar. Düğüm ayarlarından 4 kapsam (Personel/Dahililer, ACD Kuyrukları, Çalma Grupları, AI Temsilciler) ayrı ayrı açılıp kapatılabilir. AI → AI devirde hat kopmadan diğer AI asistan kendi ses profili, RAG bilgi bankası ve senaryo akışıyla görüşmeyi devralır (maks. 3 devir döngü koruması, MixMonitor ve CDR yolculuk kaydı korunur)." },
       { field: "Mesai Dışı Akıllı Koruma (block_transfer_after_hours)", type: "Mesai Takvimi Senkron", defaultVal: "AI Temsilci Bazlı Toggle", required: false, description: "Mesai saatleri dışında AI asistan müşteriyi karşılayıp bilgi verir ancak canlı temsilciye aktarım aşamasına geldiğinde aktarımı engeller, mesai saatleri içinde geri dönüş yapılacağını belirtir ve aranan kişinin kişisel çağrı geçmişine 'Mesai Dışı / Cevapsız' kaydı ile bildirim düşer (kuyruk kayıp çağrı listesini kirletmez)." },
       { field: "Kişisel AI Sekreter (Not Al & İlet)", type: "Abone Profil Yönlendirme Hedefi", defaultVal: "E-Posta / WhatsApp / Panel", required: false, description: "Kullanıcının Her Zaman, Meşgul veya Cevapsız yönlendirmesinde 'AI Asistan (Not Al & İlet)' seçildiğinde AI arayanı abonenin adıyla karşılar, iletilmek istenen notu alır ve aboneye seçili kanallardan (E-Posta, WhatsApp, Web/Mobil Bildirim) özetle birlikte anında iletir." },
       { field: "Yönetici AI Sekreter / AI Concierge (*90)", type: "Admin Yetkili • ConfBridge Bağlantısı", defaultVal: "Prefix *90 (Özelleştirilebilir)", required: false, description: "Yetkili yönetici özelleştirilebilir prefix'i (*90) çevirip 'Bana X kişisini bağla' dedikten sonra telefonu kapatır. AI sistem rehberinden numarayı bulup kurum ve yönetici adıyla karşı tarafı arar, görüşmeye uygunluğunu sorar; uygunsa yöneticiyi geri arayıp ConfBridge üzerinden iki tarafı birleştirir. Yönetici bazlı eşzamanlılık kilidi (en fazla 1 aktif iş), yönetici meşgul koruması ve AI ses profili seçimi içerir." },
@@ -89,8 +94,8 @@ export const CHAPTERS_YAPAY_ZEKA = [
     ],
     sections: [
       {
-        heading: "1. İsimle Dahili / Personel Transferi, Çoklu İsim Ayrıştırma ve Mesai Dışı Koruma",
-        body: "Görsel Senaryo Editörüne 'İsimle Dahili / Personel Transferi (directory_lookup)' düğümü eklendiğinde Nornia, santraldeki tüm aktif kullanıcı adlarını, departmanlarını ve dahili numaralarını (SystemUser) dinamik olarak AI sistem talimatına enjekte eder. Aynı isimde birden fazla personel varsa (örn. farklı veya aynı departmanda iki 'Anıl Acar') AI erken aktarım yapmadan departman/dahili teyidi alır. Kişi bulunamazsa belirlenen deneme hakkı (örn. 3 kez) dolana kadar nazikçe tekrar sorar ve yalnızca haklar dolduğunda varsayılan yedek hedefe (Dahili, Kuyruk, Çalma Grubu veya IVR) yönlendirir. Mesai dışı koruma aktifse canlı aktarım engellenir ve hedef abonenin kişisel çağrı geçmişine cevapsız kayıt düşülür."
+        heading: "1. 4'lü Akıllı İsimle Transfer (Personel, Kuyruk, Çalma Grubu & AI → AI Sıcak Devir) ve Mesai Dışı Koruma",
+        body: "Görsel Senaryo Editörüne 'İsimle Dahili / Personel Transferi (directory_lookup)' düğümü eklendiğinde Nornia, seçilen kapsamlara göre aktif personel rehberini, ACD kuyruklarını, çalma gruplarını ve aynı kiracıya (tenant) ait diğer AI temsilcileri dinamik olarak AI sistem talimatına enjekte eder. Arayan 'Muhasebe ile görüşmek istiyorum' dediğinde doğrudan Muhasebe kuyruğuna; 'Teknik Destek' talep ettiğinde bu birime bakan Teknik Destek AI asistanına kanal içi sıcak devir ([ACTION: TRANSFER_AI:<id>]) ile hat kesilmeden bağlanır. Devralan AI asistan önceki konuşma bağlamını, ses kaydını (MixMonitor) ve CDR çağrı yolculuğunu koruyarak kendi senaryosunu çalıştırır (maksimum 3 devir döngü koruması). Aynı isimde birden fazla personel varsa departman/dahili teyidi alınır; mesai dışı koruma aktifse canlı aktarım engellenip cevapsız kayıt düşülür."
       },
       {
         heading: "1b. Kişisel AI Sekreter (Not Al & İlet) ve Yönetici AI Sekreter (AI Concierge — *90)",
@@ -104,6 +109,8 @@ export const CHAPTERS_YAPAY_ZEKA = [
           lang: "text",
           code: `[ACTION: HANGUP]                        -> Nazik vedalaşma sonrası çağrıyı kapatır
 [ACTION: TRANSFER:1000]                 -> Çağrıyı 1000 dahilisine aktarır (AMI Redirect)
+[ACTION: TRANSFER:queue:9001]           -> Çağrıyı 9001 numaralı ACD Kuyruğuna aktarır
+[ACTION: TRANSFER_AI:agent-tech]        -> Çağrıyı hat kopmadan diğer AI temsilciye (sıcak devir) aktarır
 [ACTION: TRANSFER:05XXXXXXXXX]          -> Çağrıyı yetkili giden kural/trunk ile GSM'e aktarır
 [ACTION: TOOL_CALL name="eposta_gonder" to="satis@firma.com" subject="Talep"] -> Arka planda sessiz SMTP mail atar
 [ACTION: TOOL_CALL name="bilgi_bankasi_ara" query="web telefon bağlantısı"] -> Geniş RAG'da anlık hibrit arama yapar`
