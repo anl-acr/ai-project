@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import LiveTranslatorPanel from "../../phone/LiveTranslatorPanel";
 import CallQualityIcon from "../../common/CallQualityIcon";
 import {
@@ -3437,23 +3438,54 @@ export default function AgentWebphoneTab({
                   </button>
 
                   {/* Live Translator Maximized Popup Toggle Button */}
-                  {hasAnyTranslatorPerm && (
-                    <button
-                      type="button"
-                      onClick={() => setIsTranslatorOpen((p) => !p)}
-                      title={isTranslatorOpen ? "Canlı Çeviri Penceresini Kapat" : "Canlı Konuşma & Çeviri Penceresini Aç"}
-                      className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                        isTranslatorOpen
-                          ? `${bg} text-white border-transparent shadow-sm`
-                          : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
-                      }`}
-                    >
-                      <Languages size={17} />
-                      <span className="text-[10px] font-bold leading-none">
-                        Çeviri
-                      </span>
-                    </button>
-                  )}
+                  {hasAnyTranslatorPerm && (() => {
+                    const cachedCnt =
+                      typeof window !== "undefined" && activeCallId && Array.isArray(window.__aidaLiveTranslatorCache?.[activeCallId])
+                        ? window.__aidaLiveTranslatorCache[activeCallId].length
+                        : 0;
+                    const isPausedWithHistory = !isTranslatorOpen && cachedCnt > 0;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setIsTranslatorOpen((p) => !p)}
+                        title={
+                          isTranslatorOpen
+                            ? "Canlı Çeviri Penceresini Kapat (geçmiş korunur, dinleme duraklatılır)"
+                            : isPausedWithHistory
+                              ? `Çeviri duraklatıldı — ${cachedCnt} mesaj korunuyor, devam etmek için tıklayın`
+                              : "Canlı Konuşma & Çeviri Penceresini Aç"
+                        }
+                        className={`relative h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                          isTranslatorOpen
+                            ? `${bg} text-white border-transparent shadow-sm`
+                            : isPausedWithHistory
+                              ? `${lightBg} ${borderLight} ${text}`
+                              : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
+                        }`}
+                      >
+                        <Languages size={17} />
+                        <span className="text-[10px] font-bold leading-none">
+                          {isPausedWithHistory ? `Çeviri (${cachedCnt})` : "Çeviri"}
+                        </span>
+                      </button>
+                    );
+                  })()}
+
+                  {/* Quick 1-Click Floating Always-on-Top PiP Window during Call */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      typeof window !== "undefined" &&
+                      window.dispatchEvent(
+                        new CustomEvent("OPEN_WEBPHONE_PIP", { detail: { openTranslator: isTranslatorOpen } })
+                      )
+                    }
+                    title="Yüzer Pencere (PiP): Başka sekme veya uygulamaya geçmeden tek tıkla ekran üstünde sabitle"
+                    className="h-14 min-w-[70px] px-2.5 rounded-2xl border bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer"
+                  >
+                    <PictureInPicture2 size={16} />
+                    <span className="text-[10px] font-bold leading-none">Yüzer</span>
+                  </button>
 
                   {/* Supervisor Raise Hand / Silent SOS Button */}
                   {callStatus === "InCall" && (
@@ -4206,11 +4238,11 @@ export default function AgentWebphoneTab({
       </div>
 
       {/* Maximized Floating Live Translator Popup with Quick Call Controls & KVKK Recording Toggle */}
-      {hasAnyTranslatorPerm && (
+      {typeof document !== "undefined" && hasAnyTranslatorPerm && createPortal(
         <div
           className={
             isTranslatorOpen
-              ? "fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[110] flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200"
+              ? "fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[9990] flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200"
               : "hidden"
           }
           onKeyDown={(e) => {
@@ -4318,9 +4350,30 @@ export default function AgentWebphoneTab({
 
                 <button
                   type="button"
+                  onClick={() => {
+                    setIsTranslatorOpen(false);
+                    if (typeof window !== "undefined") {
+                      window.dispatchEvent(
+                        new CustomEvent("OPEN_WEBPHONE_PIP", { detail: { openTranslator: true } })
+                      );
+                    }
+                  }}
+                  title="Yüzer Pencereye (PiP) Al — diğer sekmelerde ve uygulamalarda her zaman üstte görünür"
+                  className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                >
+                  <PictureInPicture2 size={13} />
+                  <span className="hidden md:inline">Yüzer Pencere</span>
+                </button>
+
+                <span className="hidden xl:inline text-[10px] text-slate-400 dark:text-slate-500 pl-1">
+                  Kapatınca geçmiş korunur, dinleme duraklatılır
+                </span>
+
+                <button
+                  type="button"
                   onClick={() => setIsTranslatorOpen(false)}
                   aria-label="Çeviri penceresini kapat"
-                  title="Çeviri Penceresini Kapat (Çağrı devam eder)"
+                  title="Çeviri Penceresini Kapat (Çağrı devam eder, konuşma geçmişi korunur, canlı dinleme duraklatılır)"
                   className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer ml-1"
                 >
                   <X size={16} />
@@ -4344,7 +4397,8 @@ export default function AgentWebphoneTab({
               />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* In-Call Add Contact Modal */}

@@ -24,6 +24,7 @@ const DEFAULT_CFG = {
   show_interim_captions: true,
   vad_silence_sec: 0.8,
   disclosure_enabled: true,
+  disclosure_mode: "manual",
   disclosure_text_tr:
     "Bu çağrıda yapay zeka destekli canlı çeviri yapılmaktadır. Anlayışınız için teşekkür ederiz.",
   strip_fillers: true,
@@ -100,6 +101,7 @@ export default function LiveTranslatorSettings({ backendHost }) {
           show_interim_captions: cfg.show_interim_captions,
           vad_silence_sec: Number(cfg.vad_silence_sec || 0.8),
           disclosure_enabled: cfg.disclosure_enabled,
+          disclosure_mode: cfg.disclosure_mode || "manual",
           disclosure_text_tr: cfg.disclosure_text_tr,
           strip_fillers: cfg.strip_fillers,
           formal_corporate_guard: cfg.formal_corporate_guard,
@@ -532,10 +534,10 @@ export default function LiveTranslatorSettings({ backendHost }) {
               <Volume2 className={`w-4 h-4 ${text}`} />
               <div>
                 <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                  Çeviri Açıldığında Müşteriye Bilgilendirme Anonsu
+                  Müşteriye AI Çeviri Bilgilendirme Anonsu
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Temsilci canlı çeviriyi açtığında müşterinin dilinde otomatik bir kez okunur.
+                  Manuel modda temsilci üst bardaki butonla ihtiyaç duyduğunda okutur; otomatik modda müşteri sustuğunda bir kez okunur.
                 </div>
               </div>
             </div>
@@ -554,17 +556,56 @@ export default function LiveTranslatorSettings({ backendHost }) {
           </div>
 
           {cfg.disclosure_enabled && (
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                Anons Metni (Türkçe kaynak — müşterinin diline otomatik çevrilir)
-              </label>
-              <textarea
-                rows={2}
-                disabled={!canWrite}
-                value={cfg.disclosure_text_tr}
-                onChange={(e) => setCfg((p) => ({ ...p, disclosure_text_tr: e.target.value }))}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2"
-              />
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                  Tetikleme Modu
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {[
+                    {
+                      id: "manual",
+                      title: "Manuel (Önerilen)",
+                      desc: "Temsilci üst bardaki \"Anons Gönder\" butonuna bastığında okunur; konuşmayı bölmez.",
+                    },
+                    {
+                      id: "auto",
+                      title: "Otomatik (İlk Seferde)",
+                      desc: "Dil algılandığında müşteri konuşmuyorsa çağrı başına yalnızca bir kez okunur.",
+                    },
+                  ].map((opt) => {
+                    const active = (cfg.disclosure_mode || "manual") === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={!canWrite}
+                        onClick={() => setCfg((p) => ({ ...p, disclosure_mode: opt.id }))}
+                        className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer disabled:opacity-60 ${
+                          active
+                            ? `${lightBg} ${borderLight} ${text}`
+                            : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-800"
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold">{opt.title}</div>
+                        <div className="text-[10px] opacity-80 mt-0.5 leading-snug">{opt.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Anons Metni (Türkçe kaynak — müşterinin diline otomatik çevrilir)
+                </label>
+                <textarea
+                  rows={2}
+                  disabled={!canWrite}
+                  value={cfg.disclosure_text_tr}
+                  onChange={(e) => setCfg((p) => ({ ...p, disclosure_text_tr: e.target.value }))}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-white focus:outline-none focus:ring-2"
+                />
+              </div>
             </div>
           )}
         </div>

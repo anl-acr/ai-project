@@ -74803,6 +74803,7 @@ DEFAULT_LIVE_TRANSLATOR_SETTINGS = {
     "show_interim_captions": True,
     "vad_silence_sec": 0.8,
     "disclosure_enabled": True,
+    "disclosure_mode": "manual",  # "manual" | "auto"
     "disclosure_text_tr": "Bu çağrıda yapay zeka destekli canlı çeviri yapılmaktadır. Anlayışınız için teşekkür ederiz.",
     "strip_fillers": True,
     "formal_corporate_guard": True,
@@ -74832,6 +74833,8 @@ def get_live_translator_settings_for_tenant(tenant_id: str = "tenant-default") -
         cfg["vad_silence_sec"] = 0.8
     cfg["show_interim_captions"] = bool(cfg.get("show_interim_captions", True))
     cfg["disclosure_enabled"] = bool(cfg.get("disclosure_enabled", True))
+    if cfg.get("disclosure_mode") not in ("manual", "auto"):
+        cfg["disclosure_mode"] = "manual"
     cfg["strip_fillers"] = bool(cfg.get("strip_fillers", True))
     cfg["formal_corporate_guard"] = bool(cfg.get("formal_corporate_guard", True))
     disc_txt = str(cfg.get("disclosure_text_tr") or "").strip()
@@ -74874,6 +74877,8 @@ async def save_live_translator_settings_endpoint(
             pass
     if "disclosure_enabled" in payload:
         updated["disclosure_enabled"] = bool(payload.get("disclosure_enabled"))
+    if payload.get("disclosure_mode") in ("manual", "auto"):
+        updated["disclosure_mode"] = payload["disclosure_mode"]
     if "disclosure_text_tr" in payload:
         txt = str(payload.get("disclosure_text_tr") or "").strip()
         updated["disclosure_text_tr"] = txt or DEFAULT_LIVE_TRANSLATOR_SETTINGS["disclosure_text_tr"]

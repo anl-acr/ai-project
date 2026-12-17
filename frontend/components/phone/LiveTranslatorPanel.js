@@ -18,7 +18,9 @@ import {
   Minus,
   Plus,
   ArrowDown,
-  Settings
+  Settings,
+  Megaphone,
+  Check
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { webphoneManager } from "../../utils/webphoneManager";
@@ -322,12 +324,27 @@ export default function LiveTranslatorPanel({
     streaming_stt_provider: "auto",
     show_interim_captions: true,
     vad_silence_sec: 0.8,
-    disclosure_enabled: true
+    disclosure_enabled: true,
+    disclosure_mode: "manual"
   });
   const [realtimeFallbackToClassic, setRealtimeFallbackToClassic] = useState(false);
   const [wsConnectionState, setWsConnectionState] = useState("idle"); // "idle" | "connecting" | "connected" | "fallback"
   const [liveCustomerDraft, setLiveCustomerDraft] = useState(null);
   const [liveAgentDraft, setLiveAgentDraft] = useState(null);
+  const [reviewBeforeSend, setReviewBeforeSend] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem("aida_translator_review_before_send");
+      return saved === null ? true : saved === "true";
+    } catch (_) {
+      return true;
+    }
+  });
+  const reviewBeforeSendRef = useRef(reviewBeforeSend);
+  const previousPaceModeRef = useRef(SPEECH_PACE_PROFILES[0]?.id || "natural");
+  const [pendingAgentDraft, setPendingAgentDraft] = useState(null);
+  const [sendingDraft, setSendingDraft] = useState(false);
+  const [isSendingDisclosure, setIsSendingDisclosure] = useState(false);
+  const [disclosureSentForCall, setDisclosureSentForCall] = useState(false);
   const isRealtimeWsActive = engineConfig.engine_mode === "realtime_ws" && !realtimeFallbackToClassic;
 
   const engineConfigRef = useRef(engineConfig);
@@ -379,6 +396,35 @@ export default function LiveTranslatorPanel({
   const announcedCallsRef = useRef(new Set());
   const announcingCallKeyRef = useRef("");
 
+  const getGlobalDisclosedSet = () => {
+    if (typeof window !== "undefined") {
+      if (!(window.__aidaDisclosedCalls instanceof Set)) {
+        window.__aidaDisclosedCalls = new Set();
+      }
+      return window.__aidaDisclosedCalls;
+    }
+    return announcedCallsRef.current;
+  };
+  const hasDisclosedCall = (key) => {
+    if (!key) return false;
+    return getGlobalDisclosedSet().has(key) || announcedCallsRef.current.has(key);
+  };
+  const markDisclosedCall = (key) => {
+    if (!key) return;
+    const gSet = getGlobalDisclosedSet();
+    if (gSet.size > 80) gSet.clear();
+    gSet.add(key);
+    announcedCallsRef.current.add(key);
+    setDisclosureSentForCall(true);
+  };
+
+  useEffect(() => {
+    reviewBeforeSendRef.current = reviewBeforeSend;
+    try {
+      window.localStorage.setItem("aida_translator_review_before_send", String(reviewBeforeSend));
+    } catch (_) {}
+  }, [reviewBeforeSend]);
+
   const API_BASE = getApiBaseUrl(backendHost);
 
   const resolveEffectiveTargetLang = () => {
@@ -424,7 +470,8 @@ export default function LiveTranslatorPanel({
           streaming_stt_provider: data.streaming_stt_provider || "auto",
           show_interim_captions: data.show_interim_captions !== false,
           vad_silence_sec: Number(data.vad_silence_sec || 0.8),
-          disclosure_enabled: data.disclosure_enabled !== false
+          disclosure_enabled: data.disclosure_enabled !== false,
+          disclosure_mode: data.disclosure_mode === "auto" ? "auto" : "manual"
         }));
         if (data.engine_mode === "realtime_ws") {
           setRealtimeFallbackToClassic(false);
@@ -454,7 +501,10 @@ export default function LiveTranslatorPanel({
       isManualPttRecordingRef.current = false;
       setIsManualPttRecording(false);
       setManualPttSec(0);
+      setPendingAgentDraft(null);
     }
+    const cKey = String(callId || "live-active-call");
+    setDisclosureSentForCall(hasDisclosedCall(cKey));
     if (callId) {
       prevCallIdRef.current = callId;
     }
@@ -852,7 +902,11 @@ export default function LiveTranslatorPanel({
             );
           } else if (role === "agent" && canVoiceInterpret && autoVoiceTtsRef.current) {
             const callKey = String(callIdRef.current || "live-active-call");
-            if (!announcedCallsRef.current.has(callKey) && announcingCallKeyRef.current !== callKey) {
+            if (
+              engineConfigRef.current?.disclosure_mode === "auto" &&
+              !hasDisclosedCall(callKey) &&
+              announcingCallKeyRef.current !== callKey
+            ) {
               await triggerCustomerDisclosureAnnouncement(newItem.targetLang || resolveEffectiveTargetLang());
             }
             playTtsIntoCall(msg.tts_audio_base64, msg.tts_mime_type || "audio/mpeg", newItem.id);
@@ -1503,23 +1557,29 @@ export default function LiveTranslatorPanel({
    * as soon as Translate is opened with a known language or immediately when caller language is detected.
    */
   const triggerCustomerDisclosureAnnouncement = async (targetLangCode, { force = false } = {}) => {
-    if (callStatus !== "InCall" || !isActiveInstance || !isPanelOpenRef.current) return false;
-    const cleanLang = String(targetLangCode || "")
+    if (callStatus !== "InCall") return false;
+    if (!force && (!isActiveInstance || !isPanelOpenRef.current)) return false;
+    const rawLang = String(targetLangCode || resolveEffectiveTargetLang() || "en")
       .split("-")[0]
       .trim()
       .toLowerCase();
-    if (!cleanLang || cleanLang === "auto") return false;
+    const cleanLang = rawLang === "auto" ? (force ? "en" : "") : rawLang;
+    if (!cleanLang) return false;
 
     if (engineConfigRef.current && engineConfigRef.current.disclosure_enabled === false) {
       return false;
     }
+    if (!force && engineConfigRef.current?.disclosure_mode !== "auto") {
+      return false;
+    }
 
     const callKey = String(callIdRef.current || "live-active-call");
-    if (!force && (announcedCallsRef.current.has(callKey) || announcingCallKeyRef.current === callKey)) {
+    if (!force && (hasDisclosedCall(callKey) || announcingCallKeyRef.current === callKey)) {
       return false;
     }
 
     announcingCallKeyRef.current = callKey;
+    if (force) setIsSendingDisclosure(true);
     try {
       const data = await postTranslatorJson("/api/live-translator/disclosure-announcement", {
         lang: cleanLang,
@@ -1529,10 +1589,7 @@ export default function LiveTranslatorPanel({
         return false;
       }
 
-      if (announcedCallsRef.current.size > 50) {
-        announcedCallsRef.current.clear();
-      }
-      announcedCallsRef.current.add(callKey);
+      markDisclosedCall(callKey);
 
       const noticeItem = {
         id: `disc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1569,18 +1626,26 @@ export default function LiveTranslatorPanel({
       if (announcingCallKeyRef.current === callKey) {
         announcingCallKeyRef.current = "";
       }
+      if (force) setIsSendingDisclosure(false);
     }
   };
 
-  // Auto-trigger AI translation disclosure announcement when Translate is opened during an active call:
-  // - If caller language is already selected (not "auto"), announce immediately (after 250ms RTP settle).
-  // - If "auto", announce immediately once caller's spoken language is detected.
+  // Auto-trigger AI translation disclosure announcement ONLY when disclosure_mode === "auto"
+  // and wait until the customer is not actively speaking so we never interrupt mid-sentence.
   useEffect(() => {
-    if (callStatus !== "InCall" || !isActiveInstance || !isPanelOpen || (!canLiveTranslate && !canVoiceInterpret)) {
+    if (
+      callStatus !== "InCall" ||
+      !isActiveInstance ||
+      !isPanelOpen ||
+      (!canLiveTranslate && !canVoiceInterpret) ||
+      engineConfig.disclosure_mode !== "auto" ||
+      engineConfig.disclosure_enabled === false ||
+      isCustomerSpeaking
+    ) {
       return;
     }
     const callKey = String(callIdRef.current || "live-active-call");
-    if (announcedCallsRef.current.has(callKey) || announcingCallKeyRef.current === callKey) {
+    if (hasDisclosedCall(callKey) || announcingCallKeyRef.current === callKey) {
       return;
     }
     const knownLang =
@@ -1593,7 +1658,7 @@ export default function LiveTranslatorPanel({
 
     const timer = setTimeout(() => {
       triggerCustomerDisclosureAnnouncement(knownLang);
-    }, 250);
+    }, 350);
     return () => clearTimeout(timer);
   }, [
     callStatus,
@@ -1603,7 +1668,10 @@ export default function LiveTranslatorPanel({
     canVoiceInterpret,
     customerLang,
     detectedCustomerLang,
-    callId
+    callId,
+    engineConfig.disclosure_mode,
+    engineConfig.disclosure_enabled,
+    isCustomerSpeaking
   ]);
 
   const dispatchCustomerWavBase64 = (wavB64) => {
@@ -1701,6 +1769,9 @@ export default function LiveTranslatorPanel({
     setProcessingAgentSpeech(true);
 
     const activeTargetLang = resolveEffectiveTargetLang();
+    const isPttDraftMode = Boolean(
+      speechPaceModeRef.current === "manual_ptt" && reviewBeforeSendRef.current
+    );
     const shouldAutoSpeakTts = Boolean(canVoiceInterpret && autoVoiceTtsRef.current);
     const prevAgentCtx = recentAgentContextRef.current.slice(-2).join(" ");
     const dispatchedAt = Date.now();
@@ -1711,7 +1782,7 @@ export default function LiveTranslatorPanel({
       direction: "agent_to_customer",
       source_lang: "tr",
       target_lang: activeTargetLang,
-      generate_tts: shouldAutoSpeakTts,
+      generate_tts: isPttDraftMode ? Boolean(canVoiceInterpret) : shouldAutoSpeakTts,
       call_id: callIdRef.current,
       previous_context: prevAgentCtx || undefined
     });
@@ -1758,12 +1829,32 @@ export default function LiveTranslatorPanel({
           })
         };
 
+        if (isPttDraftMode) {
+          const origStr = String(data.original_text || "").trim();
+          const trStr = String(data.translated_text || origStr).trim();
+          setPendingAgentDraft({
+            originalText: origStr,
+            translatedText: trStr,
+            initialTranslatedText: trStr,
+            targetLang: activeTargetLang,
+            providerUsed: data.provider_used || "",
+            latencyMs: rttMs,
+            timings: data.timings || null,
+            ttsAudioBase64: data.tts_audio_base64 || "",
+            ttsMimeType: data.tts_mime_type || "audio/mpeg"
+          });
+          return;
+        }
+
         emitLiveTurn(newItem);
 
         if (shouldAutoSpeakTts && data.tts_audio_base64) {
-          // If customer hasn't spoken yet in "auto" mode, ensure disclosure plays right before agent's first translated reply
           const callKey = String(callIdRef.current || "live-active-call");
-          if (!announcedCallsRef.current.has(callKey) && announcingCallKeyRef.current !== callKey) {
+          if (
+            engineConfigRef.current?.disclosure_mode === "auto" &&
+            !hasDisclosedCall(callKey) &&
+            announcingCallKeyRef.current !== callKey
+          ) {
             await triggerCustomerDisclosureAnnouncement(activeTargetLang);
           }
           const playQueuedAt = Date.now();
@@ -1888,7 +1979,11 @@ export default function LiveTranslatorPanel({
 
       if (data.tts_audio_base64) {
         const callKey = String(callIdRef.current || "live-active-call");
-        if (!announcedCallsRef.current.has(callKey) && announcingCallKeyRef.current !== callKey) {
+        if (
+          engineConfigRef.current?.disclosure_mode === "auto" &&
+          !hasDisclosedCall(callKey) &&
+          announcingCallKeyRef.current !== callKey
+        ) {
           await triggerCustomerDisclosureAnnouncement(activeTargetLang);
         }
         await playTtsIntoCall(data.tts_audio_base64, data.tts_mime_type || "audio/mpeg", newItem.id);
@@ -1897,6 +1992,82 @@ export default function LiveTranslatorPanel({
       console.error("[LiveTranslator] Manual text translate & TTS error:", err);
     } finally {
       setSendingManualText(false);
+    }
+  };
+
+  const handleConfirmSendPendingDraft = async () => {
+    if (!pendingAgentDraft || sendingDraft) return;
+    const finalTranslated = String(pendingAgentDraft.translatedText || "").trim();
+    const finalOriginal = String(pendingAgentDraft.originalText || finalTranslated).trim();
+    if (!finalTranslated) return;
+
+    const draftSnap = pendingAgentDraft;
+    setSendingDraft(true);
+    try {
+      let audioB64 = draftSnap.ttsAudioBase64 || "";
+      let audioMime = draftSnap.ttsMimeType || "audio/mpeg";
+      const wasEdited = finalTranslated !== String(draftSnap.initialTranslatedText || "").trim();
+
+      if (canVoiceInterpret && (!audioB64 || wasEdited)) {
+        const ttsData = await postTranslatorJson("/api/live-translator/tts", {
+          text: finalTranslated,
+          lang: draftSnap.targetLang || resolveEffectiveTargetLang()
+        });
+        audioB64 = ttsData?.tts_audio_base64 || "";
+        audioMime = ttsData?.tts_mime_type || "audio/mpeg";
+      }
+
+      const newItem = {
+        id: `tr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        direction: "agent_to_customer",
+        sourceLang: "tr",
+        targetLang: draftSnap.targetLang || resolveEffectiveTargetLang(),
+        originalText: finalOriginal,
+        translatedText: finalTranslated,
+        providerUsed: draftSnap.providerUsed || "",
+        latencyMs: draftSnap.latencyMs || 0,
+        timings: draftSnap.timings || null,
+        ttsAudioBase64: audioB64,
+        ttsMimeType: audioMime,
+        timestamp: new Date().toLocaleTimeString("tr-TR", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit"
+        })
+      };
+
+      setPendingAgentDraft(null);
+      emitLiveTurn(newItem);
+
+      if (canVoiceInterpret && audioB64) {
+        const callKey = String(callIdRef.current || "live-active-call");
+        if (
+          engineConfigRef.current?.disclosure_mode === "auto" &&
+          !hasDisclosedCall(callKey) &&
+          announcingCallKeyRef.current !== callKey
+        ) {
+          await triggerCustomerDisclosureAnnouncement(newItem.targetLang);
+        }
+        await playTtsIntoCall(audioB64, audioMime, newItem.id);
+      }
+    } catch (err) {
+      console.error("[LiveTranslator] Draft TTS send error:", err);
+    } finally {
+      setSendingDraft(false);
+    }
+  };
+
+  const handleToggleManualPttMode = () => {
+    if (speechPaceMode === "manual_ptt") {
+      const next = previousPaceModeRef.current && previousPaceModeRef.current !== "manual_ptt"
+        ? previousPaceModeRef.current
+        : SPEECH_PACE_PROFILES[0]?.id || "natural";
+      setSpeechPaceMode(next);
+      broadcastSettingPatch({ speechPaceMode: next });
+    } else {
+      previousPaceModeRef.current = speechPaceMode;
+      setSpeechPaceMode("manual_ptt");
+      broadcastSettingPatch({ speechPaceMode: "manual_ptt" });
     }
   };
 
@@ -2007,7 +2178,57 @@ export default function LiveTranslatorPanel({
           )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0" ref={settingsWrapRef}>
+        <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end" ref={settingsWrapRef}>
+          {/* Manual 1-Click AI Disclosure Announcement Button */}
+          {canVoiceInterpret && callStatus === "InCall" && engineConfig.disclosure_enabled !== false && (
+            <button
+              type="button"
+              disabled={isSendingDisclosure}
+              onClick={() => triggerCustomerDisclosureAnnouncement(resolveEffectiveTargetLang(), { force: true })}
+              className={`h-7 inline-flex items-center gap-1 px-2 rounded-xl text-[10px] font-extrabold border transition-all cursor-pointer disabled:opacity-50 ${
+                disclosureSentForCall
+                  ? `${lightBg} ${text} ${borderLight}`
+                  : "bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              }`}
+              title={
+                disclosureSentForCall
+                  ? "AI bilgilendirme anonsu bu çağrıda iletildi — tekrar okutmak için tıklayın"
+                  : "Müşteriye kendi dilinde 'AI destekli çeviri yapılmaktadır' bilgilendirme anonsunu şimdi okut"
+              }
+            >
+              {isSendingDisclosure ? (
+                <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+              ) : disclosureSentForCall ? (
+                <Check size={11} aria-hidden="true" />
+              ) : (
+                <Megaphone size={11} aria-hidden="true" />
+              )}
+              <span>{disclosureSentForCall ? "Anons ✓" : "Anons Gönder"}</span>
+            </button>
+          )}
+
+          {/* Direct 1-Click Push-to-Talk (Bas-Konuş) Mode Toggle */}
+          {canVoiceInterpret && (
+            <button
+              type="button"
+              aria-pressed={speechPaceMode === "manual_ptt"}
+              onClick={handleToggleManualPttMode}
+              className={`h-7 inline-flex items-center gap-1 px-2 rounded-xl text-[10px] font-extrabold border transition-all cursor-pointer ${
+                speechPaceMode === "manual_ptt"
+                  ? `${bg} text-white border-transparent shadow-xs`
+                  : "bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              }`}
+              title={
+                speechPaceMode === "manual_ptt"
+                  ? "Bas-Konuş (Toplu Çeviri) AÇIK — Otomatik dinlemeye dönmek için tıklayın"
+                  : "Bas-Konuş (Toplu Çeviri) — Uzun cümleleri bölmeden kaydedip kontrol ettikten sonra tek seferde seslendirin"
+              }
+            >
+              <Mic size={11} aria-hidden="true" />
+              <span>Bas-Konuş</span>
+            </button>
+          )}
+
           {/* Quick 1-Click Auto Voice TTS Toggle */}
           {canVoiceInterpret && (
             <button
@@ -2684,6 +2905,61 @@ export default function LiveTranslatorPanel({
       )}
       </div>
 
+      {/* Pending Agent Draft Review Card (Konuş -> Kontrol Et -> Tek Seferde Seslendir) */}
+      {pendingAgentDraft && (
+        <div className={`p-3 rounded-xl border ${borderLight} ${lightBg} space-y-2 animate-in fade-in duration-150`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[11px] font-extrabold ${text}`}>
+              Taslak Çeviri — Onay Bekliyor ({String(pendingAgentDraft.targetLang || "EN").toUpperCase()})
+            </span>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400">
+              Henüz müşteriye iletilmedi
+            </span>
+          </div>
+          {pendingAgentDraft.originalText && (
+            <div className="px-2.5 py-1.5 rounded-lg bg-white/70 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-700/60 text-[11px] text-slate-600 dark:text-slate-300">
+              <strong className="text-slate-800 dark:text-slate-100">TR:</strong> {pendingAgentDraft.originalText}
+            </div>
+          )}
+          <div>
+            <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+              Müşteriye okunacak metin (gerekirse düzenleyin):
+            </label>
+            <textarea
+              rows={3}
+              value={pendingAgentDraft.translatedText}
+              onChange={(e) =>
+                setPendingAgentDraft((prev) => (prev ? { ...prev, translatedText: e.target.value } : null))
+              }
+              className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+          <div className="flex items-center justify-end gap-1.5">
+            <button
+              type="button"
+              disabled={sendingDraft}
+              onClick={() => setPendingAgentDraft(null)}
+              className="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-all cursor-pointer disabled:opacity-50"
+            >
+              İptal
+            </button>
+            <button
+              type="button"
+              disabled={sendingDraft || !String(pendingAgentDraft.translatedText || "").trim()}
+              onClick={handleConfirmSendPendingDraft}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} transition-all cursor-pointer shadow-sm disabled:opacity-50`}
+            >
+              {sendingDraft ? (
+                <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Volume2 size={13} aria-hidden="true" />
+              )}
+              <span>Tek Seferde Seslendir</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Manual Push-to-Talk Bar for Long Readings (Bas-Konuş / Kaydet & Gönder) */}
       {speechPaceMode === "manual_ptt" && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/80">
@@ -2695,23 +2971,39 @@ export default function LiveTranslatorPanel({
                 </span>
                 <div className="min-w-0">
                   <p className="text-[11px] font-extrabold text-slate-800 dark:text-white leading-tight">
-                    Bas-Konuş (Manuel Okuma) Modu
+                    Bas-Konuş (Toplu Çeviri) Modu
                   </p>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    Duraksasanız da cümle bölünmez; bitirince tek parça çevrilir.
+                    {reviewBeforeSend
+                      ? "Konuşmanız bölünmeden kaydedilir; kontrol edip onayladıktan sonra tek seferde seslendirilir."
+                      : "Duraksasanız da cümle bölünmez; bitirince tek parça çevrilir."}
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                disabled={callStatus !== "InCall"}
-                onClick={handleStartManualPtt}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} disabled:opacity-40 transition-all shrink-0 cursor-pointer shadow-sm`}
-                title={callStatus === "InCall" ? "Uzun metin okumak için kayda başla" : "Aktif görüşme sırasında kullanılabilir"}
-              >
-                <Mic size={13} aria-hidden="true" />
-                <span>Kayda Başla</span>
-              </button>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={reviewBeforeSend}
+                    onChange={(e) => setReviewBeforeSend(e.target.checked)}
+                    className="rounded border-slate-300 text-primary focus:ring-primary"
+                  />
+                  <span>Önce kontrol et</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={callStatus !== "InCall" || sendingDraft}
+                  onClick={() => {
+                    setPendingAgentDraft(null);
+                    handleStartManualPtt();
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} disabled:opacity-40 transition-all shrink-0 cursor-pointer shadow-sm`}
+                  title={callStatus === "InCall" ? "Metni tek parça okumak için kayda başla" : "Aktif görüşme sırasında kullanılabilir"}
+                >
+                  <Mic size={13} aria-hidden="true" />
+                  <span>Kayda Başla</span>
+                </button>
+              </div>
             </>
           ) : (
             <>
@@ -2738,7 +3030,7 @@ export default function LiveTranslatorPanel({
                   className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} transition-all cursor-pointer shadow-sm`}
                 >
                   <Send size={13} aria-hidden="true" />
-                  <span>{autoVoiceTts ? "Bitir & Seslendir" : "Bitir & Çevir"}</span>
+                  <span>{reviewBeforeSend ? "Bitir & Taslak Oluştur" : autoVoiceTts ? "Bitir & Seslendir" : "Bitir & Çevir"}</span>
                 </button>
               </div>
             </>
