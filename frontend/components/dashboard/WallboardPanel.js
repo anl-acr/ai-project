@@ -1764,6 +1764,25 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   const [openSupMenuCardId, setOpenSupMenuCardId] = useState(null);
   const [rebalanceAgent, setRebalanceAgent] = useState(null);
   const [broadcastModalOpen, setBroadcastModalOpen] = useState(false);
+  const [canUseTvMode, setCanUseTvMode] = useState(false);
+  const [tvMode, setTvMode] = useState(false);
+  const wallboardTvRef = useRef(null);
+
+  useEffect(() => {
+    if (!tvMode) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setTvMode(false);
+    };
+    const onFs = () => {
+      if (!document.fullscreenElement) setTvMode(false);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("fullscreenchange", onFs);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("fullscreenchange", onFs);
+    };
+  }, [tvMode]);
   const [watchScreenAgent, setWatchScreenAgent] = useState(null);
   const [qualityDrawerAgent, setQualityDrawerAgent] = useState(null);
   const [monitorStatus, setMonitorStatus] = useState(null);
@@ -1996,6 +2015,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
         setAuthorized(true);
         setIsSupervisor(true);
         setIsSuperAdmin(true);
+        setCanUseTvMode(true);
         setMonitorPerms({ listen: true, whisper: true, barge: true });
         return;
       }
@@ -2006,6 +2026,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
         String(currentRole.role_code || "").toLowerCase() === "supervisor" ||
         perms.some((p) => String(p || "").startsWith("supervisor"));
       setIsSupervisor(hasSupPerm);
+      setCanUseTvMode(perms.includes("wallboard:tv_mode"));
 
       const hasAccess = hasSupPerm || perms.includes("wallboard:access") || perms.includes("wallboard");
       setAuthorized(hasAccess);
@@ -2746,18 +2767,53 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
       )}
 
       {/* Dynamic Wallboard Content */}
-      <div className="w-full space-y-6">
-        {isSupervisor && (
+      <div
+        ref={wallboardTvRef}
+        className={
+          tvMode
+            ? "fixed inset-0 z-[140] overflow-y-auto bg-slate-50 dark:bg-slate-950 p-6 md:p-8 space-y-6 wallboard-tv-kiosk"
+            : "w-full space-y-6"
+        }
+        style={tvMode ? { zoom: 1.22 } : undefined}
+      >
+        {(isSupervisor || canUseTvMode || tvMode) && (
           <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setBroadcastModalOpen(true)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold text-white transition flex items-center gap-1.5 shadow-sm cursor-pointer ${bg} ${hover}`}
-              title="Kuyruğunuza veya tüm ekibinize anlık kriz duyurusu / uyarı şeridi gönderin"
-            >
-              <Megaphone size={14} />
-              <span>Ekibe Duyuru Gönder</span>
-            </button>
+            {(canUseTvMode || tvMode) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !tvMode;
+                  setTvMode(next);
+                  try {
+                    if (next && wallboardTvRef.current && wallboardTvRef.current.requestFullscreen) {
+                      wallboardTvRef.current.requestFullscreen().catch(() => {});
+                    } else if (!next && document.fullscreenElement && document.exitFullscreen) {
+                      document.exitFullscreen().catch(() => {});
+                    }
+                  } catch (_) {}
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 shadow-sm cursor-pointer border ${
+                  tvMode
+                    ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-800 dark:border-slate-200"
+                    : `${lightBg} ${text} ${borderLight} hover:opacity-90`
+                }`}
+                title={tvMode ? "TV / Kiosk Modundan Çık (ESC)" : "TV / Kiosk Modu: Tam ekran ve büyük puntolu görünüm"}
+              >
+                {tvMode ? <X size={14} /> : <Monitor size={14} />}
+                <span>{tvMode ? "TV Modundan Çık" : "TV Modu"}</span>
+              </button>
+            )}
+            {isSupervisor && !tvMode && (
+              <button
+                type="button"
+                onClick={() => setBroadcastModalOpen(true)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold text-white transition flex items-center gap-1.5 shadow-sm cursor-pointer ${bg} ${hover}`}
+                title="Kuyruğunuza veya tüm ekibinize anlık kriz duyurusu / uyarı şeridi gönderin"
+              >
+                <Megaphone size={14} />
+                <span>Ekibe Duyuru Gönder</span>
+              </button>
+            )}
           </div>
         )}
         {/* Customizable KPI Counter Cards Grid */}

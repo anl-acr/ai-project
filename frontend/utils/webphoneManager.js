@@ -1061,6 +1061,11 @@ class WebphoneManager {
       queueRequireDisposition: Boolean(l.queueRequireDisposition),
       queueCallScriptEnabled: Boolean(l.queueCallScriptEnabled),
       queueCallScriptText: l.queueCallScriptText || "",
+      queueMaxCallDurationEnabled: Boolean(l.queueMaxCallDurationEnabled),
+      queueMaxCallDurationSec: Number(l.queueMaxCallDurationSec || 0),
+      queueMaxCallDurationWarnSec: Number(l.queueMaxCallDurationWarnSec ?? 60),
+      todayRepeatCount: Number(l.todayRepeatCount || 0),
+      repeatCallerThreshold: Number(l.repeatCallerThreshold || 2),
       callStatus: l.callStatus,
       callDuration: l.callDuration,
       isMuted: l.isMuted,
@@ -1113,6 +1118,11 @@ class WebphoneManager {
       queueRequireDisposition: activeLine ? Boolean(activeLine.queueRequireDisposition) : false,
       queueCallScriptEnabled: activeLine ? Boolean(activeLine.queueCallScriptEnabled) : false,
       queueCallScriptText: activeLine ? (activeLine.queueCallScriptText || "") : "",
+      queueMaxCallDurationEnabled: activeLine ? Boolean(activeLine.queueMaxCallDurationEnabled) : false,
+      queueMaxCallDurationSec: activeLine ? Number(activeLine.queueMaxCallDurationSec || 0) : 0,
+      queueMaxCallDurationWarnSec: activeLine ? Number(activeLine.queueMaxCallDurationWarnSec ?? 60) : 60,
+      todayRepeatCount: activeLine ? Number(activeLine.todayRepeatCount || 0) : 0,
+      repeatCallerThreshold: activeLine ? Number(activeLine.repeatCallerThreshold || 2) : 2,
       callDuration: activeLine ? activeLine.callDuration : 0,
       callQuality: activeLine && activeLine.callStatus === "InCall" ? (activeLine.lastQosSnapshot || null) : null,
       isMuted: activeLine ? activeLine.isMuted : false,
@@ -3565,7 +3575,28 @@ class WebphoneManager {
         .then((qData) => {
           const activeLineObj = this.linesMap.get(lineId);
           if (!activeLineObj || !qData) return;
+          const resolvedRepCnt = Number(qData.today_repeat_count || 0);
+          const resolvedRepThr = Number(qData.repeat_caller_alarm_threshold || 2);
+          let metaChanged = false;
+          if (Number(activeLineObj.todayRepeatCount || 0) !== resolvedRepCnt || Number(activeLineObj.repeatCallerThreshold || 2) !== resolvedRepThr) {
+            activeLineObj.todayRepeatCount = resolvedRepCnt;
+            activeLineObj.repeatCallerThreshold = resolvedRepThr;
+            metaChanged = true;
+          }
           if (qData.is_queue_call) {
+            const resolvedMcdEnabled = Boolean(qData.max_call_duration_enabled);
+            const resolvedMcdSec = Number(qData.max_call_duration_seconds || 900);
+            const resolvedMcdWarn = qData.max_call_duration_warn_seconds !== undefined && qData.max_call_duration_warn_seconds !== null ? Number(qData.max_call_duration_warn_seconds) : 60;
+            if (
+              Boolean(activeLineObj.queueMaxCallDurationEnabled) !== resolvedMcdEnabled ||
+              Number(activeLineObj.queueMaxCallDurationSec || 0) !== resolvedMcdSec ||
+              Number(activeLineObj.queueMaxCallDurationWarnSec ?? 60) !== resolvedMcdWarn
+            ) {
+              activeLineObj.queueMaxCallDurationEnabled = resolvedMcdEnabled;
+              activeLineObj.queueMaxCallDurationSec = resolvedMcdSec;
+              activeLineObj.queueMaxCallDurationWarnSec = resolvedMcdWarn;
+              metaChanged = true;
+            }
             const resolvedQ = qData.show_queue_name ? String(qData.queue_name || "").trim() : "";
             const resolvedRawQ = String(qData.raw_queue_name || qData.queue_name || qData.queue_extension || parsedQueueName || "").trim();
             const resolvedAcw =
@@ -3606,7 +3637,11 @@ class WebphoneManager {
               activeLineObj.queueCallScriptEnabled = resolvedScriptEnabled;
               activeLineObj.queueCallScriptText = resolvedScriptText;
               this.syncLinesToState();
+            } else if (metaChanged) {
+              this.syncLinesToState();
             }
+          } else if (metaChanged) {
+            this.syncLinesToState();
           }
         })
         .catch(() => {});

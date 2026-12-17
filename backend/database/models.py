@@ -421,6 +421,11 @@ class PBXQueue(Base):
     max_wait_post_announcement_action = Column(String, default="hangup")
     max_wait_post_announcement_target = Column(String, default="")
 
+    # Max Active Call Duration (Maksimum Görüşme Süresi & WebPhone Uyarısı)
+    max_call_duration_enabled = Column(Boolean, default=False)
+    max_call_duration_seconds = Column(Integer, default=900)
+    max_call_duration_warn_seconds = Column(Integer, default=60)
+
     # Per-Queue Smart Callback (Otomatik Geri Arama)
     smart_callback_enabled = Column(Boolean, default=False)
     smart_callback_max_wait_seconds = Column(Integer, default=60)

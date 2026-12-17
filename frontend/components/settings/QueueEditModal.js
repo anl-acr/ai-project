@@ -132,6 +132,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
     // Max Wait Time Fallback Routing
     max_wait_time_enabled: false,
     max_wait_time: 120,
+    max_call_duration_enabled: false,
+    max_call_duration_seconds: 900,
+    max_call_duration_warn_seconds: 60,
     max_wait_destination_type: "",
     max_wait_destination_target: "",
     max_wait_post_announcement_action: "hangup",
@@ -537,6 +540,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           short_abandon_exclude_callback: queueData.short_abandon_exclude_callback !== false,
           call_script_enabled: Boolean(queueData.call_script_enabled),
           call_script_text: String(queueData.call_script_text || ""),
+          max_call_duration_enabled: Boolean(queueData.max_call_duration_enabled),
+          max_call_duration_seconds: Number(queueData.max_call_duration_seconds) >= 30 ? Number(queueData.max_call_duration_seconds) : 900,
+          max_call_duration_warn_seconds: queueData.max_call_duration_warn_seconds !== undefined && queueData.max_call_duration_warn_seconds !== null ? Number(queueData.max_call_duration_warn_seconds) : 60,
           survey_channel: queueData.survey_channel || "dtmf",
           survey_whatsapp_message: String(queueData.survey_whatsapp_message || ""),
           wallboard_alert_enabled: Boolean(queueData.wallboard_alert_enabled),
@@ -593,6 +599,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           short_abandon_exclude_callback: true,
           call_script_enabled: false,
           call_script_text: "",
+          max_call_duration_enabled: false,
+          max_call_duration_seconds: 900,
+          max_call_duration_warn_seconds: 60,
           wallboard_alert_enabled: false,
           wallboard_alert_channels: "both",
           wallboard_alert_min_sla_pct: 80,
@@ -721,6 +730,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           short_abandon_exclude_callback: formData.short_abandon_exclude_callback !== false,
           call_script_enabled: Boolean(formData.call_script_enabled),
           call_script_text: String(formData.call_script_text || ""),
+          max_call_duration_enabled: Boolean(formData.max_call_duration_enabled),
+          max_call_duration_seconds: Math.max(30, Math.min(14400, parseInt(formData.max_call_duration_seconds, 10) || 900)),
+          max_call_duration_warn_seconds: Math.max(0, Math.min(300, formData.max_call_duration_warn_seconds !== "" && formData.max_call_duration_warn_seconds !== null && formData.max_call_duration_warn_seconds !== undefined ? parseInt(formData.max_call_duration_warn_seconds, 10) : 60)),
           survey_channel: formData.survey_channel || "dtmf",
           survey_whatsapp_message: String(formData.survey_whatsapp_message || ""),
           wallboard_alert_enabled: Boolean(formData.wallboard_alert_enabled),
@@ -864,6 +876,13 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           className={"w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeTab === 'max_wait_time' ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
         >
           <Clock size={16} /> Maksimum Bekleme Süresi
+        </button>
+        <button 
+          type="button"
+          onClick={() => setActiveTab("max_call_duration")}
+          className={"w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeTab === 'max_call_duration' ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+        >
+          <AlertTriangle size={16} /> Maksimum Görüşme Süresi
         </button>
         <button 
           type="button"
@@ -2221,6 +2240,83 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
       </div>
     </div>
   );
+
+  const renderMaxCallDurationTab = () => {
+    const durSec = Math.max(30, parseInt(formData.max_call_duration_seconds, 10) || 900);
+    const durMin = Math.round(durSec / 60);
+    const warnSec = Math.max(0, parseInt(formData.max_call_duration_warn_seconds ?? 60, 10) || 0);
+    return (
+      <div className="p-6 space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300 overflow-y-auto max-h-[60vh]">
+        <div className="p-4 bg-slate-50/50 dark:bg-slate-800/20 rounded-2xl border border-slate-100 dark:border-slate-800/60 flex items-center justify-between gap-4">
+          <div>
+            <h4 className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-2">
+              <AlertTriangle size={16} className={text} />
+              Maksimum Görüşme Süresi & Otomatik Sonlandırma
+            </h4>
+            <p className="text-[10px] text-slate-500 mt-0.5">
+              Aktif konuşma süresi (yanıtlandıktan itibaren) belirlenen limiti aştığında çağrı santral tarafından otomatik olarak sonlandırılır.
+            </p>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              name="max_call_duration_enabled"
+              checked={Boolean(formData.max_call_duration_enabled)}
+              onChange={handleChange}
+              className="sr-only peer"
+            />
+            <div className={`w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
+          </label>
+        </div>
+
+        {formData.max_call_duration_enabled && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Maksimum Görüşme Süresi (Dakika)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={240}
+                value={durMin}
+                onChange={(e) => {
+                  const m = Math.max(1, Math.min(240, parseInt(e.target.value, 10) || 1));
+                  setFormData((prev) => ({ ...prev, max_call_duration_seconds: m * 60 }));
+                }}
+                placeholder="Örn: 15"
+                className={`w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white font-semibold`}
+              />
+              <p className="text-[10px] text-slate-500 mt-1">
+                Seçili değer: <strong>{durMin} dakika ({durSec} saniye)</strong>. Bekleme süresi bu süreye dahil değildir.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                Kapanmadan Önce Web Telefon Uyarısı (Saniye)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={300}
+                name="max_call_duration_warn_seconds"
+                value={warnSec}
+                onChange={handleChange}
+                placeholder="Örn: 60"
+                className={`w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white font-semibold`}
+              />
+              <p className="text-[10px] text-slate-500 mt-1">
+                {warnSec > 0
+                  ? `Çağrının kapanmasına ${warnSec} saniye kala temsilcinin Web Telefon ekranında geri sayımlı uyarı gösterilir.`
+                  : "0 girilirse önceden uyarı gösterilmez, süre dolunca doğrudan kapanır."}
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const renderMaxWaitTimeTab = () => (
     <div className="p-6 space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300 overflow-y-auto max-h-[60vh]">
@@ -5318,6 +5414,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             {activeTab === "auto_logout" && renderAutoLogoutTab()}
             {activeTab === "announcements" && renderAnnouncementsTab()}
             {activeTab === "max_wait_time" && renderMaxWaitTimeTab()}
+            {activeTab === "max_call_duration" && renderMaxCallDurationTab()}
             {activeTab === "ivr" && renderIvrTab()}
             {activeTab === "members" && renderMembersTab()}
             {activeTab === "missed_notify" && renderMissedNotifyTab()}

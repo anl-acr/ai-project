@@ -8,6 +8,7 @@ import {
   PhoneIncoming,
   PhoneOutgoing,
   PhoneMissed,
+  AlertTriangle,
   Mic,
   MicOff,
   Pause,
@@ -2799,6 +2800,14 @@ export default function AgentWebphoneTab({
                     </div>
                   </div>
 
+                  {/* Same-Day Repeat Caller Alert on Ringing */}
+                  {Number(wpState.todayRepeatCount || 0) >= Number(wpState.repeatCallerThreshold || 2) && (
+                    <div className="w-full max-w-xl mx-auto px-4 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 flex items-center justify-center gap-2 text-xs font-extrabold text-amber-800 dark:text-amber-200 animate-pulse">
+                      <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>Tekrar Arayan Müşteri! Bu numara bugün {wpState.todayRepeatCount}. kez arıyor.</span>
+                    </div>
+                  )}
+
                   {/* Queue Call Script Preview on Ringing */}
                   {wpState.queueCallScriptEnabled && String(wpState.queueCallScriptText || "").trim() && (
                     <div className={`w-full max-w-xl mx-auto p-3.5 rounded-2xl border ${borderLight} ${lightBg} text-left space-y-1.5`}>
@@ -2981,17 +2990,31 @@ export default function AgentWebphoneTab({
 
                   {/* Right Side: Prominent Live Call Timer + Primary Hangup Button */}
                   <div className="flex items-center gap-2.5 shrink-0">
-                    {callStatus === "InCall" && (
-                      <>
-                        <CallQualityIcon quality={wpState.callQuality} variant="surface" />
-                        <div className="h-11 px-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center gap-2">
-                          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                          <span className="font-mono text-base font-black tabular-nums text-emerald-700 dark:text-emerald-300">
-                            {formatDuration(callDuration)}
-                          </span>
-                        </div>
-                      </>
-                    )}
+                    {callStatus === "InCall" && (() => {
+                      const mcdOn = Boolean(wpState.queueMaxCallDurationEnabled) && Number(wpState.queueMaxCallDurationSec || 0) > 0;
+                      const mcdRem = mcdOn ? Math.max(0, Number(wpState.queueMaxCallDurationSec) - Number(callDuration || 0)) : null;
+                      const mcdWarn = mcdOn && Number(wpState.queueMaxCallDurationWarnSec ?? 60) > 0 && mcdRem <= Number(wpState.queueMaxCallDurationWarnSec ?? 60);
+                      return (
+                        <>
+                          <CallQualityIcon quality={wpState.callQuality} variant="surface" />
+                          <div className={`h-11 px-4 rounded-2xl border flex items-center gap-2 ${
+                            mcdWarn
+                              ? "bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 animate-pulse"
+                              : "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200/80 dark:border-emerald-800/60"
+                          }`}>
+                            <span className={`h-2 w-2 rounded-full animate-pulse ${mcdWarn ? "bg-rose-600" : "bg-emerald-500"}`} />
+                            <span className={`font-mono text-base font-black tabular-nums ${mcdWarn ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"}`}>
+                              {formatDuration(callDuration)}
+                            </span>
+                            {mcdOn && (
+                              <span className={`text-[10px] font-bold font-mono ${mcdWarn ? "text-rose-600 dark:text-rose-300" : "text-emerald-600/80 dark:text-emerald-400/80"}`}>
+                                / {formatDuration(Number(wpState.queueMaxCallDurationSec))}
+                              </span>
+                            )}
+                          </div>
+                        </>
+                      );
+                    })()}
                     <button
                       type="button"
                       onClick={() => handleHangup()}
@@ -3003,6 +3026,34 @@ export default function AgentWebphoneTab({
                     </button>
                   </div>
                 </div>
+
+                {/* Max Call Duration Warning Banner */}
+                {callStatus === "InCall" && Boolean(wpState.queueMaxCallDurationEnabled) && Number(wpState.queueMaxCallDurationSec || 0) > 0 && (() => {
+                  const mcdRem = Math.max(0, Number(wpState.queueMaxCallDurationSec) - Number(callDuration || 0));
+                  const warnThr = Number(wpState.queueMaxCallDurationWarnSec ?? 60);
+                  if (warnThr <= 0 || mcdRem > warnThr) return null;
+                  return (
+                    <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0 animate-pulse">
+                      <div className="flex items-center gap-2 text-xs font-extrabold text-rose-800 dark:text-rose-200">
+                        <AlertTriangle size={16} className="text-rose-600 dark:text-rose-400 shrink-0" />
+                        <span>
+                          {mcdRem > 0
+                            ? `Maksimum görüşme süresinin dolmasına ${mcdRem} saniye kaldı! Çağrı otomatik olarak sonlanacaktır.`
+                            : "Maksimum görüşme süresi doldu! Çağrı sonlandırılıyor..."}
+                        </span>
+                      </div>
+                      <span className="font-mono text-sm font-black text-rose-700 dark:text-rose-300 shrink-0">{mcdRem} sn</span>
+                    </div>
+                  );
+                })()}
+
+                {/* Same-Day Repeat Caller Alert Banner */}
+                {Number(wpState.todayRepeatCount || 0) >= Number(wpState.repeatCallerThreshold || 2) && (
+                  <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 px-4 py-2 flex items-center gap-2 text-xs font-extrabold text-amber-800 dark:text-amber-200 shrink-0">
+                    <AlertTriangle size={15} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>Tekrar Arayan Müşteri: Bu numara bugün {wpState.todayRepeatCount}. kez arıyor.</span>
+                  </div>
+                )}
 
                 {/* Per-Queue Dynamic Call Script Card (Temsilci Konuşma Metni) */}
                 {wpState.queueCallScriptEnabled && String(wpState.queueCallScriptText || "").trim() && (

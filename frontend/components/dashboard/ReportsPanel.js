@@ -15046,6 +15046,104 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         </div>
                       </div>
 
+                      {/* Günlük IVR Tuşlama Sütunları & Aynı Gün Tekrar Arama Analizi */}
+                      {(() => {
+                        const dayMap = {};
+                        const digitSet = new Set(["1", "2", "3"]);
+                        const allCallerDayCounts = {};
+                        (filteredCalls || []).forEach((c) => {
+                          const rawDt = String(c?.start_time || c?.timestamp || "").slice(0, 10);
+                          if (!rawDt) return;
+                          const cDig = String(c?.caller_number || "").replace(/\D/g, "");
+                          const cKey = cDig.length >= 10 ? cDig.slice(-10) : cDig;
+                          if (cKey.length >= 7) {
+                            const cdKey = `${rawDt}|${cKey}`;
+                            allCallerDayCounts[cdKey] = (allCallerDayCounts[cdKey] || 0) + 1;
+                          }
+                          let evs = c?.ivr_events;
+                          if (typeof evs === "string") {
+                            try { evs = JSON.parse(evs); } catch (_) { evs = []; }
+                          }
+                          if (!Array.isArray(evs) || evs.length === 0) return;
+                          if (!dayMap[rawDt]) {
+                            dayMap[rawDt] = { date: rawDt, counts: {}, callersByDigit: {}, callers12: new Set() };
+                          }
+                          evs.forEach((ev) => {
+                            const d = String(ev?.digit ?? ev?.dtmf ?? "").trim();
+                            if (!d || !/^[0-9*#]$/.test(d)) return;
+                            digitSet.add(d);
+                            dayMap[rawDt].counts[d] = (dayMap[rawDt].counts[d] || 0) + 1;
+                            if (cKey.length >= 7) {
+                              if (!dayMap[rawDt].callersByDigit[d]) dayMap[rawDt].callersByDigit[d] = new Set();
+                              dayMap[rawDt].callersByDigit[d].add(cKey);
+                              if (d === "1" || d === "2") dayMap[rawDt].callers12.add(cKey);
+                            }
+                          });
+                        });
+                        const digitCols = Array.from(digitSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+                        const dayRows = Object.values(dayMap).sort((a, b) => b.date.localeCompare(a.date));
+                        return (
+                          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shrink-0">
+                            <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                              <div>
+                                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                                  Günlük IVR Tuşlama Sütunları &amp; Aynı Gün Tekrar Arama Oranı
+                                </h4>
+                                <p className="text-[10px] text-slate-500 mt-0.5">
+                                  Her tuşlama için ayrı sütun ve özellikle 1 / 2 tuşlayan müşterilerin gün içinde birden fazla arama adedi ile yüzdesi.
+                                </p>
+                              </div>
+                            </div>
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-xs text-left">
+                                <thead className="bg-slate-50 dark:bg-slate-800/60 text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400">
+                                  <tr>
+                                    <th className="px-4 py-2.5">Tarih</th>
+                                    {digitCols.map((d) => (
+                                      <th key={d} className="px-3 py-2.5 text-center">Tuş {d}</th>
+                                    ))}
+                                    <th className="px-3 py-2.5 text-center">Tuş 1/2 Tekil</th>
+                                    <th className="px-3 py-2.5 text-center">Aynı Gün Tekrar (1/2)</th>
+                                    <th className="px-3 py-2.5 text-center">Tekrar % (1/2)</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                  {dayRows.length === 0 ? (
+                                    <tr>
+                                      <td colSpan={digitCols.length + 4} className="px-4 py-6 text-center text-slate-400 text-xs">
+                                        Seçili aralıkta günlük IVR tuşlama kaydı bulunmuyor.
+                                      </td>
+                                    </tr>
+                                  ) : dayRows.map((row) => {
+                                    const uniq12 = row.callers12.size;
+                                    let rep12 = 0;
+                                    row.callers12.forEach((ck) => {
+                                      if ((allCallerDayCounts[`${row.date}|${ck}`] || 0) > 1) rep12 += 1;
+                                    });
+                                    const repPct = uniq12 > 0 ? ((rep12 / uniq12) * 100).toFixed(1) : "0.0";
+                                    return (
+                                      <tr key={row.date} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                                        <td className="px-4 py-2.5 font-bold font-mono text-slate-800 dark:text-white whitespace-nowrap">{row.date}</td>
+                                        {digitCols.map((d) => (
+                                          <td key={d} className="px-3 py-2.5 text-center font-mono font-bold text-slate-700 dark:text-slate-200">
+                                            {row.counts[d] || 0}
+                                          </td>
+                                        ))}
+                                        <td className="px-3 py-2.5 text-center font-mono font-semibold text-slate-700 dark:text-slate-200">{uniq12}</td>
+                                        <td className="px-3 py-2.5 text-center font-mono font-bold text-amber-600 dark:text-amber-400">{rep12}</td>
+                                        <td className="px-3 py-2.5 text-center font-mono font-extrabold">
+                                          <span className={text}>%{repPct}</span>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 shrink-0">
                         {/* Digit Usage & Drop Distribution Visual Card */}
                         <div className={"lg:col-span-1 rounded-2xl p-5 border flex flex-col gap-4 " + borderLight + " " + lightBg}>

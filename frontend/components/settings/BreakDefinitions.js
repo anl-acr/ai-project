@@ -29,17 +29,51 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
   const [customColor, setCustomColor] = useState("");
   const [maxDurationMinutes, setMaxDurationMinutes] = useState(0);
   const [dailyQuotaMinutes, setDailyQuotaMinutes] = useState(0);
+  const [countsAsBreak, setCountsAsBreak] = useState(true);
+  const [dailyPoolMinutes, setDailyPoolMinutes] = useState(0);
+  const [poolSaving, setPoolSaving] = useState(false);
+  const [poolSaved, setPoolSaved] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState("");
   const [editColor, setEditColor] = useState("");
   const [editMaxDuration, setEditMaxDuration] = useState(0);
   const [editDailyQuota, setEditDailyQuota] = useState(0);
+  const [editCountsAsBreak, setEditCountsAsBreak] = useState(true);
 
   const API_BASE = `${window.location.protocol}//${backendHost}`;
 
   useEffect(() => {
     fetchBreaks();
+    fetch(`${API_BASE}/api/settings/breaks/policy`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && data.daily_pool_minutes !== undefined) {
+          setDailyPoolMinutes(Number(data.daily_pool_minutes) || 0);
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const handleSavePool = async () => {
+    setPoolSaving(true);
+    try {
+      const val = Math.max(0, Math.min(720, parseInt(dailyPoolMinutes, 10) || 0));
+      const res = await fetch(`${API_BASE}/api/settings/breaks/policy`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ daily_pool_minutes: val })
+      });
+      if (res.ok) {
+        setDailyPoolMinutes(val);
+        setPoolSaved(true);
+        setTimeout(() => setPoolSaved(false), 3000);
+      }
+    } catch (err) {
+      console.error("Mola havuzu kaydedilemedi:", err);
+    } finally {
+      setPoolSaving(false);
+    }
+  };
 
   const fetchBreaks = () => {
     setLoading(true);
@@ -81,7 +115,8 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
       name: name.trim(),
       color: chosenColor,
       max_duration_minutes: Math.max(0, parseInt(maxDurationMinutes, 10) || 0),
-      daily_quota_minutes: Math.max(0, parseInt(dailyQuotaMinutes, 10) || 0)
+      daily_quota_minutes: Math.max(0, parseInt(dailyQuotaMinutes, 10) || 0),
+      counts_as_break: Boolean(countsAsBreak)
     };
 
     const newBreaksList = [...breaks, newBreak];
@@ -90,6 +125,7 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
     setCustomColor("");
     setMaxDurationMinutes(0);
     setDailyQuotaMinutes(0);
+    setCountsAsBreak(true);
     handleSaveAll(newBreaksList);
   };
 
@@ -112,6 +148,7 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
     setEditColor(b.color);
     setEditMaxDuration(b.max_duration_minutes || 0);
     setEditDailyQuota(b.daily_quota_minutes || 0);
+    setEditCountsAsBreak(b.counts_as_break !== false);
   };
 
   const cancelEdit = () => {
@@ -131,7 +168,8 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
           name: editName.trim(),
           color: editColor,
           max_duration_minutes: Math.max(0, parseInt(editMaxDuration, 10) || 0),
-          daily_quota_minutes: Math.max(0, parseInt(editDailyQuota, 10) || 0)
+          daily_quota_minutes: Math.max(0, parseInt(editDailyQuota, 10) || 0),
+          counts_as_break: Boolean(editCountsAsBreak)
         };
       }
       return b;
@@ -144,17 +182,45 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
   return (
     <div className="w-full space-y-6">
       {/* Title Card */}
-      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm">
+      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className={`p-2.5 ${lightBg} ${text} rounded-xl`}>
             <Coffee size={20} />
           </div>
           <div>
-            <h3 className="font-bold text-sm text-slate-800 dark:text-white uppercase tracking-wider">MOLA TANIMLARI YAPILANDIRMASI</h3>
+            <h3 className="font-bold text-sm text-slate-800 dark:text-white uppercase tracking-wider">MOLA TANIMLARI &amp; AUX STATÜLERİ</h3>
             <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Müşteri temsilcilerinin mola durumlarını, tek seferlik mola süre sınırlarını ve günlük kota limitlerini belirleyin.
+              Temsilci mola/statü tiplerini, tek seferlik sınırları, günlük kotaları ve ortak mola havuzuna dahil olup olmayacağını yönetin.
             </p>
           </div>
+        </div>
+        <div className={`flex flex-wrap items-center gap-2.5 p-3 rounded-xl border ${borderLight} ${lightBg}`}>
+          <div>
+            <label className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Günlük Ortak Mola Havuzu (Dk)
+            </label>
+            <span className="text-[9px] text-slate-500 dark:text-slate-400">
+              0 = Kapalı • Dolunca yönetici onayına düşer
+            </span>
+          </div>
+          <input
+            type="number"
+            min={0}
+            max={720}
+            value={dailyPoolMinutes}
+            onChange={(e) => setDailyPoolMinutes(e.target.value)}
+            placeholder="90"
+            className={`w-20 text-xs font-mono font-bold px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+          />
+          <button
+            type="button"
+            onClick={handleSavePool}
+            disabled={poolSaving}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white ${bg} ${hover} shadow-sm transition-all disabled:opacity-50`}
+          >
+            <Save size={13} />
+            <span>{poolSaved ? "Kaydedildi" : "Kaydet"}</span>
+          </button>
         </div>
       </div>
 
@@ -208,6 +274,23 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
                 <span className="text-[9px] text-slate-400">0 = Sınırsız (Kota engeli)</span>
               </div>
             </div>
+
+            <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={countsAsBreak}
+                onChange={(e) => setCountsAsBreak(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300"
+              />
+              <div>
+                <span className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                  Mola Kotasına &amp; Toplamına Dahil Et
+                </span>
+                <span className="block text-[9px] text-slate-400 leading-snug">
+                  Yemek / İhtiyaç gibi gerçek molalarda açık bırakın. İşlem, Eğitim, Toplantı gibi iş içi (AUX) statülerde kapatın.
+                </span>
+              </div>
+            </label>
 
             <div>
               <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
@@ -322,6 +405,14 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
                             className="w-16 text-xs px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100"
                           />
                         </div>
+                        <label className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer whitespace-nowrap">
+                          <input
+                            type="checkbox"
+                            checked={editCountsAsBreak}
+                            onChange={(e) => setEditCountsAsBreak(e.target.checked)}
+                          />
+                          <span>Mola Havuzu</span>
+                        </label>
                         <div className="flex items-center gap-2">
                           <input
                             type="color"
@@ -361,6 +452,13 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
                               Günlük Kota: {b.daily_quota_minutes} dk
                             </span>
                           )}
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                            b.counts_as_break !== false
+                              ? `${lightBg} ${lightText} ${borderLight}`
+                              : "bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-slate-700"
+                          }`}>
+                            {b.counts_as_break !== false ? "Mola Havuzu" : "İş İçi / AUX"}
+                          </span>
                         </div>
                         <div className="flex items-center gap-1">
                           <button

@@ -854,6 +854,23 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
       if ((data.daily_volume || []).length > 0) {
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.daily_volume), "Gunluk Hacim");
       }
+      if ((data.customer_wait_rows || []).length > 0) {
+        XLSX.utils.book_append_sheet(
+          wb,
+          XLSX.utils.json_to_sheet(
+            data.customer_wait_rows.map((c) => ({
+              "Musteri Numarasi": c.caller_number,
+              "Cagri Adedi": c.call_count,
+              "Cevaplanan": c.answered_count,
+              "Terk": c.abandoned_count,
+              "Toplam Bekleme (dk)": c.total_wait_minutes,
+              "Ort. Bekleme (sn)": c.avg_wait_seconds,
+              "Maks. Bekleme (sn)": c.max_wait_seconds,
+            }))
+          ),
+          "Musteri Bazli Bekleme"
+        );
+      }
       if ((data.weekly_volume || []).length > 0) {
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.weekly_volume), "Haftalik Hacim");
       }
@@ -1594,10 +1611,12 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                 </SubTabButton>
               </div>
 
-              {activeSubView === "primary" ? (
+              {activeSubView === "primary" ? (() => {
+                const breakCols = Array.isArray(data?.break_columns) ? data.break_columns : [];
+                return (
                 <DataTable
                   ariaLabel="Temsilci Puantaj ve Vardiya Uyumu Tablosu"
-                  headers={["Temsilci", "Planlı Vardiya", "İlk Giriş", "Son Çıkış", "Oturum Süresi", "Geç / Erken", "Kesinti", "Hazır Süre", "Mola (Top.)", "ACW", "Occupancy", "Utilization", "Adherence %", "Mola Dağılımı"]}
+                  headers={["Temsilci", "Planlı Vardiya", "İlk Giriş", "Son Çıkış", "Oturum Süresi", "Geç / Erken", "Kesinti", "Hazır Süre", "Mola Havuzu", "İş İçi / AUX", ...breakCols, "ACW", "İlk Kapatan (Agent)", "Red / Cevapsız", "Occupancy", "Utilization", "Adherence %"]}
                   rows={(data?.agents || []).filter((r) => matchSearch(r, ["extension", "agent_name", "break_summary", "planned_shift"]))}
                   renderRow={(r) => (
                     <tr key={r.extension} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
@@ -1638,12 +1657,30 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                       </td>
                       <td className="px-4 py-3 text-emerald-700 dark:text-emerald-400 font-semibold whitespace-nowrap">{formatDuration(r.ready_seconds || 0)}</td>
                       <td className="px-4 py-3 font-semibold whitespace-nowrap">
-                        {formatDuration(r.total_break_seconds)}
+                        {formatDuration(r.pool_break_seconds ?? r.total_break_seconds ?? 0)}
                         <div className="text-[10px] text-slate-400 font-normal">
-                          {r.break_count} kez{r.overlimit_count > 0 ? ` • ${r.overlimit_count} aşım` : ""}
+                          {r.overlimit_count > 0 ? `${r.overlimit_count} aşım` : `${r.break_count} kez`}
                         </div>
                       </td>
+                      <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        {formatDuration(r.aux_break_seconds || 0)}
+                      </td>
+                      {breakCols.map((bc) => (
+                        <td key={bc} className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap font-mono">
+                          {formatDuration((r.break_breakdown || {})[bc] || 0)}
+                        </td>
+                      ))}
                       <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{formatDuration(r.acw_seconds || 0)}</td>
+                      <td className="px-4 py-3 text-center font-bold whitespace-nowrap">
+                        <span className={(r.agent_first_hangup_count || 0) > 0 ? "text-amber-600 dark:text-amber-400" : "text-slate-400"}>
+                          {r.agent_first_hangup_count || 0}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center font-bold whitespace-nowrap">
+                        <span className={(r.rejected_or_missed_count || 0) > 0 ? "text-rose-600 dark:text-rose-400" : "text-slate-400"}>
+                          {r.rejected_or_missed_count || 0}
+                        </span>
+                      </td>
                       <td className="px-4 py-3">
                         <span className={`font-bold ${text}`}>%{r.occupancy_pct}</span>
                       </td>
@@ -1663,13 +1700,11 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                           %{r.adherence_pct ?? 100}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-[11px] text-slate-500 dark:text-slate-400 max-w-xs truncate" title={r.break_summary}>
-                        {r.break_summary}
-                      </td>
                     </tr>
                   )}
                 />
-              ) : activeSubView === "sessions" ? (
+                );
+              })() : activeSubView === "sessions" ? (
                 <DataTable
                   ariaLabel="Temsilci Giriş-Çıkış ve Oturum Kesinti Kayıtları"
                   headers={["Temsilci", "Giriş Saati", "Çıkış Saati", "Oturum Süresi", "Çıkış Nedeni", "Kesinti", "IP Adresi"]}
@@ -2300,6 +2335,9 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                 <SubTabButton active={activeSubView === "weekly"} onClick={() => setActiveSubView("weekly")} bg={bg}>
                   Haftalık Çağrı Hacmi ({(data?.weekly_volume || []).length})
                 </SubTabButton>
+                <SubTabButton active={activeSubView === "customers"} onClick={() => setActiveSubView("customers")} bg={bg}>
+                  Müşteri Bazlı Bekleme ({(data?.customer_wait_rows || []).length})
+                </SubTabButton>
               </div>
 
               {activeSubView === "primary" ? (
@@ -2343,6 +2381,24 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                       <td className="px-4 py-3 text-rose-500 font-semibold">{r.abandoned}</td>
                       <td className="px-4 py-3 font-bold">%{r.answer_rate_pct}</td>
                       <td className="px-4 py-3"><span className={`font-extrabold ${text}`}>%{r.sla_pct}</span></td>
+                    </tr>
+                  )}
+                />
+              ) : activeSubView === "customers" ? (
+                <DataTable
+                  ariaLabel="Müşteri Bazlı Bekleme Süresi Tablosu"
+                  headers={["Müşteri Numarası", "Çağrı Adedi", "Cevaplanan", "Terk", "Toplam Bekleme", "Ort. Bekleme", "Maks. Bekleme", "Toplam Konuşma"]}
+                  rows={(data?.customer_wait_rows || []).filter((r) => matchSearch(r, ["caller_number"]))}
+                  renderRow={(r) => (
+                    <tr key={r.caller_number} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                      <td className="px-4 py-3 font-bold font-mono text-slate-800 dark:text-white whitespace-nowrap">{r.caller_number}</td>
+                      <td className="px-4 py-3 font-bold">{r.call_count}</td>
+                      <td className="px-4 py-3 text-emerald-600 dark:text-emerald-400 font-semibold">{r.answered_count}</td>
+                      <td className="px-4 py-3 text-rose-500 font-semibold">{r.abandoned_count}</td>
+                      <td className="px-4 py-3 font-bold text-slate-800 dark:text-white whitespace-nowrap">{formatDuration(r.total_wait_seconds || 0)}</td>
+                      <td className="px-4 py-3 font-semibold whitespace-nowrap"><span className={text}>{formatDuration(Math.round(r.avg_wait_seconds || 0))}</span></td>
+                      <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{formatDuration(r.max_wait_seconds || 0)}</td>
+                      <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{formatDuration(r.total_talk_seconds || 0)}</td>
                     </tr>
                   )}
                 />

@@ -1194,6 +1194,7 @@ class BreakSchema(BaseModel):
     color: str
     max_duration_minutes: Optional[int] = 0
     daily_quota_minutes: Optional[int] = 0
+    counts_as_break: Optional[bool] = True
 
 class LocationSchema(BaseModel):
     id: Optional[str] = None
@@ -9109,8 +9110,10 @@ same => n,NoOp(Kuyruk Temsilcisi Eszamanli Caldiriliyor [WebPhone + SIP Cihazlar
 same => n,Set(DR_Q_RES=${{CURL(http://{backend_host}/api/calls/resolve_ring_profile?call_id=${{URIENCODE(${{CALL_UUID}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&callee=${{URIENCODE(${{EXTEN}})}}&queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}}&source=queue)}})
 same => n,Set(DR_Q_TOK=${{CUT(DR_Q_RES,|,1)}})
 same => n,Set(DR_Q_BC=${{CUT(DR_Q_RES,|,2)}})
+same => n,Set(DR_Q_MCD=${{CUT(DR_Q_RES,|,3)}})
 same => n,Set(DR_Q_OPT=${{IF($["${{DR_Q_TOK}}" != "" & "${{DR_Q_TOK}}" != "NONE"]?b(apply-distinctive-ring^s^1(${{DR_Q_TOK}},${{DR_Q_BC}})):)}})
-same => n,Dial(${{MULTI_DIAL_STR}},,tTg${{DR_Q_OPT}})
+same => n,Set(DR_Q_LOPT=${{IF($["${{DR_Q_MCD}}" != "" & "${{DR_Q_MCD}}" != "0"]?L(${{DR_Q_MCD}}):)}})
+same => n,Dial(${{MULTI_DIAL_STR}},,tTg${{DR_Q_OPT}}${{DR_Q_LOPT}})
 same => n,Hangup()
 same => n(ag_unavailable),Hangup(20)
 
@@ -14255,6 +14258,36 @@ async def control_dialer(payload: DialerControlPayload, user_info: dict = Depend
             
     return {"status": "success", "state": DIALER_STATE}
 
+@app.get("/api/settings/breaks/policy")
+@app.get("/settings/breaks/policy")
+async def get_break_policy_endpoint(user_info: dict = Depends(get_user_info)):
+    target_tenant = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    if is_global_tenant(target_tenant):
+        target_tenant = "tenant-default"
+    policies = settings_db.get("break_policies") if isinstance(settings_db.get("break_policies"), dict) else {}
+    pol = policies.get(target_tenant) if isinstance(policies.get(target_tenant), dict) else {}
+    return {
+        "daily_pool_minutes": max(0, int(pol.get("daily_pool_minutes") or 0)),
+        "pool_enforced": max(0, int(pol.get("daily_pool_minutes") or 0)) > 0,
+    }
+
+
+@app.post("/api/settings/breaks/policy")
+@app.post("/settings/breaks/policy")
+async def save_break_policy_endpoint(payload: dict = Body(...), user_info: dict = Depends(get_user_info)):
+    target_tenant = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    if is_global_tenant(target_tenant):
+        target_tenant = "tenant-default"
+    pool_min = max(0, min(720, int(payload.get("daily_pool_minutes") or 0)))
+    policies = settings_db.get("break_policies")
+    if not isinstance(policies, dict):
+        policies = {}
+    policies[target_tenant] = {"daily_pool_minutes": pool_min}
+    settings_db["break_policies"] = policies
+    save_settings(settings_db)
+    return {"status": "success", "daily_pool_minutes": pool_min, "pool_enforced": pool_min > 0}
+
+
 @app.get("/api/settings/breaks")
 @app.get("/settings/breaks")
 async def get_breaks_endpoint(user_info: dict = Depends(get_user_info)):
@@ -15172,7 +15205,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.72"
+CURRENT_SYSTEM_VERSION = "v3.16.73"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -16057,6 +16090,66 @@ async def update_agent_status_endpoint(
                         },
                     )
 
+            # 1b. Check Shared Daily Break Pool (e.g. İhtiyaç + Yemek = 90 dk) for counts_as_break=True statuses
+            if user_id_str or ext_str:
+                _eff_tid_bp = str((user_info.get("tenant_id") if isinstance(user_info, dict) else None) or "tenant-default").strip() or "tenant-default"
+                if is_global_tenant(_eff_tid_bp):
+                    _eff_tid_bp = "tenant-default"
+                _bp_map = settings.get("break_policies") if isinstance(settings.get("break_policies"), dict) else {}
+                _bp_cfg = _bp_map.get(_eff_tid_bp) if isinstance(_bp_map.get(_eff_tid_bp), dict) else {}
+                _pool_min = max(0, int(_bp_cfg.get("daily_pool_minutes") or 0))
+                _brk_cfg_match = next(
+                    (
+                        b_c for b_c in (settings.get("breaks") or [])
+                        if isinstance(b_c, dict)
+                        and _tenant_owns_record(b_c.get("tenant_id"), _eff_tid_bp)
+                        and (str(b_c.get("name", "")).strip().lower() == brk_name.lower() or (brk_payload.get("id") and b_c.get("id") == brk_payload.get("id")))
+                    ),
+                    None,
+                )
+                _this_counts_as_break = True if _brk_cfg_match is None else (_brk_cfg_match.get("counts_as_break") is not False)
+                if _pool_min > 0 and _this_counts_as_break:
+                    _excluded_names = {
+                        str(b_c.get("name", "")).strip().lower()
+                        for b_c in (settings.get("breaks") or [])
+                        if isinstance(b_c, dict)
+                        and _tenant_owns_record(b_c.get("tenant_id"), _eff_tid_bp)
+                        and b_c.get("counts_as_break") is False
+                    }
+                    _q_conds_p = []
+                    if user_id_str:
+                        _q_conds_p.append(AgentBreakLog.user_id == user_id_str)
+                    if ext_str:
+                        _q_conds_p.append(AgentBreakLog.extension == ext_str)
+                    _stmt_pool = select(AgentBreakLog).where(
+                        AgentBreakLog.start_time >= today_start_utc,
+                        or_(*_q_conds_p),
+                    )
+                    _res_pool = await db.execute(_stmt_pool)
+                    _pool_used_sec = 0
+                    for _pl in _res_pool.scalars().all():
+                        _pl_nm = str(_pl.break_name or "").strip().lower()
+                        if not _pl_nm or _pl_nm.startswith("__") or _pl_nm in _excluded_names:
+                            continue
+                        if _pl.end_time:
+                            _pool_used_sec += int(_pl.duration_seconds or max(0, (_pl.end_time - _pl.start_time).total_seconds()))
+                        else:
+                            _pool_used_sec += max(0, int((now_utc - _pl.start_time.replace(tzinfo=None)).total_seconds()))
+                    if _pool_used_sec >= _pool_min * 60:
+                        _pool_used_min = round(_pool_used_sec / 60, 1)
+                        return JSONResponse(
+                            status_code=400,
+                            content={
+                                "detail": f"Günlük ortak mola havuzunuz ({_pool_min} dk) dolmuştur (Bugün kullanılan: {_pool_used_min} dk). Ek mola için yönetici onayı gereklidir.",
+                                "can_request_approval": True,
+                                "reason_type": "daily_quota_exceeded",
+                                "pool_quota": True,
+                                "queue_name": "",
+                                "used_minutes": _pool_used_min,
+                                "quota_minutes": _pool_min,
+                            },
+                        )
+
             # 2. Check Queue Max Concurrent Breaks
             try:
                 res_q = await db.execute(select(PBXQueue))
@@ -16719,8 +16812,24 @@ async def resolve_call_ring_profile_endpoint(
     from backend.services.pbx_enterprise_features import resolve_distinctive_ring_profile
     pbx_settings = settings_db.get("pbx", {}) if isinstance(settings_db.get("pbx"), dict) else {}
     dr_cfg = pbx_settings.get("distinctive_ring")
+
+    # Resolve per-queue max active call duration (ms) for Asterisk Dial L() option
+    max_call_dur_ms = 0
+    if queue_ext:
+        q_s_mcd = str(queue_ext).strip()
+        q_src_list = list(settings_db.get("queues") or [])
+        for q_obj in q_src_list:
+            if isinstance(q_obj, dict) and str(q_obj.get("extension") or q_obj.get("id") or "").strip() == q_s_mcd:
+                if q_obj.get("max_call_duration_enabled"):
+                    try:
+                        _sec_v = max(30, min(14400, int(q_obj.get("max_call_duration_seconds") or 900)))
+                        max_call_dur_ms = _sec_v * 1000
+                    except Exception:
+                        max_call_dur_ms = 0
+                break
+
     if not isinstance(dr_cfg, dict) or not dr_cfg.get("enabled"):
-        return PlainTextResponse("NONE|")
+        return PlainTextResponse(f"NONE||{max_call_dur_ms}" if max_call_dur_ms else "NONE|")
 
     explicit_profile = ""
     src_type = str(source or "").strip().lower()
@@ -16794,8 +16903,8 @@ async def resolve_call_ring_profile_endpoint(
         caller_number=caller_s,
     )
     if not res.get("active"):
-        return PlainTextResponse("NONE|")
-    return PlainTextResponse(f"{res['alert_token']}|{res['bellcore']}")
+        return PlainTextResponse(f"NONE||{max_call_dur_ms}" if max_call_dur_ms else "NONE|")
+    return PlainTextResponse(f"{res['alert_token']}|{res['bellcore']}|{max_call_dur_ms}" if max_call_dur_ms else f"{res['alert_token']}|{res['bellcore']}")
 
 
 @app.get("/api/settings/numbering-plan")
@@ -49525,7 +49634,16 @@ async def get_agent_stats(
     break_colors = {
         str(b.get("name", "")).strip().lower(): (b.get("color") or "#f59e0b")
         for b in settings_all.get("breaks", [])
+        if isinstance(b, dict)
     }
+    break_counts_map = {
+        str(b.get("name", "")).strip().lower(): (b.get("counts_as_break") is not False)
+        for b in settings_all.get("breaks", [])
+        if isinstance(b, dict) and _tenant_owns_record(b.get("tenant_id"), caller_tid)
+    }
+    _bp_all_st = settings_all.get("break_policies") if isinstance(settings_all.get("break_policies"), dict) else {}
+    _eff_tid_st = "tenant-default" if is_global_tenant(caller_tid) else caller_tid
+    daily_pool_minutes = max(0, int((_bp_all_st.get(_eff_tid_st) or {}).get("daily_pool_minutes") or 0))
 
     for b_log in today_breaks:
         if str(b_log.break_name or "").startswith("__"):
@@ -49572,29 +49690,46 @@ async def get_agent_stats(
             })
 
     break_details = []
-    total_break_minutes = int(round(total_break_seconds / 60.0))
-    if total_break_seconds > 0 and total_break_minutes == 0:
-        total_break_minutes = 1
+    pool_break_seconds = 0.0
+    aux_break_seconds = 0.0
 
     for b_name, sec in break_dict.items():
         mins = int(round(sec / 60.0))
         if sec > 0 and mins == 0:
             mins = 1
+        c_as_brk = break_counts_map.get(b_name.strip().lower(), True)
+        if c_as_brk:
+            pool_break_seconds += sec
+        else:
+            aux_break_seconds += sec
         break_details.append({
             "name": b_name,
             "color": break_colors.get(b_name.lower(), "#f59e0b"),
             "minutes": mins,
             "seconds": int(round(sec)),
             "count": break_count_dict.get(b_name, 1),
-            "is_active": b_name in break_active_set
+            "is_active": b_name in break_active_set,
+            "counts_as_break": c_as_brk,
         })
+
+    # Agent's "Toplam Mola" strictly reflects counts_as_break=True statuses (e.g. İhtiyaç + Yemek)
+    pool_break_minutes = int(round(pool_break_seconds / 60.0))
+    if pool_break_seconds > 0 and pool_break_minutes == 0:
+        pool_break_minutes = 1
+    aux_break_minutes = int(round(aux_break_seconds / 60.0))
+    if aux_break_seconds > 0 and aux_break_minutes == 0:
+        aux_break_minutes = 1
 
     return {
         "inbound": inbound_count,
         "outbound": outbound_count,
         "missed": missed_count,
-        "break_minutes": total_break_minutes,
-        "break_seconds": int(round(total_break_seconds)),
+        "break_minutes": pool_break_minutes,
+        "break_seconds": int(round(pool_break_seconds)),
+        "aux_break_minutes": aux_break_minutes,
+        "aux_break_seconds": int(round(aux_break_seconds)),
+        "all_status_seconds": int(round(total_break_seconds)),
+        "daily_pool_minutes": daily_pool_minutes,
         "active_break": active_break_info,
         "break_details": break_details,
         "break_logs": break_logs_list
@@ -57355,6 +57490,9 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS all_busy_destination_target VARCHAR DEFAULT '';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_time_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_time INTEGER DEFAULT 120;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_call_duration_enabled BOOLEAN DEFAULT FALSE;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_call_duration_seconds INTEGER DEFAULT 900;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_call_duration_warn_seconds INTEGER DEFAULT 60;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_destination_type VARCHAR DEFAULT '';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_destination_target VARCHAR DEFAULT '';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS notify_missed_calls BOOLEAN DEFAULT FALSE;",
@@ -60964,6 +61102,18 @@ async def new_save_queues_endpoint(payload: Union[List[Dict[str, Any]], Dict[str
                     filtered_data["short_abandon_enabled"] = bool(filtered_data.get("short_abandon_enabled"))
                 if "short_abandon_exclude_callback" in filtered_data:
                     filtered_data["short_abandon_exclude_callback"] = bool(filtered_data.get("short_abandon_exclude_callback"))
+                if "max_call_duration_enabled" in filtered_data:
+                    filtered_data["max_call_duration_enabled"] = bool(filtered_data.get("max_call_duration_enabled"))
+                if "max_call_duration_seconds" in filtered_data and filtered_data.get("max_call_duration_seconds") is not None:
+                    try:
+                        filtered_data["max_call_duration_seconds"] = max(30, min(14400, int(filtered_data.get("max_call_duration_seconds") or 900)))
+                    except Exception:
+                        filtered_data["max_call_duration_seconds"] = 900
+                if "max_call_duration_warn_seconds" in filtered_data and filtered_data.get("max_call_duration_warn_seconds") is not None:
+                    try:
+                        filtered_data["max_call_duration_warn_seconds"] = max(0, min(300, int(filtered_data.get("max_call_duration_warn_seconds") or 60)))
+                    except Exception:
+                        filtered_data["max_call_duration_warn_seconds"] = 60
                 q_name = data.get("name") or "Kuyruk"
                 q_ext = data.get("extension") or data.get("queue_number") or ""
 
@@ -61958,6 +62108,47 @@ async def get_active_call_queue_info(
         except Exception:
             pass
 
+    # Compute same-day repeat caller count (TR UTC+3) for real-time agent/supervisor alarm
+    today_repeat_count = 0
+    repeat_alarm_threshold = 2
+    try:
+        _caller_d_rep = re.sub(r"\D", "", str(caller or ""))
+        if len(_caller_d_rep) >= 7:
+            _c_last10_rep = _caller_d_rep[-10:] if len(_caller_d_rep) >= 10 else _caller_d_rep
+            _now_utc_rep = datetime.datetime.utcnow()
+            _today_tr_rep = (_now_utc_rep + datetime.timedelta(hours=3)).replace(hour=0, minute=0, second=0, microsecond=0)
+            _today_start_utc_rep = _today_tr_rep - datetime.timedelta(hours=3)
+            _stmt_rep = select(Call.caller_number).where(Call.start_time >= _today_start_utc_rep)
+            _res_rep = await db.execute(_stmt_rep)
+            _cnt_rep = 0
+            for (_cn,) in _res_rep.all():
+                _cnd = re.sub(r"\D", "", str(_cn or ""))
+                if _cnd and (_cnd == _caller_d_rep or (len(_cnd) >= 10 and _cnd[-10:] == _c_last10_rep)):
+                    _cnt_rep += 1
+            today_repeat_count = max(1, _cnt_rep)
+            # Fire deduplicated real-time supervisor/wallboard notification on threshold hit
+            if today_repeat_count >= repeat_alarm_threshold:
+                _rep_dedup = globals().setdefault("_repeat_caller_alert_dedup", set())
+                _dedup_key = f"{_today_tr_rep.strftime('%Y-%m-%d')}:{_c_last10_rep}:{today_repeat_count}"
+                if _dedup_key not in _rep_dedup:
+                    if len(_rep_dedup) > 5000:
+                        _rep_dedup.clear()
+                    _rep_dedup.add(_dedup_key)
+                    try:
+                        from backend.services.notification_service import trigger_notification_bg
+                        _q_lbl_rep = f" ({matched_q.get('name') or matched_q.get('extension')})" if matched_q else ""
+                        trigger_notification_bg(
+                            "repeat_caller_alert",
+                            f"Tekrar Arayan Müşteri Alarmı ({today_repeat_count}. Arama)",
+                            f"{caller} numarası bugün {today_repeat_count}. kez aradı{_q_lbl_rep}.",
+                            severity="warning",
+                            tenant_id=(matched_q.get("tenant_id") if isinstance(matched_q, dict) else "tenant-default") or "tenant-default",
+                        )
+                    except Exception:
+                        pass
+    except Exception:
+        pass
+
     if not matched_q:
         return {
             "is_queue_call": False,
@@ -61972,6 +62163,11 @@ async def get_active_call_queue_info(
             "require_disposition": False,
             "call_script_enabled": False,
             "call_script_text": "",
+            "max_call_duration_enabled": False,
+            "max_call_duration_seconds": 900,
+            "max_call_duration_warn_seconds": 60,
+            "today_repeat_count": today_repeat_count,
+            "repeat_caller_alarm_threshold": repeat_alarm_threshold,
         }
 
     show_flag = bool(matched_q.get("show_queue_name", False))
@@ -61990,6 +62186,11 @@ async def get_active_call_queue_info(
         "require_disposition": bool(matched_q.get("require_disposition", False)),
         "call_script_enabled": bool(matched_q.get("call_script_enabled", False)),
         "call_script_text": str(matched_q.get("call_script_text") or ""),
+        "max_call_duration_enabled": bool(matched_q.get("max_call_duration_enabled", False)),
+        "max_call_duration_seconds": max(30, min(14400, int(matched_q.get("max_call_duration_seconds") or 900))),
+        "max_call_duration_warn_seconds": max(0, min(300, int(matched_q.get("max_call_duration_warn_seconds") if matched_q.get("max_call_duration_warn_seconds") is not None else 60))),
+        "today_repeat_count": today_repeat_count,
+        "repeat_caller_alarm_threshold": repeat_alarm_threshold,
     }
 
 
@@ -63970,6 +64171,37 @@ async def get_system_version_info():
         "changelog": [
             {
                 "version": CURRENT_SYSTEM_VERSION,
+                "commit_hash": live_commit,
+                "release_date": "17 Aralık 2026",
+                "badge": "Canlı Sürüm (Güncel)",
+                "badge_type": "current",
+                "title": "Maksimum Görüşme Süresi, Ortak Mola Havuzu / AUX Ayrımı, Rol Bazlı TV Modu & Gelişmiş Raporlar",
+                "summary": "Kuyruk bazlı maksimum aktif görüşme süresi ve Web Telefon geri sayımlı uyarısı, günlük ortak mola havuzu ve iş içi (AUX) statü ayrımı, aynı gün tekrar arayan canlı alarmı, rol iznine bağlı Wallboard TV/Kiosk modu ile IVR tuşlama/tekrar arama, müşteri bazlı bekleme ve temsilci ilk kapatan/reddetme rapor geliştirmeleri eklendi.",
+                "features": [
+                    {
+                        "category": "Kuyruk & Web Telefon",
+                        "title": "Maksimum Görüşme Süresi & X Saniye Önce Uyarı",
+                        "desc": "Kuyruk ayarlarına açılıp kapatılabilen maksimum aktif görüşme süresi (Asterisk Dial L() ile yanıt anından itibaren otomatik kesme) ve kapanmadan X saniye önce Web Telefon ekranında geri sayımlı uyarı şeridi eklendi."
+                    },
+                    {
+                        "category": "Mola & AUX Yönetimi",
+                        "title": "Günlük Ortak Mola Havuzu (90 dk vb.) & Mola/AUX Ayrımı",
+                        "desc": "Mola Tanımları ekranına günlük ortak mola havuzu ve her statü için 'Mola Kotasına Dahil Et' (counts_as_break) seçeneği eklendi. Havuz dolduğunda otomatik olarak yönetici onayına düşer; agent ekranı ve Mola/Puantaj raporunda her statü ayrı sütunda gösterilir."
+                    },
+                    {
+                        "category": "Canlı Alarm & Wallboard",
+                        "title": "Aynı Gün Tekrar Arayan Alarmı & Rol Bazlı TV Modu",
+                        "desc": "Aynı numara gün içinde 2+ kez aradığında Web Telefon'da anlık uyarı ve süpervizör bildirimi tetiklenir. Wallboard TV / Kiosk Modu (wallboard:tv_mode) rol alt yetkisi olarak eklendi; yalnızca yetkili rollerde buton görünür."
+                    },
+                    {
+                        "category": "Kurumsal Raporlama",
+                        "title": "IVR Tuş + Tekrar Arama, Müşteri Bazlı Bekleme & İlk Kapatan",
+                        "desc": "IVR Terk raporuna günlük tuş bazlı (1, 2, 3...) sütunlar ve 1/2 tuşlayanların aynı gün tekrar arama adedi/% eklendi; Kuyruk SLA raporuna 'Müşteri Bazlı Bekleme' sekmesi ve Mola/Puantaj raporuna 'İlk Kapatan (Agent)' / 'Red / Cevapsız' sütunları eklendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.72",
                 "commit_hash": live_commit,
                 "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",

@@ -491,7 +491,12 @@ async def report_breaks_attendance(
                 "auto_pause_count": 0,
                 "overlimit_count": 0,
                 "total_break_seconds": 0,
+                "pool_break_seconds": 0,
+                "aux_break_seconds": 0,
                 "break_breakdown": {},
+                "agent_first_hangup_count": 0,
+                "customer_first_hangup_count": 0,
+                "rejected_or_missed_count": 0,
             }
         return agent_stats[ext_key]
 
@@ -700,6 +705,32 @@ async def report_breaks_attendance(
                     ag_in["inbound_in_sla_calls"] += 1
                 else:
                     ag_in["inbound_out_sla_calls"] += 1
+                _eb_low = str(getattr(c, "ended_by", "") or "").strip().lower()
+                if any(k in _eb_low for k in ("agent", "temsilci", "callee", "local", "pjsip", ans_ext.lower())) and not any(k in _eb_low for k in ("customer", "caller", "arayan", "müşteri", "musteri")):
+                    ag_in["agent_first_hangup_count"] += 1
+                elif any(k in _eb_low for k in ("customer", "caller", "arayan", "müşteri", "musteri", "trunk")):
+                    ag_in["customer_first_hangup_count"] += 1
+            elif not is_unanswered_queue:
+                _st_low = str(getattr(c, "status", "") or "").strip().lower()
+                if _st_low in ("no_answer", "no answer", "missed", "busy", "rejected", "cancelled", "canceled", "declined"):
+                    ag_in["rejected_or_missed_count"] += 1
+
+    # Compute pool_break_seconds (counts_as_break=True) vs aux_break_seconds (counts_as_break=False)
+    _brk_counts_cfg = {
+        str(b.get("name", "")).strip().lower(): (b.get("counts_as_break") is not False)
+        for b in (_rep_sdb_breaks.get("breaks") or [])
+        if isinstance(b, dict)
+    }
+    for _ag_tmp in agent_stats.values():
+        _p_sec = 0
+        _a_sec = 0
+        for _bn, _bs in (_ag_tmp.get("break_breakdown") or {}).items():
+            if _brk_counts_cfg.get(str(_bn).strip().lower(), True):
+                _p_sec += int(_bs or 0)
+            else:
+                _a_sec += int(_bs or 0)
+        _ag_tmp["pool_break_seconds"] = _p_sec
+        _ag_tmp["aux_break_seconds"] = _a_sec
 
     agent_rows: List[Dict[str, Any]] = []
     total_break_sec_all = 0
@@ -841,6 +872,11 @@ async def report_breaks_attendance(
                 "auto_pause_count": ag["auto_pause_count"],
                 "overlimit_count": ag["overlimit_count"],
                 "total_break_seconds": ag["total_break_seconds"],
+                "pool_break_seconds": ag["pool_break_seconds"],
+                "aux_break_seconds": ag["aux_break_seconds"],
+                "agent_first_hangup_count": ag["agent_first_hangup_count"],
+                "customer_first_hangup_count": ag["customer_first_hangup_count"],
+                "rejected_or_missed_count": ag["rejected_or_missed_count"],
                 "net_work_seconds": net_available_sec,
                 "occupancy_pct": occupancy_pct,
                 "utilization_pct": utilization_pct,
@@ -853,6 +889,9 @@ async def report_breaks_attendance(
 
     agent_rows.sort(key=lambda r: (r["session_seconds"] + r["total_break_seconds"] + r["talk_seconds"]), reverse=True)
     by_break_type = sorted(break_type_totals.values(), key=lambda x: x["total_seconds"], reverse=True)
+    for _bt in by_break_type:
+        _bt["counts_as_break"] = _brk_counts_cfg.get(str(_bt.get("break_name") or "").strip().lower(), True)
+    break_columns = [b["break_name"] for b in by_break_type if b.get("break_name")]
     active_rows = [r for r in agent_rows if r["active_days"] > 0]
 
     return {
@@ -883,6 +922,7 @@ async def report_breaks_attendance(
         },
         "agents": agent_rows,
         "by_break_type": by_break_type,
+        "break_columns": break_columns,
         "sessions": sessions_payload,
         "items": detailed_break_rows,
     }
@@ -934,6 +974,12 @@ async def report_agent_kpi_metrics(
             "ready_seconds": row.get("ready_seconds", 0),
             "busy_seconds": row.get("busy_seconds", 0),
             "break_seconds": row.get("total_break_seconds", 0),
+            "pool_break_seconds": row.get("pool_break_seconds", row.get("total_break_seconds", 0)),
+            "aux_break_seconds": row.get("aux_break_seconds", 0),
+            "agent_first_hangup_count": row.get("agent_first_hangup_count", 0),
+            "customer_first_hangup_count": row.get("customer_first_hangup_count", 0),
+            "rejected_or_missed_count": row.get("rejected_or_missed_count", 0),
+            "auto_pause_count": row.get("auto_pause_count", 0),
             "session_seconds": row.get("session_seconds", 0),
             "occupancy_pct": row.get("occupancy_pct", 0.0),
             "utilization_pct": row.get("utilization_pct", 0.0),
@@ -2108,6 +2154,7 @@ async def report_queue_sla_buckets(
 
     daily_map: Dict[str, Dict[str, Any]] = {}
     weekly_map: Dict[str, Dict[str, Any]] = {}
+    customer_wait_map: Dict[str, Dict[str, Any]] = {}
 
     total_offered = 0
     total_answered = 0
@@ -2154,6 +2201,33 @@ async def report_queue_sla_buckets(
 
         total_offered += 1
         q_row["offered"] += 1
+
+        # Per-customer (caller number) wait time aggregation
+        _cw_raw = str(getattr(c, "caller_number", "") or "").strip()
+        _cw_dig = re.sub(r"\D", "", _cw_raw)
+        if len(_cw_dig) >= 7:
+            _cw_key = _cw_dig[-10:] if len(_cw_dig) >= 10 else _cw_dig
+            _cw_ent = customer_wait_map.setdefault(
+                _cw_key,
+                {
+                    "caller_number": _cw_raw,
+                    "call_count": 0,
+                    "answered_count": 0,
+                    "abandoned_count": 0,
+                    "total_wait_seconds": 0,
+                    "max_wait_seconds": 0,
+                    "total_talk_seconds": 0,
+                },
+            )
+            _cw_ent["call_count"] += 1
+            _cw_ent["total_wait_seconds"] += int(wait_s or 0)
+            if int(wait_s or 0) > _cw_ent["max_wait_seconds"]:
+                _cw_ent["max_wait_seconds"] = int(wait_s or 0)
+            if ans:
+                _cw_ent["answered_count"] += 1
+                _cw_ent["total_talk_seconds"] += int(t_sec or 0)
+            else:
+                _cw_ent["abandoned_count"] += 1
 
         # Daily & Weekly volume tracking (TR local date)
         if c.start_time:
@@ -2314,6 +2388,19 @@ async def report_queue_sla_buckets(
         "queues": queue_rows,
         "daily_volume": daily_volume,
         "weekly_volume": weekly_volume,
+        "customer_wait_rows": sorted(
+            [
+                {
+                    **cv,
+                    "avg_wait_seconds": round(cv["total_wait_seconds"] / max(1, cv["call_count"]), 1),
+                    "total_wait_minutes": round(cv["total_wait_seconds"] / 60.0, 2),
+                    "avg_wait_minutes": round((cv["total_wait_seconds"] / max(1, cv["call_count"])) / 60.0, 2),
+                }
+                for cv in customer_wait_map.values()
+            ],
+            key=lambda x: x["total_wait_seconds"],
+            reverse=True,
+        )[:500],
     }
 
 

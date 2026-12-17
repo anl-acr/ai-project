@@ -17,6 +17,11 @@ export const SUPERVISOR_SUB_PERMS = [
 
 export const DEFAULT_SUPERVISOR_SUB_PERMS = SUPERVISOR_SUB_PERMS.map((p) => p.id);
 
+export const WALLBOARD_SUB_PERMS = [
+  { id: "wallboard:tv_mode", name: "TV / Kiosk Modu (Tam Ekran & Büyük Punto İzleme)" }
+];
+export const DEFAULT_WALLBOARD_SUB_PERMS = WALLBOARD_SUB_PERMS.map((p) => p.id);
+
 export const LIVE_TRANSLATOR_SUB_PERMS = [
   { id: "call_panel:live_translation", name: "Anlık Konuşmayı Metne Dönüştürme (Müşteri Konuşması → Türkçe Metin)" },
   { id: "call_panel:voice_interpreter", name: "Anlık Sesli Çeviri & Çift Yönlü Tercüman (Gerçek Zamanlı Sesli TR ↔ Yabancı Dil)" }
@@ -963,6 +968,12 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
             (p) => p !== "supervisor:access" && p !== "supervisor" && !DEFAULT_SUPERVISOR_SUB_PERMS.includes(p)
           )
         );
+      } else if (permCode === "wallboard:access") {
+        setSelectedPermissions(
+          selectedPermissions.filter(
+            (p) => p !== "wallboard:access" && p !== "wallboard" && !DEFAULT_WALLBOARD_SUB_PERMS.includes(p)
+          )
+        );
       } else if (permCode === "live_translator:access") {
         setSelectedPermissions(
           selectedPermissions.filter(
@@ -995,6 +1006,8 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         setSelectedPermissions(Array.from(new Set([...selectedPermissions, "supervisor:access", ...DEFAULT_SUPERVISOR_SUB_PERMS])));
       } else if (DEFAULT_SUPERVISOR_SUB_PERMS.includes(permCode)) {
         setSelectedPermissions(Array.from(new Set([...selectedPermissions, "supervisor:access", permCode])));
+      } else if (DEFAULT_WALLBOARD_SUB_PERMS.includes(permCode)) {
+        setSelectedPermissions(Array.from(new Set([...selectedPermissions, "wallboard:access", permCode])));
       } else if (permCode === "live_translator:access") {
         setSelectedPermissions(Array.from(new Set([...selectedPermissions, "live_translator:access", ...DEFAULT_LIVE_TRANSLATOR_SUB_PERMS])));
       } else if (DEFAULT_LIVE_TRANSLATOR_SUB_PERMS.includes(permCode)) {
@@ -1690,6 +1703,43 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
                                     )}
                                   </div>
                                 </div>
+
+                                {/* Nested Sub-Options for TV / Kiosk Mode (wallboard) */}
+                                {feat.id === "wallboard" && hasAccessSelected && (
+                                  <div className="mt-1 pt-3 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2">
+                                    <span className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider block">
+                                      Wallboard Görünüm &amp; TV Modu Alt Yetkisi
+                                    </span>
+                                    <div className="flex flex-wrap gap-2">
+                                      {WALLBOARD_SUB_PERMS.map((wbItem) => {
+                                        const isWbSelected = selectedPermissions.includes(wbItem.id);
+                                        return (
+                                          <button
+                                            key={wbItem.id}
+                                            type="button"
+                                            onClick={() => togglePermission(wbItem.id)}
+                                            className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-bold transition-all flex items-center gap-1.5 text-left ${
+                                              isWbSelected
+                                                ? `${lightBg} ${text} ${border}`
+                                                : "bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                                            }`}
+                                          >
+                                            <div
+                                              className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 ${
+                                                isWbSelected
+                                                  ? `${bg} border-transparent text-white`
+                                                  : "border-slate-300 dark:border-slate-700"
+                                              }`}
+                                            >
+                                              {isWbSelected && <Check size={9} strokeWidth={3} />}
+                                            </div>
+                                            <span>{wbItem.name}</span>
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
 
                                 {/* Nested Sub-Options for Supervizor İşlemleri (supervisor & wallboard) */}
                                 {(feat.id === "supervisor" || (feat.id === "wallboard" && hasAccessSelected)) && (
