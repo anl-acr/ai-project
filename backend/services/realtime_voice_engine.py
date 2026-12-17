@@ -74,7 +74,14 @@ def get_provider_keys(settings_data: dict, tenant_id: str = "tenant-default") ->
     src = t_keys if isinstance(t_keys, dict) and any(t_keys.values()) else (base if isinstance(base, dict) else {})
 
     def _k(field: str, env_name: str) -> str:
-        return str(src.get(field) or os.getenv(env_name, "") or "").strip()
+        val = str(src.get(field) or (base.get(field) if isinstance(base, dict) else "") or os.getenv(env_name, "") or "").strip()
+        if val.startswith("ENC_V1:"):
+            try:
+                from backend.services.crypto_vault import decrypt_secret
+                val = str(decrypt_secret(val) or "").strip()
+            except Exception:
+                pass
+        return val
 
     return {
         "google_api_key": _k("google_api_key", "GEMINI_API_KEY"),

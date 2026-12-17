@@ -41,7 +41,13 @@ def load_settings():
     if os.path.exists(SETTINGS_FILE):
         try:
             with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
+            try:
+                from backend.services.crypto_vault import decrypt_settings_tree
+                return decrypt_settings_tree(data)
+            except Exception as de:
+                print(f"[Settings] Decrypt warning: {de}")
+                return data
         except Exception as e:
             print(f"[Settings] Error loading settings: {e}")
     return {}
@@ -886,9 +892,16 @@ def _evaluate_directory_lookup_turn(
 
     return res
 
-async def stream_elevenlabs_tts_to_asterisk(text: str, voice_id: str, stability: float, similarity: float, style: float, api_key: str, write_queue: asyncio.Queue):
+async def stream_elevenlabs_tts_to_asterisk(text: str, voice_id: str, stability: float, similarity: float, style: float, api_key: str, write_queue: asyncio.Queue, on_fatal_error=None):
     """Streams ElevenLabs TTS audio in real-time directly into Asterisk write_queue with sub-second latency."""
     import httpx
+    api_key = str(api_key or "").strip()
+    if api_key.startswith("ENC_V1:"):
+        try:
+            from backend.services.crypto_vault import decrypt_secret
+            api_key = str(decrypt_secret(api_key) or "").strip()
+        except Exception:
+            pass
     if not api_key or not text.strip():
         print("[ElevenLabs Stream WARNING] ElevenLabs API Key veya metin bulunamadı!")
         return
@@ -921,6 +934,11 @@ async def stream_elevenlabs_tts_to_asterisk(text: str, voice_id: str, stability:
                     error_body = await response.aread()
                     err_str = error_body.decode(errors='ignore')
                     print(f"[ElevenLabs Stream Error] Status {response.status_code}: {err_str}")
+                    if response.status_code in (401, 402, 403) and callable(on_fatal_error):
+                        try:
+                            on_fatal_error(response.status_code)
+                        except Exception:
+                            pass
                     try:
                         from backend.services.notification_service import trigger_notification_bg
                         trigger_notification_bg(
@@ -5133,7 +5151,27 @@ async def handle_audiosocket_connection(
 
             if tts_provider == "elevenlabs" or ai_agent.get("elevenlabs_voice_id"):
                 settings_data = load_settings()
-                elevenlabs_api_key = settings_data.get("ai_providers", {}).get("elevenlabs_api_key") or os.getenv("ELEVENLABS_API_KEY", "")
+                _el_tid = str(ai_agent.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+                _el_t_prov = (settings_data.get("tenant_ai_providers") or {}).get(_el_tid) or {}
+                _el_g_prov = settings_data.get("ai_providers") or {}
+                elevenlabs_api_key = (
+                    _el_t_prov.get("elevenlabs_api_key")
+                    or _el_g_prov.get("elevenlabs_api_key")
+                    or os.getenv("ELEVENLABS_API_KEY", "")
+                )
+                if not elevenlabs_api_key:
+                    try:
+                        from backend.main import _resolve_translator_ai_keys as _res_el_keys
+                        elevenlabs_api_key = (_res_el_keys({"tenant_id": _el_tid}) or {}).get("elevenlabs_key") or ""
+                    except Exception:
+                        pass
+                elevenlabs_api_key = str(elevenlabs_api_key or "").strip()
+                if elevenlabs_api_key.startswith("ENC_V1:"):
+                    try:
+                        from backend.services.crypto_vault import decrypt_secret as _dec_el
+                        elevenlabs_api_key = str(_dec_el(elevenlabs_api_key) or "").strip()
+                    except Exception:
+                        pass
                 elevenlabs_voice_id = ai_agent.get("elevenlabs_voice_id") or "EXAVITQu4vr4xnSDxMaL"
                 elevenlabs_stability = float(ai_agent.get("elevenlabs_stability", 0.5))
                 elevenlabs_similarity = float(ai_agent.get("elevenlabs_similarity", 0.75))
@@ -6352,13 +6390,13 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             print(f"[STT AI CHUNK]: {ai_text}")
                             
                             # Sentence-level real-time ElevenLabs streaming for sub-second latency
-                            if is_elevenlabs_tts and elevenlabs_api_key:
+                            if is_elevenlabs_tts and elevenlabs_api_key and not call_state.get("el_tts_disabled"):
                                 match = re.search(r'([^.!?;\n]+[.!?;\n])', current_ai_text)
                                 if match:
                                     sentence = match.group(1).strip()
                                     current_ai_text = current_ai_text[match.end():]
                                     if sentence:
-                                        asyncio.create_task(stream_elevenlabs_tts_to_asterisk(sentence, elevenlabs_voice_id, elevenlabs_stability, elevenlabs_similarity, elevenlabs_style, elevenlabs_api_key, asterisk_write_queue))
+                                        asyncio.create_task(stream_elevenlabs_tts_to_asterisk(sentence, elevenlabs_voice_id, elevenlabs_stability, elevenlabs_similarity, elevenlabs_style, elevenlabs_api_key, asterisk_write_queue, on_fatal_error=lambda _sc: (call_state.__setitem__("el_tts_disabled", True), print(f"[ElevenLabs TTS Failover] HTTP {_sc} nedeniyle bu çağrıda Gemini doğal sesine geçildi."))))
 
                     # 3. Write User Transcript to DB when AI starts speaking or tool is called (non-blocking so audio stream NEVER stalls!)
                     if ("serverContent" in resp and "modelTurn" in resp["serverContent"]) or ("toolCall" in resp):
@@ -6470,7 +6508,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     print(f"[MODEL ACTION TEXT]: {_mtxt.strip()}")
 
                     # Check for model audio turn (modelTurn) to stream audio bytes to Asterisk
-                    if not is_elevenlabs_tts and "serverContent" in resp and "modelTurn" in resp["serverContent"]:
+                    if (not is_elevenlabs_tts or call_state.get("el_tts_disabled")) and "serverContent" in resp and "modelTurn" in resp["serverContent"]:
                         parts = resp["serverContent"]["modelTurn"].get("parts", [])
                         for part in parts:
                             # Handle AI Audio
@@ -6872,9 +6910,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             if clean_ai_text:
                                 call_state["total_ai_chars"] = call_state.get("total_ai_chars", 0) + len(clean_ai_text)
                                 asyncio.create_task(write_db_transcript(call_id, "ai", clean_ai_text))
-                                if is_elevenlabs_tts and elevenlabs_api_key:
+                                if is_elevenlabs_tts and elevenlabs_api_key and not call_state.get("el_tts_disabled"):
                                     spoken_el = _apply_pron_tts(clean_ai_text, ai_agent)
-                                    asyncio.create_task(stream_elevenlabs_tts_to_asterisk(spoken_el, elevenlabs_voice_id, elevenlabs_stability, elevenlabs_similarity, elevenlabs_style, elevenlabs_api_key, asterisk_write_queue))
+                                    asyncio.create_task(stream_elevenlabs_tts_to_asterisk(spoken_el, elevenlabs_voice_id, elevenlabs_stability, elevenlabs_similarity, elevenlabs_style, elevenlabs_api_key, asterisk_write_queue, on_fatal_error=lambda _sc: (call_state.__setitem__("el_tts_disabled", True), print(f"[ElevenLabs TTS Failover] HTTP {_sc} nedeniyle bu çağrıda Gemini doğal sesine geçildi."))))
                             current_ai_text = ""
                             current_ai_model_text = ""
                             
