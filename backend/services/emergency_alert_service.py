@@ -41,6 +41,29 @@ DEFAULT_DTMF_OPTIONS = {
     "3": "Acil Destek Gerekiyor",
 }
 
+_run_external_refs: Dict[int, str] = {}
+
+
+def _schedule_ea_webhook(tenant_id: str, event_name: str, payload_data: Dict[str, Any]) -> None:
+    """Fire-and-forget HMAC-SHA256 signed webhook dispatch for emergency alert lifecycle events."""
+    try:
+        async def _send():
+            try:
+                from backend.main import settings_db
+                from backend.services.external_api_service import dispatch_external_api_webhook_event
+                await dispatch_external_api_webhook_event(
+                    settings_db=settings_db,
+                    event_name=event_name,
+                    payload_data=payload_data,
+                    tenant_id=tenant_id or "tenant-default",
+                )
+            except Exception as err:
+                print(f"[EmergencyAlert Webhook Warning] {event_name}: {err}")
+
+        asyncio.create_task(_send())
+    except Exception:
+        pass
+
 
 def _to_iso_tr(dt: Optional[datetime.datetime]) -> str:
     if not dt:
@@ -462,7 +485,8 @@ def prepare_profile_audio_wav(profile: Dict[str, Any]) -> str:
         out_dir = ANNOUNCEMENTS_DIR
         os.makedirs(out_dir, exist_ok=True)
 
-    dst_base = os.path.join(out_dir, f"ea_profile_{pid}")
+    run_suffix = re.sub(r"[^a-zA-Z0-9_-]", "", str(profile.get("_run_audio_suffix") or "").strip())
+    dst_base = os.path.join(out_dir, f"ea_profile_{pid}_{run_suffix}" if run_suffix else f"ea_profile_{pid}")
     dst_wav = f"{dst_base}.wav"
 
     res_main = _synthesize_or_resolve_audio(
@@ -767,6 +791,17 @@ async def _run_alert_coordinator(run_id: int, profile: Dict[str, Any], initial_d
                         r_done.completed_at = datetime.datetime.utcnow()
                         await sess_done.commit()
                 await _refresh_run_counters(run_id)
+                _schedule_ea_webhook(
+                    profile.get("tenant_id") or "tenant-default",
+                    "emergency_alert.completed",
+                    {
+                        "run_id": run_id,
+                        "profile_id": profile.get("id"),
+                        "profile_name": profile.get("name"),
+                        "status": "completed",
+                        "external_ref": _run_external_refs.get(run_id, ""),
+                    },
+                )
                 break
 
             sleep_sec = 2.0
@@ -790,6 +825,10 @@ async def start_emergency_alert_run(
     trigger_source: str = "web_panel",
     triggered_by: str = "admin",
     tenant_id: str = "tenant-default",
+    override_tts_text: Optional[str] = None,
+    override_targets: Optional[List[Any]] = None,
+    external_ref: str = "",
+    bypass_cooldown: bool = False,
 ) -> Dict[str, Any]:
     lock = _profile_trigger_locks.setdefault(int(profile_id), asyncio.Lock())
     async with lock:
@@ -798,13 +837,40 @@ async def start_emergency_alert_run(
             if not prof:
                 raise ValueError("Bildirim profili bulunamadı.")
             prof_dict = normalize_emergency_profile_dict(prof)
+
+            # Optional per-call dynamic target override (e.g. CRM/external API specifies target phones)
+            if isinstance(override_targets, list) and len(override_targets) > 0:
+                norm_targets = []
+                for idx_t, raw_t in enumerate(override_targets):
+                    if isinstance(raw_t, dict):
+                        raw_num = str(raw_t.get("number") or raw_t.get("phone") or "").strip()
+                        t_name = str(raw_t.get("name") or raw_num).strip()
+                        t_type = str(raw_t.get("type") or "").strip().lower()
+                    else:
+                        raw_num = str(raw_t or "").strip()
+                        t_name = raw_num
+                        t_type = ""
+                    digits_only = re.sub(r"[^\d]", "", raw_num)
+                    if not digits_only:
+                        continue
+                    if t_type not in ("internal", "external"):
+                        t_type = "internal" if (len(digits_only) <= 6 and not digits_only.startswith("0")) else "external"
+                    final_num = digits_only if t_type == "internal" else normalize_phone_number(raw_num)
+                    norm_targets.append({
+                        "type": t_type,
+                        "number": final_num,
+                        "name": t_name or f"Hedef {idx_t + 1}",
+                    })
+                if norm_targets:
+                    prof_dict["targets"] = norm_targets
+
             if not prof_dict["targets"]:
                 raise ValueError("Bu bildirim profilinde aranacak numara tanımlı değil.")
 
             now_utc = datetime.datetime.utcnow()
 
             # Double-Trigger Protection (Active Session Lock + Cooldown Window)
-            if prof_dict.get("double_trigger_guard_enabled", True):
+            if prof_dict.get("double_trigger_guard_enabled", True) and not bypass_cooldown:
                 res_running = await sess.execute(
                     select(EmergencyAlertRun)
                     .where(
@@ -885,11 +951,40 @@ async def start_emergency_alert_run(
                 sess.add(att)
             await sess.commit()
 
+        clean_override_tts = str(override_tts_text or "").strip()
+        if clean_override_tts:
+            prof_dict["announcement_type"] = "tts"
+            prof_dict["tts_text"] = clean_override_tts
+            prof_dict["_run_audio_suffix"] = f"run_{run_id}"
+
+        clean_ext_ref = str(external_ref or "").strip()[:128]
+        if clean_ext_ref:
+            if len(_run_external_refs) > 500:
+                oldest_key = next(iter(_run_external_refs))
+                _run_external_refs.pop(oldest_key, None)
+            _run_external_refs[run_id] = clean_ext_ref
+
         wakeup = asyncio.Event()
         _active_run_registry[run_id] = {"wakeup": wakeup, "stop": False, "task": None}
         init_delay = 2.0 if str(trigger_source or "").strip().lower() == "internal_call" else 0.0
         task = asyncio.create_task(_run_alert_coordinator(run_id, prof_dict, initial_delay_sec=init_delay))
         _active_run_registry[run_id]["task"] = task
+
+        _schedule_ea_webhook(
+            prof_dict.get("tenant_id") or tenant_id,
+            "emergency_alert.started",
+            {
+                "run_id": run_id,
+                "profile_id": prof_dict["id"],
+                "profile_name": prof_dict["name"],
+                "trigger_source": str(trigger_source or "web_panel"),
+                "triggered_by": str(triggered_by or "admin"),
+                "total_targets": len(prof_dict["targets"]),
+                "tts_overridden": bool(clean_override_tts),
+                "external_ref": clean_ext_ref,
+                "status": "running",
+            },
+        )
 
         return {
             "run_id": run_id,
@@ -897,6 +992,8 @@ async def start_emergency_alert_run(
             "profile_name": prof_dict["name"],
             "profile_extension": prof_dict["extension"],
             "total_targets": len(prof_dict["targets"]),
+            "tts_overridden": bool(clean_override_tts),
+            "external_ref": clean_ext_ref,
             "status": "running",
         }
 
@@ -927,7 +1024,19 @@ async def stop_emergency_alert_run(run_id: int) -> bool:
                 att.status = "cancelled"
                 att.ended_at = now_utc
         await sess.commit()
-    await _refresh_run_counters(run_id)
+    refreshed = await _refresh_run_counters(run_id)
+    if refreshed:
+        _schedule_ea_webhook(
+            refreshed.tenant_id or "tenant-default",
+            "emergency_alert.completed",
+            {
+                "run_id": run_id,
+                "profile_id": refreshed.profile_id,
+                "profile_name": refreshed.profile_name,
+                "status": "stopped",
+                "external_ref": _run_external_refs.get(run_id, ""),
+            },
+        )
     return True
 
 
@@ -1014,12 +1123,89 @@ async def handle_asterisk_attempt_event(
                 if att.attempt_no <= max_retries:
                     att.next_retry_at = now_utc + datetime.timedelta(seconds=retry_interval)
         await sess.commit()
+        wh_tenant = att.tenant_id or "tenant-default"
+        wh_base = {
+            "run_id": run_id,
+            "attempt_id": attempt_id,
+            "profile_id": att.profile_id,
+            "target_number": att.target_number,
+            "target_name": att.target_name,
+            "target_type": att.target_type,
+            "attempt_no": att.attempt_no,
+            "status": att.status,
+            "dial_status": ds or ("ANSWER" if att.status in ("answered", "dtmf_received") else att.status.upper()),
+            "external_ref": _run_external_refs.get(run_id, ""),
+        }
+        if ev == "dtmf" and dig:
+            _schedule_ea_webhook(
+                wh_tenant,
+                "emergency_alert.dtmf_ack",
+                {**wh_base, "dtmf_digit": dig, "dtmf_label": att.dtmf_label or f"Tuş {dig}"},
+            )
+        elif ev == "answered" or (ev in ("hangup", "done", "dial_end") and att.status in ("busy", "no_answer", "failed", "answered")):
+            _schedule_ea_webhook(
+                wh_tenant,
+                "emergency_alert.attempt_result",
+                wh_base,
+            )
 
     await _refresh_run_counters(run_id)
     reg = _active_run_registry.get(run_id)
     if reg and reg.get("wakeup"):
         reg["wakeup"].set()
     return response_directive
+
+
+async def get_emergency_alert_run_status(run_id: int, tenant_id: str = "tenant-default") -> Optional[Dict[str, Any]]:
+    """Returns structured JSON status and per-target attempt/DTMF outcomes for External API v1 polling."""
+    async with AsyncSessionLocal() as sess:
+        run_obj = await sess.get(EmergencyAlertRun, int(run_id))
+        if not run_obj:
+            return None
+        r_ten = str(run_obj.tenant_id or "tenant-default")
+        if tenant_id not in ("all", "global") and r_ten != str(tenant_id or "tenant-default"):
+            if not (r_ten in ("tenant-default", "default", "") and tenant_id in ("tenant-default", "default")):
+                return None
+        res_a = await sess.execute(
+            select(EmergencyAlertAttempt)
+            .where(EmergencyAlertAttempt.run_id == run_obj.id)
+            .order_by(EmergencyAlertAttempt.id.asc())
+        )
+        attempts = []
+        for a in res_a.scalars().all():
+            attempts.append({
+                "attempt_id": a.id,
+                "target_number": a.target_number,
+                "target_name": a.target_name,
+                "target_type": a.target_type,
+                "attempt_no": a.attempt_no,
+                "status": a.status,
+                "dtmf_digit": a.dtmf_digit or "",
+                "dtmf_label": a.dtmf_label or "",
+                "ring_duration_sec": int(a.ring_duration_sec or 0),
+                "talk_duration_sec": int(a.talk_duration_sec or 0),
+                "started_at": _to_iso_tr(a.started_at),
+                "answered_at": _to_iso_tr(a.answered_at),
+                "ended_at": _to_iso_tr(a.ended_at),
+            })
+        return {
+            "run_id": run_obj.id,
+            "profile_id": run_obj.profile_id,
+            "profile_name": run_obj.profile_name,
+            "profile_extension": run_obj.profile_extension,
+            "trigger_source": run_obj.trigger_source,
+            "triggered_by": run_obj.triggered_by,
+            "external_ref": _run_external_refs.get(run_obj.id, ""),
+            "status": run_obj.status,
+            "total_targets": int(run_obj.total_targets or len(attempts)),
+            "answered_count": int(run_obj.answered_count or 0),
+            "dtmf_count": int(run_obj.dtmf_count or 0),
+            "no_answer_count": int(run_obj.no_answer_count or 0),
+            "failed_count": int(run_obj.failed_count or 0),
+            "started_at": _to_iso_tr(run_obj.started_at),
+            "completed_at": _to_iso_tr(run_obj.completed_at),
+            "attempts": attempts,
+        }
 
 
 async def build_live_dashboard_payload(tenant_id: str, run_id: Optional[int] = None) -> Dict[str, Any]:

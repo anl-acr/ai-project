@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Nornia Enterprise AI PBX — Tam API Referansı (External v1 + Platform)",
-    "version": "v3.10.11",
+    "version": "v3.16.71",
     "description": "Nornia Santral, Çağrı Merkezi, CRM/CTI, Dialer, Omnichannel, RAG/Yapay Zeka, Kurumsal Raporlama, Multi-Site Federation ve SIP Hata Ayıklama için tam REST API spesifikasyonu."
   },
   "servers": [
@@ -2391,7 +2391,7 @@
           "8. Konferans Odaları, Hızlı Arama, Sesli Posta (Voicemail), Webhook & Sistem Kapasitesi"
         ],
         "summary": "Gerçek Zamanlı Çağrı Olay Bildirimi (Webhook / Event Push) Tanımlama",
-        "description": "Santralde çağrı başladığında (`call.ringing`), cevaplandığında (`call.answered`), aktarıldığında (`call.transferred`) veya kapandığında (`call.ended`) dış CRM/ERP adresinize (`webhook_url`) anlık HTTP POST bildirimi gönderilmesini sağlar.",
+        "description": "Santralde çağrı başladığında (`call.ringing`), cevaplandığında (`call.answered`), aktarıldığında (`call.transferred`), kapandığında (`call.ended`) veya acil durum/otomatik sesli bildirim olaylarında (`emergency_alert.started`, `emergency_alert.attempt_result`, `emergency_alert.dtmf_ack`, `emergency_alert.completed`) dış CRM/ERP adresinize (`webhook_url`) HMAC-SHA256 imzalı anlık HTTP POST bildirimi gönderilmesini sağlar.",
         "operationId": "post_api_v1_webhooks_subscribe",
         "security": [
           {
@@ -2440,10 +2440,277 @@
                 "events": [
                   "call.ringing",
                   "call.answered",
-                  "call.transferred",
-                  "call.ended"
+                  "call.ended",
+                  "emergency_alert.attempt_result",
+                  "emergency_alert.dtmf_ack",
+                  "emergency_alert.completed"
                 ]
               }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/emergency-alerts/profiles": {
+      "get": {
+        "tags": [
+          "9. Acil Durum & Otomatik Sesli Bildirim (TTS / DTMF)"
+        ],
+        "summary": "Sesli Bildirim Profillerini Listeleme",
+        "description": "Tanımlı acil durum / otomatik sesli bildirim profillerini, ID değerlerini, DTMF onay seçeneklerini ve kayıtlı hedef sayılarını listeler.",
+        "operationId": "get_api_v1_emergency_alerts_profiles",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-nornia-scope": "emergency_alerts:read",
+        "x-nornia-auth-type": "api_key",
+        "responses": {
+          "200": {
+            "description": "Başarılı yanıt",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "ok",
+                  "count": 1,
+                  "profiles": [
+                    {
+                      "id": 5,
+                      "name": "Kritik Sistem & CRM Sesli Bildirim",
+                      "extension": "9905",
+                      "announcement_type": "tts",
+                      "dtmf_enabled": true,
+                      "dtmf_options": {
+                        "1": "Onaylıyorum / Yoldayım",
+                        "2": "Müsait Değilim"
+                      },
+                      "pin_enabled": false,
+                      "max_retries": 3,
+                      "retry_on_no_dtmf": true,
+                      "target_count": 2,
+                      "is_active": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Geçersiz veya eksik kimlik bilgisi"
+          },
+          "403": {
+            "description": "Yetersiz yetki (Gerekli scope: emergency_alerts:read)"
+          }
+        }
+      }
+    },
+    "/api/v1/emergency-alerts/profiles/{profile_id}/trigger": {
+      "post": {
+        "tags": [
+          "9. Acil Durum & Otomatik Sesli Bildirim (TTS / DTMF)"
+        ],
+        "summary": "Otomatik Sesli Bildirim Tetikleme (Kayıtlı Anons veya Dinamik Türkçe TTS)",
+        "description": "Seçilen profili REST API üzerinden başlatarak hedef numaraları otomatik arar. İsteğe bağlı `tts_text` verilirse yalnızca bu arama için gönderilen Türkçe metin sese çevrilir; `targets` verilirse profildeki liste yerine gönderilen numaralar aranır; `external_ref` webhook ve durum sorgusunda aynen geri döner.",
+        "operationId": "post_api_v1_emergency_alerts_profiles_profile_id_trigger",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-nornia-scope": "emergency_alerts:write",
+        "x-nornia-auth-type": "api_key",
+        "responses": {
+          "200": {
+            "description": "Başarılı yanıt",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "running",
+                  "run_id": 42,
+                  "profile_id": 5,
+                  "profile_name": "Kritik Sistem & CRM Sesli Bildirim",
+                  "profile_extension": "9905",
+                  "total_targets": 1,
+                  "tts_overridden": true,
+                  "external_ref": "CRM-TICKET-1042"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Geçersiz veya eksik kimlik bilgisi"
+          },
+          "403": {
+            "description": "Yetersiz yetki (Gerekli scope: emergency_alerts:write)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "description": "profile_id parametresi",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "tts_text": "Dikkat! Kritik sistem uyarısı. Onaylamak için 1, müsait değilseniz 2 tuşuna basınız.",
+                "targets": [
+                  {
+                    "number": "05321234567",
+                    "name": "Nöbetçi Personel"
+                  }
+                ],
+                "external_ref": "CRM-TICKET-1042",
+                "pin_code": ""
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/emergency-alerts/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "9. Acil Durum & Otomatik Sesli Bildirim (TTS / DTMF)"
+        ],
+        "summary": "Sesli Bildirim Oturum & DTMF Onay Sonucunu Sorgulama",
+        "description": "Başlatılan bir sesli bildirim oturumunun genel durumunu (`running`, `completed`, `stopped`) ve her hedef için arama sonucunu (`answered`, `dtmf_received`, `no_answer`, `busy`, `failed`) ile basılan DTMF tuşunu (`dtmf_digit`) döndürür.",
+        "operationId": "get_api_v1_emergency_alerts_runs_run_id",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-nornia-scope": "emergency_alerts:read",
+        "x-nornia-auth-type": "api_key",
+        "responses": {
+          "200": {
+            "description": "Başarılı yanıt",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "ok",
+                  "run": {
+                    "run_id": 42,
+                    "profile_id": 5,
+                    "profile_name": "Kritik Sistem & CRM Sesli Bildirim",
+                    "external_ref": "CRM-TICKET-1042",
+                    "status": "completed",
+                    "total_targets": 1,
+                    "answered_count": 1,
+                    "dtmf_count": 1,
+                    "no_answer_count": 0,
+                    "failed_count": 0,
+                    "attempts": [
+                      {
+                        "attempt_id": 108,
+                        "target_number": "905321234567",
+                        "target_name": "Nöbetçi Personel",
+                        "target_type": "external",
+                        "attempt_no": 1,
+                        "status": "dtmf_received",
+                        "dtmf_digit": "1",
+                        "dtmf_label": "Onaylıyorum / Yoldayım",
+                        "ring_duration_sec": 6,
+                        "talk_duration_sec": 14
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Geçersiz veya eksik kimlik bilgisi"
+          },
+          "403": {
+            "description": "Yetersiz yetki (Gerekli scope: emergency_alerts:read)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "description": "run_id parametresi",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/emergency-alerts/runs/{run_id}/stop": {
+      "post": {
+        "tags": [
+          "9. Acil Durum & Otomatik Sesli Bildirim (TTS / DTMF)"
+        ],
+        "summary": "Aktif Sesli Bildirim Oturumunu Durdurma",
+        "description": "Devam eden bir sesli bildirim oturumunu ve bekleyen tekrar arama turlarını anında iptal eder.",
+        "operationId": "post_api_v1_emergency_alerts_runs_run_id_stop",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-nornia-scope": "emergency_alerts:write",
+        "x-nornia-auth-type": "api_key",
+        "responses": {
+          "200": {
+            "description": "Başarılı yanıt",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "ok",
+                  "run_id": 42,
+                  "message": "Bildirim oturumu durduruldu."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Geçersiz veya eksik kimlik bilgisi"
+          },
+          "403": {
+            "description": "Yetersiz yetki (Gerekli scope: emergency_alerts:write)"
+          }
+        },
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "description": "run_id parametresi",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {}
             }
           }
         }

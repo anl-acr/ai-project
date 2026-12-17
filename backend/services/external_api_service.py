@@ -100,6 +100,15 @@ API_PERMISSION_MODULES = [
         ],
     },
     {
+        "id": "emergency_alerts",
+        "title": "Acil Durum & Otomatik Sesli Bildirim (TTS & DTMF Onay)",
+        "description": "Harici CRM/ERP veya izleme sistemlerinden otomatik dış arama tetikleme, kayıtlı anons veya dinamik Türkçe TTS okutma, DTMF tuş onayı (1/2/3) ve arama sonucu sorgulama.",
+        "actions": [
+            {"code": "emergency_alerts:read", "label": "Okuma / Görüntüleme (GET)", "http_methods": ["GET"], "desc": "Bildirim profillerini ve oturum/deneme/DTMF onay sonuçlarını sorgulama"},
+            {"code": "emergency_alerts:write", "label": "Tetikleme & Durdurma (POST)", "http_methods": ["POST"], "desc": "Otomatik sesli bildirim başlatma (dinamik TTS/hedef dahil) ve aktif oturumu durdurma"},
+        ],
+    },
+    {
         "id": "sdk",
         "title": "Desktop, Web & Mobil Softphone SDK (WebRTC Oturum & Widget)",
         "description": "Harici CRM, ERP, Electron Desktop ve Flutter / React Native mobil uygulamalarına gömülebilir WebRTC telefon (SDK) oturum bilgileri.",
@@ -988,12 +997,59 @@ API_ENDPOINTS_CATALOG = [
                 "path": "/api/v1/webhooks/subscribe",
                 "scope": "pbx_features:write",
                 "title": "Gerçek Zamanlı Çağrı Olay Bildirimi (Webhook / Event Push) Tanımlama",
-                "description": "Santralde çağrı başladığında (`call.ringing`), cevaplandığında (`call.answered`), aktarıldığında (`call.transferred`) veya kapandığında (`call.ended`) dış CRM/ERP adresinize (`webhook_url`) anlık HTTP POST bildirimi gönderilmesini sağlar.",
+                "description": "Santralde çağrı başladığında (`call.ringing`), cevaplandığında (`call.answered`), aktarıldığında (`call.transferred`), kapandığında (`call.ended`) veya acil durum/otomatik sesli bildirim olaylarında (`emergency_alert.started`, `emergency_alert.attempt_result`, `emergency_alert.dtmf_ack`, `emergency_alert.completed`) dış CRM/ERP adresinize (`webhook_url`) HMAC-SHA256 imzalı anlık HTTP POST bildirimi gönderilmesini sağlar.",
                 "sample_body": {
                     "webhook_url": "https://crm.sirketiniz.com/api/pbx-events",
                     "secret": "gizli_imza_anahtari_123",
-                    "events": ["call.ringing", "call.answered", "call.transferred", "call.ended"]
+                    "events": ["call.ringing", "call.answered", "call.ended", "emergency_alert.attempt_result", "emergency_alert.dtmf_ack", "emergency_alert.completed"]
                 },
+            },
+        ],
+    },
+    {
+        "category": "9. Acil Durum & Otomatik Sesli Bildirim (TTS / DTMF)",
+        "scope_module": "emergency_alerts",
+        "items": [
+            {
+                "method": "GET",
+                "method_tr": "Okuma / Görüntüleme (GET)",
+                "path": "/api/v1/emergency-alerts/profiles",
+                "scope": "emergency_alerts:read",
+                "title": "Sesli Bildirim Profillerini Listeleme",
+                "description": "Tanımlı acil durum / otomatik sesli bildirim profillerini, ID değerlerini, DTMF onay seçeneklerini ve kayıtlı hedef sayılarını listeler.",
+                "sample_body": None,
+            },
+            {
+                "method": "POST",
+                "method_tr": "Tetikleme / Başlatma (POST)",
+                "path": "/api/v1/emergency-alerts/profiles/{profile_id}/trigger",
+                "scope": "emergency_alerts:write",
+                "title": "Otomatik Sesli Bildirim Tetikleme (Kayıtlı Anons veya Dinamik Türkçe TTS)",
+                "description": "Seçilen profili REST API üzerinden başlatarak hedef numaraları otomatik arar. İsteğe bağlı `tts_text` verilirse yalnızca bu arama için gönderilen Türkçe metin sese çevrilir; `targets` verilirse profildeki liste yerine gönderilen numaralar aranır; `external_ref` webhook ve durum sorgusunda aynen geri döner.",
+                "sample_body": {
+                    "tts_text": "Dikkat! Kritik sistem uyarısı. Onaylamak için 1, müsait değilseniz 2 tuşuna basınız.",
+                    "targets": [{"number": "05321234567", "name": "Nöbetçi Personel"}],
+                    "external_ref": "CRM-TICKET-1042",
+                    "pin_code": ""
+                },
+            },
+            {
+                "method": "GET",
+                "method_tr": "Okuma / Görüntüleme (GET)",
+                "path": "/api/v1/emergency-alerts/runs/{run_id}",
+                "scope": "emergency_alerts:read",
+                "title": "Sesli Bildirim Oturum & DTMF Onay Sonucunu Sorgulama",
+                "description": "Başlatılan bir sesli bildirim oturumunun genel durumunu (`running`, `completed`, `stopped`) ve her hedef için arama sonucunu (`answered`, `dtmf_received`, `no_answer`, `busy`, `failed`) ile basılan DTMF tuşunu (`dtmf_digit`) döndürür.",
+                "sample_body": None,
+            },
+            {
+                "method": "POST",
+                "method_tr": "İşlem Durdurma (POST)",
+                "path": "/api/v1/emergency-alerts/runs/{run_id}/stop",
+                "scope": "emergency_alerts:write",
+                "title": "Aktif Sesli Bildirim Oturumunu Durdurma",
+                "description": "Devam eden bir sesli bildirim oturumunu ve bekleyen tekrar arama turlarını anında iptal eder.",
+                "sample_body": {},
             },
         ],
     },

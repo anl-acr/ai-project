@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "Nornia Enterprise PBX Tam API Koleksiyonu (v3.10.11)",
+    "name": "Nornia Enterprise PBX Tam API Koleksiyonu (v3.16.71)",
     "description": "Nornia Enterprise AI PBX Kurumsal Dış API v1 + Tüm Platform & Entegrasyon API'leri Postman Koleksiyonu.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -1547,10 +1547,152 @@
                 "subscribe"
               ]
             },
-            "description": "Santralde çağrı başladığında (`call.ringing`), cevaplandığında (`call.answered`), aktarıldığında (`call.transferred`) veya kapandığında (`call.ended`) dış CRM/ERP adresinize (`webhook_url`) anlık HTTP POST bildirimi gönderilmesini sağlar.\n\nAuth Tipi: `api_key` | Gerekli Yetki (Scope): `pbx_features:write`",
+            "description": "Santralde çağrı başladığında (`call.ringing`), cevaplandığında (`call.answered`), aktarıldığında (`call.transferred`), kapandığında (`call.ended`) veya acil durum/otomatik sesli bildirim olaylarında (`emergency_alert.started`, `emergency_alert.attempt_result`, `emergency_alert.dtmf_ack`, `emergency_alert.completed`) dış CRM/ERP adresinize (`webhook_url`) HMAC-SHA256 imzalı anlık HTTP POST bildirimi gönderilmesini sağlar.\n\nAuth Tipi: `api_key` | Gerekli Yetki (Scope): `pbx_features:write`",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"webhook_url\": \"https://crm.sirketiniz.com/api/pbx-events\",\n  \"secret\": \"gizli_imza_anahtari_123\",\n  \"events\": [\n    \"call.ringing\",\n    \"call.answered\",\n    \"call.transferred\",\n    \"call.ended\"\n  ]\n}"
+              "raw": "{\n  \"webhook_url\": \"https://crm.sirketiniz.com/api/pbx-events\",\n  \"secret\": \"gizli_imza_anahtari_123\",\n  \"events\": [\n    \"call.ringing\",\n    \"call.answered\",\n    \"call.ended\",\n    \"emergency_alert.attempt_result\",\n    \"emergency_alert.dtmf_ack\",\n    \"emergency_alert.completed\"\n  ]\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Acil Durum & Otomatik Sesli Bildirim (TTS / DTMF)",
+      "item": [
+        {
+          "name": "Sesli Bildirim Profillerini Listeleme",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/emergency-alerts/profiles",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emergency-alerts",
+                "profiles"
+              ]
+            },
+            "description": "Tanımlı acil durum / otomatik sesli bildirim profillerini, ID değerlerini, DTMF onay seçeneklerini ve kayıtlı hedef sayılarını listeler.\n\nAuth Tipi: `api_key` | Gerekli Yetki (Scope): `emergency_alerts:read`"
+          }
+        },
+        {
+          "name": "Otomatik Sesli Bildirim Tetikleme (Kayıtlı Anons veya Dinamik Türkçe TTS)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/emergency-alerts/profiles/{profile_id}/trigger",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emergency-alerts",
+                "profiles",
+                "{profile_id}",
+                "trigger"
+              ]
+            },
+            "description": "Seçilen profili REST API üzerinden başlatarak hedef numaraları otomatik arar. İsteğe bağlı `tts_text` verilirse yalnızca bu arama için gönderilen Türkçe metin sese çevrilir; `targets` verilirse profildeki liste yerine gönderilen numaralar aranır; `external_ref` webhook ve durum sorgusunda aynen geri döner.\n\nAuth Tipi: `api_key` | Gerekli Yetki (Scope): `emergency_alerts:write`",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tts_text\": \"Dikkat! Kritik sistem uyarısı. Onaylamak için 1, müsait değilseniz 2 tuşuna basınız.\",\n  \"targets\": [\n    {\n      \"number\": \"05321234567\",\n      \"name\": \"Nöbetçi Personel\"\n    }\n  ],\n  \"external_ref\": \"CRM-TICKET-1042\",\n  \"pin_code\": \"\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Sesli Bildirim Oturum & DTMF Onay Sonucunu Sorgulama",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/emergency-alerts/runs/{run_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emergency-alerts",
+                "runs",
+                "{run_id}"
+              ]
+            },
+            "description": "Başlatılan bir sesli bildirim oturumunun genel durumunu (`running`, `completed`, `stopped`) ve her hedef için arama sonucunu (`answered`, `dtmf_received`, `no_answer`, `busy`, `failed`) ile basılan DTMF tuşunu (`dtmf_digit`) döndürür.\n\nAuth Tipi: `api_key` | Gerekli Yetki (Scope): `emergency_alerts:read`"
+          }
+        },
+        {
+          "name": "Aktif Sesli Bildirim Oturumunu Durdurma",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/emergency-alerts/runs/{run_id}/stop",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "emergency-alerts",
+                "runs",
+                "{run_id}",
+                "stop"
+              ]
+            },
+            "description": "Devam eden bir sesli bildirim oturumunu ve bekleyen tekrar arama turlarını anında iptal eder.\n\nAuth Tipi: `api_key` | Gerekli Yetki (Scope): `emergency_alerts:write`",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
             }
           }
         }

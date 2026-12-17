@@ -15170,7 +15170,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.70"
+CURRENT_SYSTEM_VERSION = "v3.16.71"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63690,6 +63690,27 @@ async def get_system_version_info():
                 "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Acil Durum & Otomatik Sesli Bildirim Kurumsal REST API v1, Dinamik Türkçe TTS & DTMF Webhook Desteği",
+                "summary": "Harici CRM, ERP ve izleme sistemlerinin X-API-Key / IP kısıtlamalı kurumsal API üzerinden otomatik dış arama ve sesli bildirim başlatabilmesi için 4 yeni /api/v1/emergency-alerts/* uç noktası, çağrı başına dinamik Türkçe TTS metni (tts_text) / hedef numara (targets) geçersiz kılma ve HMAC-SHA256 imzalı DTMF onay / arama sonucu webhook olayları eklendi.",
+                "features": [
+                    {
+                        "category": "Kurumsal Dış API v1",
+                        "title": "Acil Durum Tetikleme, Sorgulama & Durdurma Uç Noktaları",
+                        "desc": "GET /api/v1/emergency-alerts/profiles, POST /api/v1/emergency-alerts/profiles/{id}/trigger, GET /api/v1/emergency-alerts/runs/{run_id} ve POST /api/v1/emergency-alerts/runs/{run_id}/stop uç noktaları X-API-Key, IP beyaz liste ve emergency_alerts:read/write yetkileriyle eklendi."
+                    },
+                    {
+                        "category": "Dinamik TTS & Webhook Olayları",
+                        "title": "Çağrı Başına Dinamik Türkçe TTS & DTMF Onay Webhook'ları",
+                        "desc": "Tetikleme isteğinde tts_text ve targets parametreleriyle kayıtlı profili bozmadan anlık Türkçe anons okutulabilir; emergency_alert.started, emergency_alert.attempt_result, emergency_alert.dtmf_ack ve emergency_alert.completed olayları HMAC-SHA256 imzalı webhook olarak iletilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.70",
+                "commit_hash": live_commit,
+                "release_date": "17 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Sistem Ayarları > Canlı Çeviri Motor Merkezi & Realtime WebSocket (Kelime Kelime Canlı Akış) Modu",
                 "summary": "Sistem Ayarları altına özel 'Canlı Çeviri Ayarları' ekranı eklendi. Mevcut kararlı cümle bazlı motor (Klasik Mod) tamamen korunurken, ElevenLabs Scribe v2 Realtime ve Deepgram Nova-3 Streaming destekli çift kanallı WebSocket akış motoru (Realtime Mod) seçenek olarak eklendi. Konuşurken kelime kelime canlı altyazı, cümle bitiminde ~1 sn sesli çeviri, anlık WebSocket bağlantı testi ve hata durumunda otomatik Klasik Moda geçiş desteği sağlandı.",
                 "features": [
@@ -77286,6 +77307,112 @@ async def ext_api_v1_subscribe_webhook(
     settings_db["external_api_webhooks"] = subs
     save_settings(settings_db)
     return {"status": "success", "action": "POST (Webhook Olay Aboneliği Oluşturuldu)", "subscription": new_sub}
+
+
+@app.get("/api/v1/emergency-alerts/profiles")
+async def ext_api_v1_list_emergency_alert_profiles(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Harici API (X-API-Key) ile tanımlı sesli bildirim profillerini listeler."""
+    auth = verify_external_api_request(request, settings_db, save_settings, "emergency_alerts:read")
+    from backend.services.emergency_alert_service import normalize_emergency_profile_dict
+    tid = auth["tenant_id"]
+    res = await db.execute(select(EmergencyAlertProfile).order_by(EmergencyAlertProfile.id.asc()))
+    items = []
+    for row in res.scalars().all():
+        r_ten = str(row.tenant_id or "tenant-default")
+        if tid not in ("all", "global") and not _tenant_owns_record(r_ten, tid):
+            continue
+        d = normalize_emergency_profile_dict(row)
+        items.append({
+            "id": d["id"],
+            "name": d["name"],
+            "extension": d["extension"],
+            "announcement_type": d["announcement_type"],
+            "dtmf_enabled": d["dtmf_enabled"],
+            "dtmf_options": d["dtmf_options"],
+            "pin_enabled": d["pin_enabled"],
+            "max_retries": d["max_retries"],
+            "retry_on_no_dtmf": d["retry_on_no_dtmf"],
+            "target_count": len(d.get("targets") or []),
+            "is_active": d.get("is_active", True),
+        })
+    return {"status": "ok", "count": len(items), "profiles": items}
+
+
+@app.post("/api/v1/emergency-alerts/profiles/{profile_id}/trigger")
+async def ext_api_v1_trigger_emergency_alert(
+    profile_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Harici API (X-API-Key) ile otomatik sesli bildirim (kayıtlı anons veya dinamik TTS) başlatır."""
+    auth = verify_external_api_request(request, settings_db, save_settings, "emergency_alerts:write")
+    from backend.services.emergency_alert_service import (
+        start_emergency_alert_run,
+        EmergencyAlertDuplicateTriggerError,
+    )
+    payload = _parse_lenient_api_json(await request.body())
+    tid = auth["tenant_id"]
+    row = await db.get(EmergencyAlertProfile, profile_id)
+    if not row or (tid not in ("all", "global") and not _tenant_owns_record(row.tenant_id, tid)):
+        raise HTTPException(status_code=404, detail="Bildirim profili bulunamadı.")
+    if row.pin_enabled and str(row.pin_code or "").strip():
+        supplied_pin = re.sub(r"[^\d]", "", str(payload.get("pin_code") or "").strip())
+        if supplied_pin != str(row.pin_code).strip():
+            raise HTTPException(status_code=403, detail="PIN kodu hatalı veya girilmedi.")
+
+    override_tts = str(payload.get("tts_text") or payload.get("message") or "").strip() or None
+    override_targets = payload.get("targets") if isinstance(payload.get("targets"), list) else None
+    external_ref = str(payload.get("external_ref") or payload.get("reference_id") or "").strip()
+    bypass_cooldown = bool(payload.get("bypass_cooldown", False))
+
+    try:
+        res_run = await start_emergency_alert_run(
+            profile_id=profile_id,
+            trigger_source="external_api",
+            triggered_by=f"api:{auth.get('key_name') or 'external'}",
+            tenant_id=row.tenant_id or tid,
+            override_tts_text=override_tts,
+            override_targets=override_targets,
+            external_ref=external_ref,
+            bypass_cooldown=bypass_cooldown,
+        )
+    except EmergencyAlertDuplicateTriggerError as de:
+        raise HTTPException(status_code=409, detail=str(de))
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    return {"status": "ok", **res_run}
+
+
+@app.get("/api/v1/emergency-alerts/runs/{run_id}")
+async def ext_api_v1_get_emergency_alert_run(
+    run_id: int,
+    request: Request,
+):
+    """Başlatılan bir sesli bildirim oturumunun ve her hedefin arama/DTMF sonucunu döndürür."""
+    auth = verify_external_api_request(request, settings_db, save_settings, "emergency_alerts:read")
+    from backend.services.emergency_alert_service import get_emergency_alert_run_status
+    data = await get_emergency_alert_run_status(run_id, tenant_id=auth["tenant_id"])
+    if not data:
+        raise HTTPException(status_code=404, detail="Bildirim oturumu bulunamadı.")
+    return {"status": "ok", "run": data}
+
+
+@app.post("/api/v1/emergency-alerts/runs/{run_id}/stop")
+async def ext_api_v1_stop_emergency_alert_run(
+    run_id: int,
+    request: Request,
+):
+    """Aktif bir sesli bildirim oturumunu ve bekleyen tekrar aramaları durdurur."""
+    auth = verify_external_api_request(request, settings_db, save_settings, "emergency_alerts:write")
+    from backend.services.emergency_alert_service import get_emergency_alert_run_status, stop_emergency_alert_run
+    existing = await get_emergency_alert_run_status(run_id, tenant_id=auth["tenant_id"])
+    if not existing:
+        raise HTTPException(status_code=404, detail="Bildirim oturumu bulunamadı.")
+    await stop_emergency_alert_run(run_id)
+    return {"status": "ok", "run_id": run_id, "message": "Bildirim oturumu durduruldu."}
 
 
 

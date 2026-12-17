@@ -252,6 +252,22 @@ kamcmd htable.dump nornia_line_routes`
       {
         heading: "5. Lisans Adet Kotası (max_emergency_alerts) & Granüler Rol Koruması",
         body: "Merkezi Lisans Sunucusu'nda (panel.nornia.com.tr) müşteri lisansına tanımlanan 'Acil Durum Bildirim Merkezi' modül izni ve bildirim adedi kotası (max_emergency_alerts), hem 'Tanımlı Bildirimler (mevcut/kota)' göstergesinde hem de Sistem Ayarları → Lisans & Key Yönetimi ekranında canlı olarak izlenir. Kota dolduğunda yeni bildirim eklenmesi sunucu tarafından (HTTP 403) engellenir. Roller & Yetkiler ekranında ise sadece izleme yapacak kullanıcıya 'emergency_alerts:read', profil oluşturup tetikleyebilecek kullanıcıya 'emergency_alerts:write', silme yapacak yöneticiye 'emergency_alerts:delete' ve raporları görecek kullanıcıya 'reports_emergency_alerts:access' yetkisi atanabilir."
+      },
+      {
+        heading: "6. Kurumsal Dış API v1 ile Harici Tetikleme, Dinamik Türkçe TTS & DTMF Webhook",
+        body: "Harici CRM, ERP veya alarm sistemleri, Sistem Ayarları → Kurumsal Dış API & Anahtar Yönetimi ekranından oluşturulan X-API-Key (IP beyaz listeli) ile acil durum bildirimlerini otomatik başlatabilir. Tetikleme isteğinde opsiyonel `tts_text` verilirse kayıtlı profil bozulmadan yalnızca o arama için gönderilen Türkçe metin sese çevrilip okunur; `targets` verilirse hedef numaralar istek anında belirlenebilir; `external_ref` webhook ve durum sorgusunda aynen geri döner. Arama sonuçları ve DTMF tuş onayları (ör. 1 tuşu) hem `GET /api/v1/emergency-alerts/runs/{run_id}` ile sorgulanabilir hem de API anahtarındaki Webhook URL adresine HMAC-SHA256 imzalı (`X-AIDA-Signature`) `emergency_alert.started`, `emergency_alert.attempt_result`, `emergency_alert.dtmf_ack` ve `emergency_alert.completed` olayları olarak anlık iletilir.",
+        codeBlock: {
+          title: "Harici CRM / Sistemden Dinamik TTS ile Sesli Bildirim Tetikleme (cURL)",
+          lang: "bash",
+          code: `curl -X POST "https://<santral-adresiniz>/api/v1/emergency-alerts/profiles/5/trigger" \\
+  -H "Content-Type: application/json" \\
+  -H "X-API-Key: aida_live_..." \\
+  -d '{
+    "tts_text": "Dikkat! CRM kaydı #1042 için acil onay bekleniyor. Onaylamak için 1 tuşuna basınız.",
+    "targets": [{"number": "05321234567", "name": "Nöbetçi Personel"}],
+    "external_ref": "CRM-1042"
+  }'`
+        }
       }
     ],
     troubleshooting: [
@@ -260,8 +276,8 @@ kamcmd htable.dump nornia_line_routes`
       { problem: "Aynı acil durum numarasını tekrar aradığımda 'bu acil durum bildirimi zaten aktiftir' anonsu duyuyorum", cause: "Çift Tetikleme Koruması aktiftir; ilgili profil için bir oturum halen devam ediyordur veya tamamlandıktan sonraki Cooldown bekleme süresi henüz dolmamıştır.", solution: "Mevcut oturumun tamamlanmasını ve Cooldown süresinin dolmasını bekleyin; acilen yeniden başlatmanız gerekiyorsa Canlı Dashboard'dan mevcut oturumu 'Durdur' butonuyla sonlandırıp hemen tekrar tetikleyebilirsiniz." },
       { problem: "GSM numaraları aranırken dış hat meşgul kalıyor", cause: "Operatör dış hat kanal sayısından daha fazla GSM hedefi aynı anda aranıyor olabilir.", solution: "Profilin 'Güvenlik & Limit' sekmesinde 'Eşzamanlı Arama Limiti'ni açıp operatör kanal sayınıza uygun bir limit (örn. 5 veya 10) belirleyin; kapanan kanal anında sıradaki numarayı arayacaktır." }
     ],
-    relatedPages: ["rapor-acil-durum-bildirim", "gelen-arama-kurali", "anons-yonetimi", "rehber"],
-    relatedApis: ["GET /api/emergency-alerts/profiles", "POST /api/emergency-alerts/profiles", "POST /api/emergency-alerts/profiles/{id}/trigger", "GET /api/emergency-alerts/live", "GET /api/emergency-alerts/reports"]
+    relatedPages: ["rapor-acil-durum-bildirim", "kanallar-crm-ve-dis-api", "gelen-arama-kurali", "anons-yonetimi", "rehber"],
+    relatedApis: ["GET /api/v1/emergency-alerts/profiles", "POST /api/v1/emergency-alerts/profiles/{profile_id}/trigger", "GET /api/v1/emergency-alerts/runs/{run_id}", "POST /api/v1/emergency-alerts/runs/{run_id}/stop", "POST /api/v1/webhooks/subscribe", "GET /api/emergency-alerts/live", "GET /api/emergency-alerts/reports"]
   },
   {
     id: "hizli-arama",

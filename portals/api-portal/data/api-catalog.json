@@ -1,9 +1,9 @@
 {
-  "version": "v3.10.11",
+  "version": "v3.16.71",
   "api_version": "v1",
   "base_url_example": "https://musteri.nornia.com.tr",
-  "total_endpoints": 119,
-  "v1_endpoints_count": 48,
+  "total_endpoints": 121,
+  "v1_endpoints_count": 50,
   "platform_endpoints_count": 71,
   "permission_modules": [
     {
@@ -230,9 +230,32 @@
       ]
     },
     {
+      "id": "emergency_alerts",
+      "title": "Acil Durum & Otomatik Sesli Bildirim (TTS & DTMF Onay)",
+      "description": "Harici CRM/ERP veya izleme sistemlerinden otomatik dış arama tetikleme, kayıtlı anons veya dinamik Türkçe TTS okutma, DTMF tuş onayı (1/2/3) ve arama sonucu sorgulama.",
+      "actions": [
+        {
+          "code": "emergency_alerts:read",
+          "label": "Okuma / Görüntüleme (GET)",
+          "http_methods": [
+            "GET"
+          ],
+          "desc": "Bildirim profillerini ve oturum/deneme/DTMF onay sonuçlarını sorgulama"
+        },
+        {
+          "code": "emergency_alerts:write",
+          "label": "Tetikleme & Durdurma (POST)",
+          "http_methods": [
+            "POST"
+          ],
+          "desc": "Otomatik sesli bildirim başlatma (dinamik TTS/hedef dahil) ve aktif oturumu durdurma"
+        }
+      ]
+    },
+    {
       "id": "sdk",
       "title": "Desktop, Web & Mobil Softphone SDK (WebRTC Oturum & Widget)",
-      "description": "Harici CRM, ERP, Electron Desktop ve Flutter / React Native mobil uygulamalarına gömülebilir WebRTC telefon SDK oturumu.",
+      "description": "Harici CRM, ERP, Electron Desktop ve Flutter / React Native mobil uygulamalarına gömülebilir WebRTC telefon (SDK) oturum bilgileri.",
       "actions": [
         {
           "code": "sdk:webrtc",
@@ -457,75 +480,8 @@
       ]
     },
     {
-      "id": "sdk",
-      "index": 2,
-      "title": "Desktop, Web & Mobil Softphone SDK (WebRTC & Widget)",
-      "scope_module": "sdk",
-      "auth_type": "api_key",
-      "endpoints": [
-        {
-          "id": "post-api-v1-sdk-session",
-          "method": "POST",
-          "method_tr": "Yeni İşlem Başlatma (POST)",
-          "path": "/api/v1/sdk/session",
-          "base_path": "/api/v1/sdk/session",
-          "scope": "sdk:webrtc",
-          "auth_type": "api_key",
-          "title": "Web, Desktop & Mobil SDK WebRTC Oturum Bilgisi Al",
-          "description": "Harici CRM, Electron Desktop, Flutter veya React Native uygulamanızın Nornia santraline WebRTC ile tek adımda bağlanması için gereken sip_uri, sip_password, wss_url, via_host ve STUN/TURN bilgilerini döner. Yetki: sdk:webrtc veya calls:write.",
-          "path_params": [],
-          "query_params": [],
-          "sample_body": {
-            "extension": "1001",
-            "client_type": "web"
-          },
-          "sample_response": {
-            "status": "success",
-            "sdk_version": "1.0.0",
-            "extension": "1001",
-            "display_name": "Ahmet Yılmaz",
-            "sip_domain": "pbx.firma.com",
-            "sip_uri": "sip:1001@pbx.firma.com",
-            "sip_username": "1001",
-            "sip_password": "********",
-            "wss_url": "wss://pbx.firma.com:8089/ws",
-            "wss_proxy_url": "wss://pbx.firma.com/asterisk/ws",
-            "via_host": "203.0.113.10",
-            "ice_servers": [
-              {
-                "urls": "stun:stun.l.google.com:19302"
-              }
-            ],
-            "expires_in_seconds": 43200
-          }
-        },
-        {
-          "id": "get-api-v1-sdk-filename",
-          "method": "GET",
-          "method_tr": "Dosya İndirme (GET)",
-          "path": "/api/v1/sdk/{filename}",
-          "base_path": "/api/v1/sdk/{filename}",
-          "scope": "public",
-          "auth_type": "public",
-          "title": "Hazır SDK Dosyasını İndir (JS / Widget / Flutter / React Native)",
-          "description": "Santralden doğrudan indirilebilen 4 hazır SDK dosyasını sunar: nornia-voice-sdk.js (Web/Electron Headless), nornia-softphone-widget.js (3 satırda hazır mini telefon), nornia-mobile-sdk.dart (Flutter), nornia-mobile-sdk.js (React Native).",
-          "path_params": [
-            {
-              "name": "filename",
-              "type": "string",
-              "required": true,
-              "description": "nornia-voice-sdk.js | nornia-softphone-widget.js | nornia-mobile-sdk.dart | nornia-mobile-sdk.js"
-            }
-          ],
-          "query_params": [],
-          "sample_body": null,
-          "sample_response": "/* Nornia Voice SDK v1.0.0 — JavaScript / Dart Kaynak Dosyası */"
-        }
-      ]
-    },
-    {
       "id": "2-cagri-raporlari-cdr-ses-kayitlari-transkript",
-      "index": 3,
+      "index": 2,
       "title": "2. Çağrı Raporları (CDR), Ses Kayıtları & Transkript",
       "scope_module": "cdr",
       "auth_type": "api_key",
@@ -668,7 +624,7 @@
     },
     {
       "id": "3-dahili-aboneler-kullanicilar-temsilci-mola-yonetimi",
-      "index": 4,
+      "index": 3,
       "title": "3. Dahili Aboneler (Kullanıcılar) & Temsilci Mola Yönetimi",
       "scope_module": "extensions",
       "auth_type": "api_key",
@@ -836,7 +792,7 @@
     },
     {
       "id": "4-acd-arama-kuyruklari-abone-gruplari",
-      "index": 5,
+      "index": 4,
       "title": "4. ACD Arama Kuyrukları & Abone Grupları",
       "scope_module": "queues",
       "auth_type": "api_key",
@@ -996,7 +952,7 @@
     },
     {
       "id": "5-gelen-giden-arama-kurallari-sip-trunk-toplu-konfigurasyon",
-      "index": 6,
+      "index": 5,
       "title": "5. Gelen / Giden Arama Kuralları, SIP Trunk & Toplu Konfigürasyon",
       "scope_module": "routing",
       "auth_type": "api_key",
@@ -1191,7 +1147,7 @@
     },
     {
       "id": "6-crm-rehber-kisiler-kara-liste-randevu-takvimi",
-      "index": 7,
+      "index": 6,
       "title": "6. CRM Rehber (Kişiler), Kara Liste & Randevu Takvimi",
       "scope_module": "crm",
       "auth_type": "api_key",
@@ -1368,7 +1324,7 @@
     },
     {
       "id": "7-yapay-zeka-asistanlari-omnichannel-whatsapp-e-posta-gonderimi",
-      "index": 8,
+      "index": 7,
       "title": "7. Yapay Zeka Asistanları & Omnichannel (WhatsApp / E-Posta Gönderimi)",
       "scope_module": "ai_omnichannel",
       "auth_type": "api_key",
@@ -1444,7 +1400,7 @@
     },
     {
       "id": "8-konferans-odalari-hizli-arama-sesli-posta-voicemail-webhook-sistem-kapasitesi",
-      "index": 9,
+      "index": 8,
       "title": "8. Konferans Odaları, Hızlı Arama, Sesli Posta (Voicemail), Webhook & Sistem Kapasitesi",
       "scope_module": "pbx_features",
       "auth_type": "api_key",
@@ -1603,7 +1559,7 @@
           "scope": "pbx_features:write",
           "auth_type": "api_key",
           "title": "Gerçek Zamanlı Çağrı Olay Bildirimi (Webhook / Event Push) Tanımlama",
-          "description": "Santralde çağrı başladığında (`call.ringing`), cevaplandığında (`call.answered`), aktarıldığında (`call.transferred`) veya kapandığında (`call.ended`) dış CRM/ERP adresinize (`webhook_url`) anlık HTTP POST bildirimi gönderilmesini sağlar.",
+          "description": "Santralde çağrı başladığında (`call.ringing`), cevaplandığında (`call.answered`), aktarıldığında (`call.transferred`), kapandığında (`call.ended`) veya acil durum/otomatik sesli bildirim olaylarında (`emergency_alert.started`, `emergency_alert.attempt_result`, `emergency_alert.dtmf_ack`, `emergency_alert.completed`) dış CRM/ERP adresinize (`webhook_url`) HMAC-SHA256 imzalı anlık HTTP POST bildirimi gönderilmesini sağlar.",
           "path_params": [],
           "query_params": [],
           "sample_body": {
@@ -1612,8 +1568,10 @@
             "events": [
               "call.ringing",
               "call.answered",
-              "call.transferred",
-              "call.ended"
+              "call.ended",
+              "emergency_alert.attempt_result",
+              "emergency_alert.dtmf_ack",
+              "emergency_alert.completed"
             ]
           },
           "sample_response": {
@@ -1627,6 +1585,171 @@
               "call.ended"
             ],
             "signature_header": "X-AIDA-Signature"
+          }
+        }
+      ]
+    },
+    {
+      "id": "9-acil-durum-otomatik-sesli-bildirim-tts-dtmf",
+      "index": 9,
+      "title": "9. Acil Durum & Otomatik Sesli Bildirim (TTS / DTMF)",
+      "scope_module": "emergency_alerts",
+      "auth_type": "api_key",
+      "endpoints": [
+        {
+          "id": "get-api-v1-emergency-alerts-profiles",
+          "method": "GET",
+          "method_tr": "Okuma / Görüntüleme (GET)",
+          "path": "/api/v1/emergency-alerts/profiles",
+          "base_path": "/api/v1/emergency-alerts/profiles",
+          "scope": "emergency_alerts:read",
+          "auth_type": "api_key",
+          "title": "Sesli Bildirim Profillerini Listeleme",
+          "description": "Tanımlı acil durum / otomatik sesli bildirim profillerini, ID değerlerini, DTMF onay seçeneklerini ve kayıtlı hedef sayılarını listeler.",
+          "path_params": [],
+          "query_params": [],
+          "sample_body": null,
+          "sample_response": {
+            "status": "ok",
+            "count": 1,
+            "profiles": [
+              {
+                "id": 5,
+                "name": "Kritik Sistem & CRM Sesli Bildirim",
+                "extension": "9905",
+                "announcement_type": "tts",
+                "dtmf_enabled": true,
+                "dtmf_options": {
+                  "1": "Onaylıyorum / Yoldayım",
+                  "2": "Müsait Değilim"
+                },
+                "pin_enabled": false,
+                "max_retries": 3,
+                "retry_on_no_dtmf": true,
+                "target_count": 2,
+                "is_active": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "post-api-v1-emergency-alerts-profiles-profile-id-trigger",
+          "method": "POST",
+          "method_tr": "Tetikleme / Başlatma (POST)",
+          "path": "/api/v1/emergency-alerts/profiles/{profile_id}/trigger",
+          "base_path": "/api/v1/emergency-alerts/profiles/{profile_id}/trigger",
+          "scope": "emergency_alerts:write",
+          "auth_type": "api_key",
+          "title": "Otomatik Sesli Bildirim Tetikleme (Kayıtlı Anons veya Dinamik Türkçe TTS)",
+          "description": "Seçilen profili REST API üzerinden başlatarak hedef numaraları otomatik arar. İsteğe bağlı `tts_text` verilirse yalnızca bu arama için gönderilen Türkçe metin sese çevrilir; `targets` verilirse profildeki liste yerine gönderilen numaralar aranır; `external_ref` webhook ve durum sorgusunda aynen geri döner.",
+          "path_params": [
+            {
+              "name": "profile_id",
+              "in": "path",
+              "required": true,
+              "type": "string",
+              "description": "profile_id parametresi"
+            }
+          ],
+          "query_params": [],
+          "sample_body": {
+            "tts_text": "Dikkat! Kritik sistem uyarısı. Onaylamak için 1, müsait değilseniz 2 tuşuna basınız.",
+            "targets": [
+              {
+                "number": "05321234567",
+                "name": "Nöbetçi Personel"
+              }
+            ],
+            "external_ref": "CRM-TICKET-1042",
+            "pin_code": ""
+          },
+          "sample_response": {
+            "status": "running",
+            "run_id": 42,
+            "profile_id": 5,
+            "profile_name": "Kritik Sistem & CRM Sesli Bildirim",
+            "profile_extension": "9905",
+            "total_targets": 1,
+            "tts_overridden": true,
+            "external_ref": "CRM-TICKET-1042"
+          }
+        },
+        {
+          "id": "get-api-v1-emergency-alerts-runs-run-id",
+          "method": "GET",
+          "method_tr": "Okuma / Görüntüleme (GET)",
+          "path": "/api/v1/emergency-alerts/runs/{run_id}",
+          "base_path": "/api/v1/emergency-alerts/runs/{run_id}",
+          "scope": "emergency_alerts:read",
+          "auth_type": "api_key",
+          "title": "Sesli Bildirim Oturum & DTMF Onay Sonucunu Sorgulama",
+          "description": "Başlatılan bir sesli bildirim oturumunun genel durumunu (`running`, `completed`, `stopped`) ve her hedef için arama sonucunu (`answered`, `dtmf_received`, `no_answer`, `busy`, `failed`) ile basılan DTMF tuşunu (`dtmf_digit`) döndürür.",
+          "path_params": [
+            {
+              "name": "run_id",
+              "in": "path",
+              "required": true,
+              "type": "string",
+              "description": "run_id parametresi"
+            }
+          ],
+          "query_params": [],
+          "sample_body": null,
+          "sample_response": {
+            "status": "ok",
+            "run": {
+              "run_id": 42,
+              "profile_id": 5,
+              "profile_name": "Kritik Sistem & CRM Sesli Bildirim",
+              "external_ref": "CRM-TICKET-1042",
+              "status": "completed",
+              "total_targets": 1,
+              "answered_count": 1,
+              "dtmf_count": 1,
+              "no_answer_count": 0,
+              "failed_count": 0,
+              "attempts": [
+                {
+                  "attempt_id": 108,
+                  "target_number": "905321234567",
+                  "target_name": "Nöbetçi Personel",
+                  "target_type": "external",
+                  "attempt_no": 1,
+                  "status": "dtmf_received",
+                  "dtmf_digit": "1",
+                  "dtmf_label": "Onaylıyorum / Yoldayım",
+                  "ring_duration_sec": 6,
+                  "talk_duration_sec": 14
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "post-api-v1-emergency-alerts-runs-run-id-stop",
+          "method": "POST",
+          "method_tr": "İşlem Durdurma (POST)",
+          "path": "/api/v1/emergency-alerts/runs/{run_id}/stop",
+          "base_path": "/api/v1/emergency-alerts/runs/{run_id}/stop",
+          "scope": "emergency_alerts:write",
+          "auth_type": "api_key",
+          "title": "Aktif Sesli Bildirim Oturumunu Durdurma",
+          "description": "Devam eden bir sesli bildirim oturumunu ve bekleyen tekrar arama turlarını anında iptal eder.",
+          "path_params": [
+            {
+              "name": "run_id",
+              "in": "path",
+              "required": true,
+              "type": "string",
+              "description": "run_id parametresi"
+            }
+          ],
+          "query_params": [],
+          "sample_body": {},
+          "sample_response": {
+            "status": "ok",
+            "run_id": 42,
+            "message": "Bildirim oturumu durduruldu."
           }
         }
       ]

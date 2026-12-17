@@ -39,13 +39,17 @@ export const CHAPTERS_YONETIM_B = [
 Verify Token : ai_pbx_whatsapp_verify_token_secure  (veya Kanal Ayarlarındaki özel token)
 Webhook Fields: messages`
         }
+      },
+      {
+        heading: "2. Otomatik Sesli Bildirim, Dinamik TTS & DTMF Onay Webhook Olayları",
+        body: "Kurumsal Dış API anahtarına `emergency_alerts:read` ve `emergency_alerts:write` yetkileri tanımlandığında harici CRM/ERP sisteminiz Acil Durum Bildirim Merkezi üzerinden otomatik dış arama başlatabilir, istek anında dinamik Türkçe TTS metni (`tts_text`) gönderebilir ve oturum durumunu sorgulayabilir. Anahtardaki `Webhook URL` kutusuna harici adresinizi girdiğinizde çağrı sonuçları (`emergency_alert.attempt_result`) ve DTMF tuş onayları (`emergency_alert.dtmf_ack`) `X-AIDA-Signature: sha256=...` HMAC-SHA256 imzasıyla anlık POST edilir."
       }
     ],
     troubleshooting: [
       { problem: "Dış API anahtarı ile istek atınca '403 Forbidden' alıyorum", cause: "Anahtarda o uç noktanın gerekli Scope yetkisi işaretli değil veya sunucu IP'si IP Whitelist listesinde yok.", solution: "Sistem Ayarları → Kurumsal Dış API → Canlı Erişim Günlüğü sekmesinde tam reddedilme gerekçesini okuyup Scope/IP ayarını güncelleyin." }
     ],
-    relatedPages: ["ortak-gelen-kutusu", "omnichannel-memnuniyet-anketi-csat", "otel-ve-pms-yonetim-merkezi", "ai-temsilcileri"],
-    relatedApis: ["GET /api/v1/status", "POST /api/v1/webhooks/subscribe", "POST /api/cti/lookup", "GET /api/webhooks/whatsapp"]
+    relatedPages: ["acil-durum-bildirim-merkezi", "ortak-gelen-kutusu", "omnichannel-memnuniyet-anketi-csat", "otel-ve-pms-yonetim-merkezi", "ai-temsilcileri"],
+    relatedApis: ["GET /api/v1/status", "POST /api/v1/webhooks/subscribe", "GET /api/v1/emergency-alerts/profiles", "POST /api/v1/emergency-alerts/profiles/{profile_id}/trigger", "GET /api/v1/emergency-alerts/runs/{run_id}", "POST /api/v1/emergency-alerts/runs/{run_id}/stop", "POST /api/cti/lookup", "GET /api/webhooks/whatsapp"]
   },
   {
     id: "omnichannel-memnuniyet-anketi-csat",

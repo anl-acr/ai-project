@@ -29,6 +29,9 @@ def extract_pbx_version() -> str:
     main_py = REPO_ROOT / "backend" / "main.py"
     try:
         txt = main_py.read_text(encoding="utf-8", errors="ignore")
+        m_cur = re.search(r'CURRENT_SYSTEM_VERSION\s*=\s*"(v[0-9]+\.[0-9]+\.[0-9]+)"', txt)
+        if m_cur:
+            return m_cur.group(1)
         m = re.search(r'"version"\s*:\s*"(v[0-9]+\.[0-9]+\.[0-9]+)"', txt)
         if m:
             return m.group(1)
@@ -112,6 +115,69 @@ SAMPLE_RESPONSES = {
         "target_extension": "1001",
         "mode": "whisper",
         "message": "Süpervizör 1000, 1001 görüşmesine 'whisper' modunda bağlandı."
+    },
+    "/api/v1/emergency-alerts/profiles": {
+        "status": "ok",
+        "count": 1,
+        "profiles": [
+            {
+                "id": 5,
+                "name": "Kritik Sistem & CRM Sesli Bildirim",
+                "extension": "9905",
+                "announcement_type": "tts",
+                "dtmf_enabled": True,
+                "dtmf_options": {"1": "Onaylıyorum / Yoldayım", "2": "Müsait Değilim"},
+                "pin_enabled": False,
+                "max_retries": 3,
+                "retry_on_no_dtmf": True,
+                "target_count": 2,
+                "is_active": True
+            }
+        ]
+    },
+    "/api/v1/emergency-alerts/profiles/{profile_id}/trigger": {
+        "status": "running",
+        "run_id": 42,
+        "profile_id": 5,
+        "profile_name": "Kritik Sistem & CRM Sesli Bildirim",
+        "profile_extension": "9905",
+        "total_targets": 1,
+        "tts_overridden": True,
+        "external_ref": "CRM-TICKET-1042"
+    },
+    "/api/v1/emergency-alerts/runs/{run_id}": {
+        "status": "ok",
+        "run": {
+            "run_id": 42,
+            "profile_id": 5,
+            "profile_name": "Kritik Sistem & CRM Sesli Bildirim",
+            "external_ref": "CRM-TICKET-1042",
+            "status": "completed",
+            "total_targets": 1,
+            "answered_count": 1,
+            "dtmf_count": 1,
+            "no_answer_count": 0,
+            "failed_count": 0,
+            "attempts": [
+                {
+                    "attempt_id": 108,
+                    "target_number": "905321234567",
+                    "target_name": "Nöbetçi Personel",
+                    "target_type": "external",
+                    "attempt_no": 1,
+                    "status": "dtmf_received",
+                    "dtmf_digit": "1",
+                    "dtmf_label": "Onaylıyorum / Yoldayım",
+                    "ring_duration_sec": 6,
+                    "talk_duration_sec": 14
+                }
+            ]
+        }
+    },
+    "/api/v1/emergency-alerts/runs/{run_id}/stop": {
+        "status": "ok",
+        "run_id": 42,
+        "message": "Bildirim oturumu durduruldu."
     },
     "/api/v1/cdr": {
         "status": "ok",
