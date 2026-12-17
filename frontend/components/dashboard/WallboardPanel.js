@@ -1978,6 +1978,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
         setAuthorized(true);
         setIsSupervisor(true);
         setIsSuperAdmin(true);
+        setCanUseTvMode(true);
         setSupManagedUsers([]);
         setSupManagedQueues([]);
         setMonitorPerms({ listen: true, whisper: true, barge: true });
@@ -1991,6 +1992,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
         setAuthorized(true);
         setIsSupervisor(true);
         setIsSuperAdmin(true);
+        setCanUseTvMode(true);
         setMonitorPerms({ listen: true, whisper: true, barge: true });
         return;
       }
