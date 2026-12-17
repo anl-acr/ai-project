@@ -356,7 +356,9 @@ export default function LiveTranslatorPanel({
   const feedEndRef = useRef(null);
   const isPinnedToBottomRef = useRef(true);
   const lastCustomerTextRef = useRef("");
+  const lastCustomerTextAtRef = useRef(0);
   const lastAgentTextRef = useRef("");
+  const lastAgentTextAtRef = useRef(0);
   const recentCustomerContextRef = useRef([]);
   const recentAgentContextRef = useRef([]);
   const lastDetectedCustomerLangRef = useRef("");
@@ -784,7 +786,8 @@ export default function LiveTranslatorPanel({
 
       if (msg.type === "partial") {
         if (!engineConfigRef.current?.show_interim_captions) return;
-        const role = msg.role === "agent" ? "agent" : "customer";
+        const role =
+          msg.role === "agent" || msg.direction === "agent_to_customer" ? "agent" : "customer";
         if (role === "customer") {
           setIsCustomerSpeaking(true);
           setLiveCustomerDraft({
@@ -804,7 +807,8 @@ export default function LiveTranslatorPanel({
       }
 
       if (msg.type === "final") {
-        const role = msg.role === "agent" ? "agent" : "customer";
+        const role =
+          msg.role === "agent" || msg.direction === "agent_to_customer" ? "agent" : "customer";
         if (role === "customer") {
           setLiveCustomerDraft(null);
           setIsCustomerSpeaking(false);
@@ -1632,6 +1636,7 @@ export default function LiveTranslatorPanel({
         if (
           data.original_text &&
           lastCustomerTextRef.current &&
+          Date.now() - lastCustomerTextAtRef.current < 1200 &&
           data.original_text.trim().toLowerCase() === lastCustomerTextRef.current.trim().toLowerCase()
         ) {
           return;
@@ -1639,6 +1644,7 @@ export default function LiveTranslatorPanel({
         if (data.original_text) {
           const cleanOrig = data.original_text.trim();
           lastCustomerTextRef.current = cleanOrig;
+          lastCustomerTextAtRef.current = Date.now();
           recentCustomerContextRef.current = [...recentCustomerContextRef.current.slice(-1), cleanOrig];
         }
 
@@ -1720,6 +1726,7 @@ export default function LiveTranslatorPanel({
         if (
           data.original_text &&
           lastAgentTextRef.current &&
+          Date.now() - lastAgentTextAtRef.current < 1200 &&
           data.original_text.trim().toLowerCase() === lastAgentTextRef.current.trim().toLowerCase()
         ) {
           return;
@@ -1727,6 +1734,7 @@ export default function LiveTranslatorPanel({
         if (data.original_text) {
           const cleanAgentOrig = data.original_text.trim();
           lastAgentTextRef.current = cleanAgentOrig;
+          lastAgentTextAtRef.current = Date.now();
           recentAgentContextRef.current = [...recentAgentContextRef.current.slice(-1), cleanAgentOrig];
         }
 

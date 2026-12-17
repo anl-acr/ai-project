@@ -333,6 +333,7 @@ class _StreamingLane:
             tr_txt = await _fallback_google_text_translate(orig_txt, src_lang, tgt_lang)
             await self.ctx["send_client"]({
                 "type": "partial",
+                "role": self.role,
                 "direction": direction,
                 "source_lang": src_lang,
                 "target_lang": tgt_lang,
@@ -367,7 +368,9 @@ class _StreamingLane:
         if not txt or txt.lower().strip(".!?, ") in _HALLUCINATION_EXACT:
             return
         now_m = time.monotonic()
-        if txt.lower() == self.last_commit_text.lower() and (now_m - self.last_commit_at) < 2.0:
+        # Only dedup twin events emitted milliseconds apart by ElevenLabs (committed_transcript + committed_transcript_with_timestamps).
+        # Never block intentional human repeats (e.g. "Alo?" ... "Alo?", "Tamam" ... "Tamam").
+        if txt.lower() == self.last_commit_text.lower() and (now_m - self.last_commit_at) < 0.35:
             return
         self.last_commit_text = txt
         self.last_commit_at = now_m
@@ -416,6 +419,7 @@ class _StreamingLane:
 
         await self.ctx["send_client"]({
             "type": "final",
+            "role": self.role,
             "direction": direction,
             "source_lang": src_lang,
             "target_lang": tgt_lang,
@@ -426,6 +430,7 @@ class _StreamingLane:
             "tts_mime_type": tts_mime,
             "provider_used": self.provider,
             "tts_provider": tts_provider,
+            "latency_ms": total_ms,
             "timings": {
                 "audio_sec": 0,
                 "stt_ms": 0,
