@@ -6735,6 +6735,7 @@ async def execute_scheduled_report(schedule: Dict[str, Any]) -> Dict[str, Any]:
                         html_body=html_body,
                         from_name=from_name,
                         attachments=attachments_list,
+                        is_notification=True,
                     )
                     res_mail = await asyncio.to_thread(
                         deliver_mime_message_sync,

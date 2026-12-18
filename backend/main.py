@@ -1183,8 +1183,10 @@ class ChannelSettingsSchema(BaseModel):
     email_smtp_port: Optional[Union[str, int]] = "587"
     email_smtp_user: Optional[str] = ""
     email_smtp_pass: Optional[str] = ""
-    email_imap_host: Optional[str] = "imap.gmail.com"
+    email_imap_host: Optional[str] = ""
     email_imap_port: Optional[Union[str, int]] = "993"
+    email_imap_enabled: Optional[bool] = False
+    email_ai_enabled: Optional[bool] = False
     email_use_tls: Optional[bool] = True
     email_from_name: Optional[str] = "Nornia"
 
@@ -1999,8 +2001,10 @@ DEFAULT_SETTINGS = {
         "email_smtp_port": "587",
         "email_smtp_user": "",
         "email_smtp_pass": "",
-        "email_imap_host": "imap.gmail.com",
+        "email_imap_host": "",
         "email_imap_port": "993",
+        "email_imap_enabled": False,
+        "email_ai_enabled": False,
         "email_use_tls": True,
         "email_from_name": "Nornia"
     },
@@ -37203,6 +37207,7 @@ async def send_queue_missed_call_supervisor_notification(
                             plain_body=plain_body,
                             html_body=html_body,
                             from_name=from_name,
+                            is_notification=True,
                         )
                         res_mail = await asyncio.to_thread(
                             deliver_mime_message_sync,
@@ -58393,6 +58398,7 @@ async def save_notification_settings_endpoint(payload: dict, user_info: dict = D
         "smtp_password": smtp_pw,
         "smtp_pass": smtp_pw,
         "smtp_from_name": str(payload.get("smtp_from_name", "Nornia")).strip() or "Nornia",
+        "smtp_reply_to": str(payload.get("smtp_reply_to") or "").strip(),
         "cooldown_minutes": int(payload.get("cooldown_minutes") or 5),
         "events": payload.get("events", existing.get("events", {})),
         "history": history_keep

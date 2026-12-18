@@ -125,6 +125,8 @@ def build_nornia_mime_message(
     from_name: Optional[str] = "Nornia",
     cc_list: Optional[List[str]] = None,
     attachments: Optional[List[Tuple[str, bytes]]] = None,
+    is_notification: bool = False,
+    reply_to: Optional[str] = None,
 ) -> MIMEMultipart:
     """
     Constructs an RFC-compliant MIME message supporting:
@@ -176,6 +178,16 @@ def build_nornia_mime_message(
     msg["To"] = ", ".join(to_list)
     if cc_list:
         msg["Cc"] = ", ".join(cc_list)
+    if reply_to and str(reply_to).strip():
+        msg["Reply-To"] = str(reply_to).strip()
+    if is_notification:
+        import uuid as _uuid_mod
+        dom = from_email.split("@", 1)[1].strip() if "@" in str(from_email or "") else "nornia.local"
+        msg["Message-ID"] = f"<nornia-notif-{_uuid_mod.uuid4().hex}@{dom}>"
+        msg["Auto-Submitted"] = "auto-generated"
+        msg["Precedence"] = "bulk"
+        msg["X-Auto-Response-Suppress"] = "All"
+        msg["X-Nornia-Mail-Type"] = "notification"
     msg["Subject"] = Header(subject, "utf-8")
     return msg
 
@@ -310,6 +322,7 @@ DEFAULT_NOTIFICATION_SETTINGS: Dict[str, Any] = {
     "smtp_password": "",
     "smtp_pass": "",
     "smtp_from_name": "Nornia",
+    "smtp_reply_to": "",
     "smtp_use_tls": True,
     "cooldown_minutes": 5,
     "events": DEFAULT_NOTIFICATION_EVENTS,
@@ -647,6 +660,8 @@ async def _send_notification_email(
         plain_body=plain_body,
         html_body=html_body,
         from_name=from_name,
+        is_notification=True,
+        reply_to=str(cfg.get("smtp_reply_to") or "").strip() or None,
     )
     raw_msg_str = msg.as_string()
 

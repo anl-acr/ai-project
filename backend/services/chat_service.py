@@ -564,7 +564,44 @@ async def handle_inbound_chat_message(
                     
                 return transfer_text
 
-            # 4. If assigned agent is AI, generate response
+            # 4. If assigned agent is AI, generate response (respect email_ai_enabled for inbound email)
+            if assigned_agent == "ai" and str(channel or "").lower() in ("mail", "email"):
+                _em_tid = getattr(chat_session, "tenant_id", None) or tenant_id or "tenant-default"
+                _em_t_ch = (settings_db.get("tenant_channels") or {}).get(_em_tid) if isinstance(settings_db.get("tenant_channels"), dict) else None
+                _em_ch_cfg = _em_t_ch if isinstance(_em_t_ch, dict) and _em_t_ch else (settings_db.get("channels") or {})
+                if not bool(_em_ch_cfg.get("email_ai_enabled", False)):
+                    chat_session.assigned_agent = "human"
+                    assigned_agent = "human"
+                    try:
+                        from backend.services.agent_presence import auto_assign_chat_session_from_queue
+                        await auto_assign_chat_session_from_queue(
+                            session_id=session_id,
+                            channel=channel,
+                            sender_info=sender_info,
+                            target_queue=str(_em_ch_cfg.get("email_target_queue") or _em_ch_cfg.get("omnichannel_target_queue") or ""),
+                            matched_account=matched_account,
+                        )
+                    except Exception:
+                        pass
+                    await session.commit()
+                    await ws_manager.broadcast_omnichannel_event({
+                        "type": "session_update",
+                        "session": {
+                            "id": session_id,
+                            "channel": channel,
+                            "sender_info": sender_info,
+                            "sender_name": sender_name,
+                            "recipient_info": chat_session.recipient_info,
+                            "status": chat_session.status,
+                            "assigned_agent": "human",
+                            "assigned_user": chat_session.assigned_user,
+                            "last_message_time": chat_session.last_message_time.isoformat(),
+                            "last_message_text": text,
+                        },
+                    })
+                    print(f"[Email AI Disabled] Session {session_id} routed to human queue (email_ai_enabled=False).")
+                    return None
+
             if assigned_agent == "ai":
                 # Fetch message history for context
                 stmt_hist = select(ChatMessage).where(ChatMessage.session_id == session_id).order_by(ChatMessage.timestamp.asc())

@@ -157,6 +157,7 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
     smtp_user: "",
     smtp_password: "",
     smtp_from_name: "RUNA Sistem Bildirimi",
+    smtp_reply_to: "",
     cooldown_minutes: 5,
     events: {},
     history: []
@@ -257,6 +258,7 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
           smtp_user: data.smtp_user || "",
           smtp_password: data.smtp_password || "",
           smtp_from_name: data.smtp_from_name || "RUNA Sistem Bildirimi",
+          smtp_reply_to: data.smtp_reply_to || "",
           cooldown_minutes: data.cooldown_minutes || 5,
           events: mergedEvents,
           history: Array.isArray(data.history) ? data.history : []
@@ -628,7 +630,7 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
                 />
                 <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 flex items-center gap-1">
                   <Settings2 size={13} />
-                  Özel SMTP Sunucusu Kullan (Seçilmezse Kanal Entegrasyonlarındaki E-Posta hesabı kullanılır)
+                  Ayrı Sistem Bildirim SMTP Hesabı Kullan (Sadece giden mail — IMAP dinlenmez)
                 </span>
               </label>
 
@@ -713,6 +715,21 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
                         {showSmtpPass ? <EyeOff size={14} /> : <Eye size={14} />}
                       </button>
                     </div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                      Yanıt Adresi / Reply-To (Opsiyonel)
+                    </label>
+                    <input
+                      type="email"
+                      disabled={!canWrite}
+                      value={config.smtp_reply_to || ""}
+                      onChange={(e) =>
+                        setConfig({ ...config, smtp_reply_to: e.target.value })
+                      }
+                      placeholder="destek@sirketiniz.com (boş bırakılırsa gönderen adresi kullanılır)"
+                      className="w-full px-3 py-2 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white"
+                    />
                   </div>
                 </div>
               )}

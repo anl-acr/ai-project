@@ -23,8 +23,10 @@ export default function ChannelSettings({ backendHost = "localhost:8000" }) {
     email_smtp_port: "587",
     email_smtp_user: "",
     email_smtp_pass: "",
-    email_imap_host: "imap.gmail.com",
+    email_imap_host: "",
     email_imap_port: "993",
+    email_imap_enabled: false,
+    email_ai_enabled: false,
     email_target_queue: "",
     omnichannel_target_queue: "",
     omnichannel_max_concurrent_chats: 1,
@@ -788,7 +790,62 @@ export default function ChannelSettings({ backendHost = "localhost:8000" }) {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                {/* Gelen Kutusu (IMAP) & AI Otomatik Yanıt Kontrolleri */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className={`p-3 rounded-xl border flex items-center justify-between gap-2.5 transition-colors ${
+                    channels.email_imap_enabled
+                      ? `${lightBg} ${borderLight}`
+                      : "bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+                  }`}>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Gelen Kutusu (IMAP) Dinle</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                        Gelen mailleri Omnichannel paneline çeker (30 sn).
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(channels.email_imap_enabled)}
+                      onClick={() => setChannels((prev) => ({ ...prev, email_imap_enabled: !prev.email_imap_enabled }))}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                        channels.email_imap_enabled ? bg : "bg-slate-300 dark:bg-slate-700"
+                      }`}
+                    >
+                      <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                        channels.email_imap_enabled ? "translate-x-4" : "translate-x-0"
+                      }`} />
+                    </button>
+                  </div>
+
+                  <div className={`p-3 rounded-xl border flex items-center justify-between gap-2.5 transition-colors ${
+                    channels.email_ai_enabled
+                      ? `${lightBg} ${borderLight}`
+                      : "bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+                  }`}>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">AI Otomatik Yanıt</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                        Kapalıysa gelen mail temsilciye düşer, AI yanıt vermez.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(channels.email_ai_enabled)}
+                      onClick={() => setChannels((prev) => ({ ...prev, email_ai_enabled: !prev.email_ai_enabled }))}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                        channels.email_ai_enabled ? bg : "bg-slate-300 dark:bg-slate-700"
+                      }`}
+                    >
+                      <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                        channels.email_ai_enabled ? "translate-x-4" : "translate-x-0"
+                      }`} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className={`grid grid-cols-2 gap-3 transition-opacity ${channels.email_imap_enabled ? "opacity-100" : "opacity-55"}`}>
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor="ch-imap-host" className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">IMAP Sunucu Adresi (Gelen Kutusu)</label>
                     <input
@@ -797,11 +854,12 @@ export default function ChannelSettings({ backendHost = "localhost:8000" }) {
                       name="email_imap_host"
                       value={channels.email_imap_host || ""}
                       onChange={handleChange}
+                      disabled={!channels.email_imap_enabled}
                       autoCorrect="off"
                       autoCapitalize="off"
                       spellCheck={false}
-                      placeholder="imap.gmail.com"
-                      className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 font-mono focus:outline-none focus:border-primary"
+                      placeholder="imap.sirketiniz.com"
+                      className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 font-mono focus:outline-none focus:border-primary disabled:cursor-not-allowed"
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
@@ -813,11 +871,12 @@ export default function ChannelSettings({ backendHost = "localhost:8000" }) {
                       name="email_imap_port"
                       value={channels.email_imap_port || "993"}
                       onChange={handleChange}
+                      disabled={!channels.email_imap_enabled}
                       autoCorrect="off"
                       autoCapitalize="off"
                       spellCheck={false}
                       placeholder="993"
-                      className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 font-mono focus:outline-none focus:border-primary"
+                      className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 font-mono focus:outline-none focus:border-primary disabled:cursor-not-allowed"
                     />
                   </div>
                 </div>

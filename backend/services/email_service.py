@@ -211,9 +211,10 @@ async def send_email_message(
             deliver_mime_message_sync,
             render_nornia_email_html,
             build_nornia_mime_message,
+            get_tenant_notification_settings,
         )
         channels_cfg = settings_db.get("channels", {})
-        notif_cfg = settings_db.get("email_notifications", {}) or {}
+        notif_cfg = get_tenant_notification_settings(settings_db) or {}
 
         smtp_user = str(channels_cfg.get("email_smtp_user") or "").strip()
         smtp_pass = str(channels_cfg.get("email_smtp_pass") or "").strip()
@@ -395,6 +396,14 @@ def parse_rfc822_email_bytes(raw_bytes: bytes) -> Optional[Dict[str, Any]]:
         "subject": subject,
         "body": body,
         "media_tags": media_tags,
+        "headers_meta": {
+            "auto_submitted": str(msg.get("Auto-Submitted") or "").strip().lower(),
+            "precedence": str(msg.get("Precedence") or "").strip().lower(),
+            "x_autoreply": str(msg.get("X-Autoreply") or msg.get("X-Autorespond") or "").strip().lower(),
+            "x_nornia_mail_type": str(msg.get("X-Nornia-Mail-Type") or "").strip().lower(),
+            "in_reply_to": str(msg.get("In-Reply-To") or "").strip().lower(),
+            "references": str(msg.get("References") or "").strip().lower(),
+        },
     }
 
 
@@ -421,6 +430,8 @@ async def poll_imap_inbox():
                 if not isinstance(channels_cfg, dict):
                     continue
                 if channels_cfg.get("email_enabled") is False:
+                    continue
+                if channels_cfg.get("email_imap_enabled") is False:
                     continue
                 is_hard_exp, _ = is_tenant_license_hard_expired(settings_db, target_tenant_id)
                 if is_hard_exp:
@@ -469,8 +480,45 @@ async def poll_imap_inbox():
                                 pass
                     return emails_list
 
+                own_addrs = {imap_user.lower()}
+                try:
+                    from backend.services.notification_service import get_tenant_notification_settings as _get_nt_cfg
+                    _nc = _get_nt_cfg(settings_db, target_tenant_id) or {}
+                    _nsu = str(_nc.get("smtp_user") or "").strip().lower()
+                    if _nsu:
+                        own_addrs.add(_nsu)
+                except Exception:
+                    pass
+                _ignored_locals = {
+                    "mailer-daemon", "postmaster", "noreply", "no-reply",
+                    "do-not-reply", "donotreply", "bounces", "bounce",
+                    "auto-reply", "autoreply",
+                }
+
                 incoming_emails = await asyncio.to_thread(_fetch_unread)
                 for item in incoming_emails:
+                    s_low = str(item.get("sender") or "").strip().lower()
+                    s_local = s_low.split("@", 1)[0] if "@" in s_low else s_low
+                    hm = item.get("headers_meta") or {}
+                    refs_all = f"{hm.get('in_reply_to') or ''} {hm.get('references') or ''}"
+                    skip_reason = ""
+                    if s_low in own_addrs:
+                        skip_reason = "self_sender"
+                    elif s_local in _ignored_locals:
+                        skip_reason = f"ignored_sender:{s_local}"
+                    elif hm.get("x_nornia_mail_type") == "notification":
+                        skip_reason = "system_notification"
+                    elif "nornia-notif-" in refs_all:
+                        skip_reason = "reply_to_system_notification"
+                    elif hm.get("auto_submitted") and hm.get("auto_submitted") != "no":
+                        skip_reason = f"auto_submitted:{hm.get('auto_submitted')}"
+                    elif hm.get("precedence") in ("bulk", "junk", "list", "auto_reply"):
+                        skip_reason = f"precedence:{hm.get('precedence')}"
+                    elif hm.get("x_autoreply") in ("yes", "1", "true"):
+                        skip_reason = "x_autoreply"
+                    if skip_reason:
+                        print(f"[Email Inbound Skipped ({target_tenant_id})] reason={skip_reason} from={s_low} subject='{item.get('subject')}'")
+                        continue
                     print(f"[Email Inbound ({target_tenant_id})] Yeni e-posta alındı -> {item['sender']}: {item['subject']}")
                     msg_parts = []
                     for m_tag in item.get("media_tags", []):

@@ -557,6 +557,7 @@ async def send_voicemail_email_notification(
             html_body=html_content,
             from_name=from_name,
             attachments=attachments,
+            is_notification=True,
         )
 
         res = await asyncio.to_thread(
