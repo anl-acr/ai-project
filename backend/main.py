@@ -15214,7 +15214,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.73"
+CURRENT_SYSTEM_VERSION = "v3.16.74"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -64527,16 +64527,47 @@ async def get_system_version_info():
     return {
         "version": CURRENT_SYSTEM_VERSION,
         "commit_hash": live_commit,
-        "release_date": "15 Aralık 2026",
+        "release_date": "18 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
                 "version": CURRENT_SYSTEM_VERSION,
                 "commit_hash": live_commit,
-                "release_date": "17 Aralık 2026",
+                "release_date": "18 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Ağ Yönetimi Hashli Şifre/2FA Düzeltmesi, Tünel Lisans Kotası & E-Posta/AI İyileştirmeleri",
+                "summary": "Sunucu Ağ (Network) adım doğrulamasında Argon2id/bcrypt/PBKDF2 şifre ve şifreli 2FA TOTP doğrulaması düzeltildi; kullanıcı bazlı tünel erişimi lisans kotası (max_tunnel_users), sistem bildirim SMTP ile Omnichannel IMAP ayrımı ve AudioSocket ElevenLabs/Gemini iyileştirmeleri eklendi.",
+                "features": [
+                    {
+                        "category": "Sunucu Ağ & Güvenlik",
+                        "title": "Ağ Yönetimi Şifre & 2FA Doğrulama Düzeltmesi",
+                        "desc": "Sunucu Ağ (Network), IP & Rota Yönetimi ekranında IP/rota değişikliği sırasında hashli (Argon2id/bcrypt/PBKDF2) yönetici şifrelerinin ve ENC_V1 şifreli 2FA TOTP kodlarının hatalı şifre uyarısı vermesi giderildi."
+                    },
+                    {
+                        "category": "Lisans & Tünel",
+                        "title": "Kullanıcı Bazlı Tünel Erişimi & max_tunnel_users Kotası",
+                        "desc": "Kullanıcı Güvenlik sekmesine Nornia Connect tünel telefon erişimi aç/kapa anahtarı ve merkezi lisans portalına max_tunnel_users kotası eklendi."
+                    },
+                    {
+                        "category": "E-Posta & Omnichannel",
+                        "title": "Bildirim SMTP / Omnichannel IMAP Ayrımı & Döngü Koruması",
+                        "desc": "Sistem bildirim mailleri için Reply-To ve Auto-Submitted başlıkları, Kanal Entegrasyonlarına ayrı IMAP Dinle ve E-Posta AI Otomatik Yanıt anahtarları eklendi."
+                    },
+                    {
+                        "category": "Sesli AI & Çeviri",
+                        "title": "AudioSocket ENC_V1 Çözme, AQ. Gemini & Akıcı ElevenLabs TTS",
+                        "desc": "AudioSocket'in paneldeki şifreli API anahtarlarını ve AQ. formatlı Gemini anahtarlarını okuması, ElevenLabs cümle akışının FIFO sırayla kesintisiz çalması sağlandı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.73",
+                "commit_hash": live_commit,
+                "release_date": "17 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Maksimum Görüşme Süresi, Ortak Mola Havuzu / AUX Ayrımı, Rol Bazlı TV Modu & Gelişmiş Raporlar",
                 "summary": "Kuyruk bazlı maksimum aktif görüşme süresi ve Web Telefon geri sayımlı uyarısı, günlük ortak mola havuzu ve iş içi (AUX) statü ayrımı, aynı gün tekrar arayan canlı alarmı, rol iznine bağlı Wallboard TV/Kiosk modu ile IVR tuşlama/tekrar arama, müşteri bazlı bekleme ve temsilci ilk kapatan/reddetme rapor geliştirmeleri eklendi.",
                 "features": [

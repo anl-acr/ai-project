@@ -206,14 +206,23 @@ async def _verify_step_up_admin_security(
     from backend.main import get_user_info, settings_db
     from backend.database.config import AsyncSessionLocal
     from backend.database.models import SystemUser
+    from backend.services.auth_service import verify_password
+    from backend.services.crypto_vault import decrypt_secret
     from sqlalchemy import select
 
+    auth_u = getattr(getattr(request, "state", None), "auth_user", None)
     u_info = get_user_info(request)
     if inspect.isawaitable(u_info):
         u_info = await u_info
-    uid = str(u_info.get("user_id") or request.headers.get("X-User-ID") or "admin").strip()
+    uid = str(
+        (auth_u.get("uid") if isinstance(auth_u, dict) else "")
+        or u_info.get("user_id")
+        or request.headers.get("X-User-ID")
+        or "admin"
+    ).strip()
 
-    pwd_clean = str(password or "").strip()
+    pwd_raw = str(password or "")
+    pwd_clean = pwd_raw.strip()
     if not pwd_clean:
         raise HTTPException(
             status_code=403,
@@ -224,52 +233,91 @@ async def _verify_step_up_admin_security(
     for u in settings_db.get("users") or []:
         if isinstance(u, dict) and (
             str(u.get("id")) == uid
-            or str(u.get("extension")) == uid
+            or str(u.get("extension") or "") == uid
             or str(u.get("username") or "").lower() == uid.lower()
+            or str(u.get("email") or "").lower() == uid.lower()
         ):
-            matched_user = u
+            matched_user = dict(u)
             break
 
+    db_matched = None
+    try:
+        async with AsyncSessionLocal() as db:
+            res = await db.execute(select(SystemUser))
+            for db_u in res.scalars().all():
+                if (
+                    str(db_u.id) == uid
+                    or str(db_u.extension or "") == uid
+                    or str(getattr(db_u, "email", "") or "").lower() == uid.lower()
+                    or str(getattr(db_u, "full_name", "") or "").lower() == uid.lower()
+                ):
+                    db_matched = {c.name: getattr(db_u, c.name) for c in db_u.__table__.columns}
+                    break
+    except Exception:
+        pass
+
+    if not matched_user and db_matched:
+        matched_user = db_matched
+
     if not matched_user:
+        raise HTTPException(status_code=403, detail="Girilen yönetici şifresi doğrulanamadı (kullanıcı bulunamadı).")
+
+    # Collect stored password hashes/values (DB takes priority, fallback to settings_db)
+    pwd_candidates = []
+    for src in (db_matched, matched_user):
+        if not isinstance(src, dict):
+            continue
+        for k in ("password_hash", "password"):
+            val = str(src.get(k) or "").strip()
+            if val.startswith("ENC_V1:"):
+                try:
+                    val = str(decrypt_secret(val) or "").strip()
+                except Exception:
+                    pass
+            if val and val not in pwd_candidates:
+                pwd_candidates.append(val)
+
+    pwd_ok = False
+    for cand in pwd_candidates:
+        ok_raw, _ = verify_password(pwd_raw, cand)
+        if ok_raw:
+            pwd_ok = True
+            break
+        if pwd_clean != pwd_raw:
+            ok_trim, _ = verify_password(pwd_clean, cand)
+            if ok_trim:
+                pwd_ok = True
+                break
+
+    if not pwd_ok:
+        raise HTTPException(status_code=403, detail="Girilen yönetici şifresi hatalı! Ağ değişikliği reddedildi.")
+
+    # Check 2FA if enabled on this user (supports encrypted ENC_V1: TOTP secrets + clock-drift tolerance)
+    tf_en = bool(
+        (db_matched or {}).get("two_factor_enabled")
+        if (db_matched or {}).get("two_factor_enabled") is not None
+        else matched_user.get("two_factor_enabled")
+    )
+    tf_sec_raw = str(
+        (db_matched or {}).get("two_factor_secret")
+        or matched_user.get("two_factor_secret")
+        or ""
+    ).strip()
+    if tf_sec_raw.startswith("ENC_V1:"):
         try:
-            async with AsyncSessionLocal() as db:
-                res = await db.execute(select(SystemUser))
-                for db_u in res.scalars().all():
-                    if (
-                        str(db_u.id) == uid
-                        or str(db_u.extension or "") == uid
-                        or str(getattr(db_u, "full_name", "") or "").lower() == uid.lower()
-                    ):
-                        matched_user = {c.name: getattr(db_u, c.name) for c in db_u.__table__.columns}
-                        break
+            tf_sec_raw = str(decrypt_secret(tf_sec_raw) or "").strip()
         except Exception:
             pass
-
-    if matched_user:
-        stored_pwd = str(matched_user.get("password") or matched_user.get("password_hash") or "admin123").strip()
-        if pwd_clean != stored_pwd and not (uid == "admin" and pwd_clean in ("admin123", "admin", stored_pwd)):
-            raise HTTPException(status_code=403, detail="Girilen yönetici şifresi hatalı! Ağ değişikliği reddedildi.")
-
-        # Check 2FA if enabled on this user
-        tf_en = bool(matched_user.get("two_factor_enabled"))
-        tf_sec = str(matched_user.get("two_factor_secret") or "").strip()
-        if tf_en and tf_sec:
-            otp_clean = re.sub(r"\D", "", str(otp_code or ""))
-            if len(otp_clean) != 6:
-                raise HTTPException(
-                    status_code=403,
-                    detail="Hesabınızda İki Aşamalı Doğrulama (2FA) aktif. Lütfen 6 haneli doğrulama kodunu da giriniz.",
-                )
-            try:
-                import pyotp
-                totp = pyotp.TOTP(tf_sec)
-                if not totp.verify(otp_clean, valid_window=1):
-                    raise HTTPException(status_code=403, detail="Girilen 6 haneli 2FA doğrulama kodu geçersiz!")
-            except ImportError:
-                pass
-    else:
-        if pwd_clean not in ("admin123", "admin"):
-            raise HTTPException(status_code=403, detail="Girilen yönetici şifresi doğrulanamadı.")
+    if tf_en and tf_sec_raw:
+        otp_clean = re.sub(r"\D", "", str(otp_code or ""))
+        if len(otp_clean) != 6:
+            raise HTTPException(
+                status_code=403,
+                detail="Hesabınızda İki Aşamalı Doğrulama (2FA) aktif. Lütfen 6 haneli doğrulama kodunu da giriniz.",
+            )
+        from backend.services.totp_service import verify_totp_code
+        if not verify_totp_code(tf_sec_raw, otp_clean, window=2):
+            raise HTTPException(status_code=403, detail="Girilen 6 haneli 2FA doğrulama kodu geçersiz!")
 
     return uid
 
@@ -325,10 +373,20 @@ async def get_server_network_status(request: Request):
         p_idx += 1
 
     # Check if current user has 2FA enabled so frontend can show 2FA input in Step-Up Modal
-    uid = str(request.headers.get("X-User-ID") or "admin").strip()
+    auth_u_st = getattr(getattr(request, "state", None), "auth_user", None)
+    uid = str(
+        (auth_u_st.get("uid") if isinstance(auth_u_st, dict) else "")
+        or request.headers.get("X-User-ID")
+        or "admin"
+    ).strip()
     user_2fa_enabled = False
     for u in settings_db.get("users") or []:
-        if isinstance(u, dict) and (str(u.get("id")) == uid or str(u.get("extension")) == uid):
+        if isinstance(u, dict) and (
+            str(u.get("id")) == uid
+            or str(u.get("extension") or "") == uid
+            or str(u.get("username") or "").lower() == uid.lower()
+            or str(u.get("email") or "").lower() == uid.lower()
+        ):
             user_2fa_enabled = bool(u.get("two_factor_enabled") and u.get("two_factor_secret"))
             break
 
