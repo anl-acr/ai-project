@@ -6,6 +6,7 @@ const RESOURCE_FALLBACK_LABELS = {
   trunks: "SIP Trunk Dış Hat",
   queues: "ACD Kuyruklar",
   queue_agents: "Kuyruk Temsilcileri (Agent)",
+  tunnel_users: "Tünel Kullanıcıları (Uzaktan)",
   announcements: "Anonslar",
   inbound_rules: "Gelen Arama Kuralı",
   outbound_rules: "Giden Arama Kuralı",

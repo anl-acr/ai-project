@@ -4575,6 +4575,7 @@ async def receive_heartbeat(payload: HeartbeatSchema, request: Request, db: Asyn
                 "tolerance_concurrent_calls": 0,
                 "max_users": 100,
                 "max_queue_agents": 25,
+                "max_tunnel_users": 9999,
                 "max_agents": 10,
                 "max_rag_docs": 200,
                 "max_scenarios": 30,

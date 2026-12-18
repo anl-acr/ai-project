@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Shield, ShieldCheck, ShieldAlert, Key, Clock, Check, AlertTriangle, RefreshCw, Copy, Activity, User, PhoneCall, Cpu, Building2, HardDrive, BellRing, Headset } from "lucide-react";
+import { Shield, ShieldCheck, ShieldAlert, Key, Clock, Check, AlertTriangle, RefreshCw, Copy, Activity, User, PhoneCall, Cpu, Building2, HardDrive, BellRing, Headset, Globe } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
 import {
@@ -321,6 +321,9 @@ export default function LicenseSettingsPanel({ backendHost }) {
           isCcLicensed &&
           licenseStatus.limits?.max_queue_agents !== undefined &&
           licenseStatus.limits?.max_queue_agents !== null;
+        const hasTunnelUserQuota =
+          licenseStatus.limits?.max_tunnel_users !== undefined &&
+          licenseStatus.limits?.max_tunnel_users !== null;
         const isMultiTenantLicensed =
           isFeatureAllowedByLicense(licenseStatus, "tenants") ||
           Number(licenseStatus.limits?.max_tenants || 1) > 1;
@@ -485,6 +488,36 @@ export default function LicenseSettingsPanel({ backendHost }) {
                     </div>
                     <div className="text-[11px] font-semibold text-slate-400 text-right">
                       {isInf ? `${used} Benzersiz Temsilci (Limitsiz)` : `%${pct} Kullanıldı (Benzersiz)`}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Tünel Kullanıcıları (Uzaktan) Kotası */}
+              {hasTunnelUserQuota && (() => {
+                const used = licenseStatus.usage.used_tunnel_users || 0;
+                const max = Number(licenseStatus.limits.max_tunnel_users);
+                const isInf = max >= 9999;
+                const pct = isInf ? 0 : (max <= 0 ? 100 : Math.min(100, Math.round((used / max) * 100)));
+                return (
+                  <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <span className="flex items-center gap-1.5">
+                        <Globe size={14} className={text} />
+                        <span>Tünel Kullanıcıları (Uzaktan)</span>
+                      </span>
+                      <span className="font-mono text-slate-900 dark:text-white font-extrabold">
+                        {used} / {isInf ? "♾️" : max}
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${pct >= 100 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-primary"}`}
+                        style={{ width: `${isInf ? Math.min(100, used > 0 ? 12 : 0) : pct}%` }}
+                      />
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-400 text-right">
+                      {isInf ? `${used} Kullanıcı Açık (Limitsiz)` : `%${pct} Kullanıldı (Kullanıcı Bazlı)`}
                     </div>
                   </div>
                 );

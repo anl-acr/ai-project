@@ -1559,6 +1559,30 @@ remove_existing=yes
                                     _scan_blf_fb(_dpv_s.get("dss_keys"))
                     csip_sub_line_s = f"subscribe={','.join(csip_blf_s)}\n" if csip_blf_s else ""
                     csip_qual_s = "no" if (bool(dev_obj.get("remote_access", False)) or os.path.isfile("/etc/wireguard/wg-nornia.conf")) else "yes"
+                    def _sync_tunnel_allowed(_u_dict):
+                        if not isinstance(_u_dict, dict):
+                            return True
+                        _exp_t = _u_dict.get("allow_tunnel_access")
+                        if _exp_t is None:
+                            _cpp_t = _u_dict.get("call_panel_prefs") if isinstance(_u_dict.get("call_panel_prefs"), dict) else {}
+                            _sec_t = _cpp_t.get("securityPolicy") if isinstance(_cpp_t.get("securityPolicy"), dict) else {}
+                            _exp_t = _sec_t.get("allow_tunnel_access")
+                        if _exp_t is False:
+                            return False
+                        if _exp_t is True:
+                            return True
+                        _utid = str(_u_dict.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+                        _t_list = sdata.get("tenants") if isinstance(sdata, dict) else []
+                        _mt = next((t for t in (_t_list or []) if isinstance(t, dict) and str(t.get("id") or "") == _utid), None)
+                        if not _mt and _utid in ("tenant-default", "default") and _t_list:
+                            _mt = _t_list[0]
+                        if isinstance(_mt, dict) and _mt.get("max_tunnel_users") is not None:
+                            try:
+                                return int(_mt.get("max_tunnel_users")) >= 9999
+                            except Exception:
+                                pass
+                        return True
+                    csip_tunnel_acl_s = "permit=0.0.0.0/0.0.0.0\ndeny=10.200.0.0/255.255.0.0\n" if not _sync_tunnel_allowed(_disk_u_blf_s) else ""
                     chan_sip_blocks_s.append(
                         f"; --- CISCO / chan_sip DEVICE: {d_label} ({ext} | contact={d_su}) ---\n"
                         f"[{csip_pid_s}]\n"
@@ -1590,6 +1614,7 @@ remove_existing=yes
                         f"dndbusy=yes\n"
                         f"{csip_sub_line_s}"
                         f"{csip_pg_s}"
+                        f"{csip_tunnel_acl_s}"
                     )
                     continue
                 d_is_remote = bool(dev_obj.get("remote_access", False))

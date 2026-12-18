@@ -750,6 +750,11 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   const [connHistoryLoading, setConnHistoryLoading] = useState(false);
   const [connHistoryLive, setConnHistoryLive] = useState(null);
   const [deviceLockEnabled, setDeviceLockEnabled] = useState(false);
+  const [allowTunnelAccess, setAllowTunnelAccess] = useState(null);
+  const [effectiveTunnelAccess, setEffectiveTunnelAccess] = useState(true);
+  const [tunnelAccessBusy, setTunnelAccessBusy] = useState(false);
+  const [tunnelAccessMsg, setTunnelAccessMsg] = useState(null);
+  const [tunnelQuota, setTunnelQuota] = useState({ used: 0, limit: null, is_unlimited: true });
   const [trustedDevices, setTrustedDevices] = useState([]);
   const [newTrustedDeviceLabel, setNewTrustedDeviceLabel] = useState("");
   const [newTrustedDeviceKey, setNewTrustedDeviceKey] = useState("");
@@ -760,6 +765,92 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   useEffect(() => {
     setAdminLocalDeviceKey(getDeviceKeySync());
   }, []);
+
+  const refreshTunnelQuota = async () => {
+    try {
+      const res = await safeFetch("/api/settings/license/status");
+      if (!res.ok) return;
+      const data = await res.json();
+      const q = data?.quotas?.tunnel_users;
+      const rawLim = q?.limit !== undefined ? q.limit : data?.limits?.max_tunnel_users;
+      const limNum = rawLim !== null && rawLim !== undefined && Number.isFinite(Number(rawLim)) ? Number(rawLim) : null;
+      const isUnlim = q?.is_unlimited === true || limNum === null || limNum >= 9999;
+      const usedNum = Number(q?.used ?? data?.usage?.used_tunnel_users ?? 0) || 0;
+      setTunnelQuota({ used: usedNum, limit: isUnlim ? null : limNum, is_unlimited: isUnlim });
+    } catch (_) {}
+  };
+
+  useEffect(() => {
+    refreshTunnelQuota();
+  }, [backendHost]);
+
+  const handleToggleTunnelAccess = async (nextVal) => {
+    const want = Boolean(nextVal);
+    setTunnelAccessMsg(null);
+    if (want && !effectiveTunnelAccess && !tunnelQuota.is_unlimited && tunnelQuota.limit !== null && tunnelQuota.used >= tunnelQuota.limit) {
+      setTunnelAccessMsg({
+        type: "error",
+        text: `Tünel kullanıcı lisans kotası dolmuştur (${tunnelQuota.used} / ${tunnelQuota.limit}). Önce başka bir kullanıcının erişimini kapatın veya lisansınızı yükseltin.`,
+      });
+      return;
+    }
+    const targetKey = editingUser?.extension || editingUser?.id;
+    if (!targetKey) {
+      setAllowTunnelAccess(want);
+      setEffectiveTunnelAccess(want);
+      return;
+    }
+    setTunnelAccessBusy(true);
+    try {
+      const res = await safeFetch(`/api/settings/users/${encodeURIComponent(String(targetKey))}/tunnel-access`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allow_tunnel_access: want }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const saved = Boolean(data?.allow_tunnel_access ?? want);
+        setAllowTunnelAccess(saved);
+        setEffectiveTunnelAccess(saved);
+        if (data?.quota) {
+          setTunnelQuota({
+            used: Number(data.quota.used || 0),
+            limit: data.quota.is_unlimited ? null : (data.quota.limit ?? null),
+            is_unlimited: Boolean(data.quota.is_unlimited),
+          });
+        } else {
+          refreshTunnelQuota();
+        }
+        setEditingUser((prev) => (prev ? { ...prev, allow_tunnel_access: saved, effective_tunnel_access: saved } : prev));
+        setUsers((prev) =>
+          Array.isArray(prev)
+            ? prev.map((u) =>
+                (editingUser.id !== undefined && String(u.id) === String(editingUser.id)) ||
+                (editingUser.extension && String(u.extension) === String(editingUser.extension))
+                  ? { ...u, allow_tunnel_access: saved, effective_tunnel_access: saved }
+                  : u
+              )
+            : prev
+        );
+        setTunnelAccessMsg({
+          type: "success",
+          text: saved
+            ? "Tünel üzerinden telefon / Web Telefon erişimi açıldı."
+            : "Tünel üzerinden telefon / Web Telefon erişimi kapatıldı. Yönetim paneline erişim devam eder.",
+        });
+      } else {
+        setTunnelAccessMsg({
+          type: "error",
+          text: data?.detail || "Tünel erişim ayarı güncellenemedi.",
+        });
+        refreshTunnelQuota();
+      }
+    } catch (_) {
+      setTunnelAccessMsg({ type: "error", text: "Sunucuya ulaşılamadı." });
+    } finally {
+      setTunnelAccessBusy(false);
+    }
+  };
 
   const safeFetch = async (path, options = {}) => {
     const apiBase = getApiBaseUrl(backendHost);
@@ -2483,6 +2574,9 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setPasswordExpiryEnabled(false);
     setPasswordExpiryMonths(3);
     setDeviceLockEnabled(false);
+    setAllowTunnelAccess(tunnelQuota.is_unlimited ? null : false);
+    setEffectiveTunnelAccess(Boolean(tunnelQuota.is_unlimited));
+    setTunnelAccessMsg(null);
     setTrustedDevices([]);
     setNewTrustedDeviceLabel("");
     setNewTrustedDeviceKey("");
@@ -2840,6 +2934,17 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
 
     const devSec = extractUserDeviceSecurity(u);
     setDeviceLockEnabled(Boolean(devSec.device_lock_enabled));
+    const rawTa = typeof u.allow_tunnel_access === "boolean"
+      ? u.allow_tunnel_access
+      : (typeof secPol.allow_tunnel_access === "boolean" ? secPol.allow_tunnel_access : null);
+    setAllowTunnelAccess(rawTa);
+    setEffectiveTunnelAccess(
+      typeof u.effective_tunnel_access === "boolean"
+        ? u.effective_tunnel_access
+        : (rawTa !== null ? rawTa : Boolean(tunnelQuota.is_unlimited))
+    );
+    setTunnelAccessMsg(null);
+    refreshTunnelQuota();
     setTrustedDevices(Array.isArray(devSec.trusted_devices) ? devSec.trusted_devices : []);
     setNewTrustedDeviceLabel("");
     setNewTrustedDeviceKey("");
@@ -3200,6 +3305,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       password_expiry_enabled: Boolean(passwordExpiryEnabled),
       password_expiry_months: Number(passwordExpiryMonths) || 3,
       device_lock_enabled: Boolean(deviceLockEnabled),
+      ...(typeof allowTunnelAccess === "boolean" ? { allow_tunnel_access: allowTunnelAccess } : {}),
       trusted_devices: Array.isArray(trustedDevices) ? trustedDevices : [],
       wallboard_layout: userWallboardLayout && typeof userWallboardLayout === "object" ? userWallboardLayout : {},
       call_panel_prefs: {
@@ -3222,6 +3328,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
           password_expiry_enabled: Boolean(passwordExpiryEnabled),
           password_expiry_months: Number(passwordExpiryMonths) || 3,
           device_lock_enabled: Boolean(deviceLockEnabled),
+          ...(typeof allowTunnelAccess === "boolean" ? { allow_tunnel_access: allowTunnelAccess } : {}),
           trusted_devices: Array.isArray(trustedDevices) ? trustedDevices : []
         }
       },
@@ -9922,6 +10029,72 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                     )}
                                 </div>
 
+
+                                {/* 0. TÜNEL / UZAKTAN TELEFON ERİŞİMİ (NORNIA CONNECT) */}
+                                <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-3">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div className="flex items-start gap-3">
+                                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                                                effectiveTunnelAccess
+                                                    ? `${lightBg} ${lightText} ${borderLight}`
+                                                    : "bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300/60 dark:border-slate-700"
+                                            }`}>
+                                                <Wifi size={18} />
+                                            </div>
+                                            <div>
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <h5 className="text-sm font-extrabold text-slate-800 dark:text-white">
+                                                        Tünel / Uzaktan Telefon Erişimi (Nornia Connect)
+                                                    </h5>
+                                                    <span className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border ${
+                                                        effectiveTunnelAccess
+                                                            ? `${lightBg} ${lightText} ${borderLight}`
+                                                            : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700"
+                                                    }`}>
+                                                        {effectiveTunnelAccess ? "Açık (Tünelden Bağlanabilir)" : "Kapalı (Yalnızca Yerel Ağ)"}
+                                                    </span>
+                                                    <span className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-extrabold border ${
+                                                        !tunnelQuota.is_unlimited && tunnelQuota.limit !== null && tunnelQuota.used >= tunnelQuota.limit
+                                                            ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60"
+                                                            : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                                                    }`}>
+                                                        {tunnelQuota.is_unlimited || tunnelQuota.limit === null
+                                                            ? `Kota: Limitsiz`
+                                                            : `Kota: ${tunnelQuota.used} / ${tunnelQuota.limit}`}
+                                                    </span>
+                                                </div>
+                                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                                                    Kapalı olduğunda bu kullanıcı <strong>tünel (connect.nornia.com.tr / 10.200.x.x)</strong> üzerinden Web Telefon veya SIP telefon kaydı/çıkışı yapamaz. <strong>Yönetim paneline giriş</strong> ve ofis içi (LAN) / doğrudan bulut bağlantıları etkilenmez. Kullanıcı bazlı lisanslanır.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            disabled={!canWrite || tunnelAccessBusy}
+                                            onClick={() => handleToggleTunnelAccess(!effectiveTunnelAccess)}
+                                            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 border transition-all cursor-pointer shrink-0 disabled:opacity-50 ${
+                                                effectiveTunnelAccess
+                                                    ? `${bg} ${hover} text-white ${border} shadow-sm`
+                                                    : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
+                                            }`}
+                                        >
+                                            {effectiveTunnelAccess ? <ToggleRight size={18} /> : <ToggleLeft size={18} />}
+                                            <span>{effectiveTunnelAccess ? "Tünel Erişimi Açık" : "Tünel Erişimini Aç"}</span>
+                                        </button>
+                                    </div>
+                                    {tunnelAccessMsg && (
+                                        <div className={`px-3.5 py-2 rounded-xl border text-[11px] font-bold flex items-center justify-between gap-2 ${
+                                            tunnelAccessMsg?.type === "error"
+                                                ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300"
+                                                : `${lightBg} ${borderLight} ${lightText}`
+                                        }`}>
+                                            <span>{tunnelAccessMsg.text}</span>
+                                            <button type="button" onClick={() => setTunnelAccessMsg(null)} className="h-7 w-7 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 hover:text-rose-600 flex items-center justify-center shrink-0 transition-colors cursor-pointer">
+                                                <X size={14} />
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
 
                                 {/* 1. GÜVENİLİR CİHAZ KİLİDİ KARTI (YÖNTEM A: MANUEL & KOPYALA-YAPIŞTIR + TOGGLE) */}
                                 <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-4">

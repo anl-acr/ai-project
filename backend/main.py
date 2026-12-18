@@ -1595,6 +1595,7 @@ class UserSchema(BaseModel):
     password_expiry_enabled: Optional[bool] = None
     password_expiry_months: Optional[int] = None
     device_lock_enabled: Optional[bool] = None
+    allow_tunnel_access: Optional[bool] = None
     trusted_devices: Optional[List[dict]] = None
     auto_answer_enabled: Optional[bool] = False
     auto_answer_delay_sec: Optional[int] = 1
@@ -1746,6 +1747,7 @@ class TenantSchema(BaseModel):
     max_announcements: Optional[int] = 20
     max_queues: Optional[int] = 10
     max_queue_agents: Optional[int] = None
+    max_tunnel_users: Optional[int] = None
     max_inbound_rules: Optional[int] = 25
     max_outbound_rules: Optional[int] = 25
     max_pickup_groups: Optional[int] = 10
@@ -1787,6 +1789,7 @@ class TenantCreateSchema(BaseModel):
     max_announcements: Optional[int] = 20
     max_queues: Optional[int] = 10
     max_queue_agents: Optional[int] = None
+    max_tunnel_users: Optional[int] = None
     max_inbound_rules: Optional[int] = 25
     max_outbound_rules: Optional[int] = 25
     max_pickup_groups: Optional[int] = 10
@@ -6559,6 +6562,7 @@ remove_existing=yes
                 # Asterisk 18 chan_sip does not attach Path Route header to OPTIONS qualify packets,
                 # causing peers behind Kamailio/WireGuard NAT proxy to falsely go UNREACHABLE and block Dial().
                 csip_qualify = "no" if (bool(dev.get("remote_access", False)) or os.path.isfile("/etc/wireguard/wg-nornia.conf")) else "yes"
+                csip_tunnel_acl = "permit=0.0.0.0/0.0.0.0\ndeny=10.200.0.0/255.255.0.0\n" if not _is_user_tunnel_access_allowed(u) else ""
                 chan_sip_blocks.append(
                     f"; --- CISCO / chan_sip DEVICE: {_safe_cid_label(dev.get('name') or dev_su, dev_su)} ({cid_ext_val} | contact={dev_su}) ---\n"
                     f"[{csip_peer_id}]\n"
@@ -6590,6 +6594,7 @@ remove_existing=yes
                     f"dndbusy=yes\n"
                     f"{csip_subscribe_line}"
                     f"{csip_pg_lines}"
+                    f"{csip_tunnel_acl}"
                 )
                 continue
             dev_is_remote = bool(dev.get("remote_access", False))
@@ -15378,6 +15383,20 @@ async def webrtc_register_notify(request: Request, payload: dict, db: AsyncSessi
                             "detail": f"{_WEBRTC_CLIENT_LABELS.get(client_type_val, 'Yazılım Telefonu')} erişimi yönetici tarafından kapatılmıştır.",
                         }
 
+                if (_is_request_via_ras_tunnel(request) or str(payload.get("via_ras") or "").strip().lower() in ("1", "true")) and not _is_user_tunnel_access_allowed(u_chk):
+                    webrtc_client_presence.pop((ext, client_type_val), None)
+                    if not _has_any_other_webrtc_client_online(ext, exclude_client_type=client_type_val):
+                        registered_endpoints.discard(ext)
+                        if sip_su_payload:
+                            registered_endpoints.discard(sip_su_payload)
+                    return {
+                        "status": "client_disabled",
+                        "client_disabled": True,
+                        "tunnel_blocked": True,
+                        "client_type": client_type_val,
+                        "detail": "Bu kullanıcı için tünel (uzaktan) telefon erişimi kapalıdır. Yöneticiyle iletişime geçin.",
+                    }
+
                 allowed_dev, lock_on, norm_dk, _ = _verify_user_device_access(u_chk, device_key_payload)
                 if lock_on and not allowed_dev:
                     _log_device_key_blocked_event(
@@ -22707,6 +22726,9 @@ async def _render_autoprovision_file_for_phone(
                 else:
                     ap_slot_match = True
             if (mac_hex and dev_mac_hex == mac_hex) or (dev_su and dev_su.lower() == stem.lower()) or ap_slot_match:
+                if _is_request_via_ras_tunnel(request) and not _is_user_tunnel_access_allowed(u, tenant_id=u_tid):
+                    print(f"[Tunnel Access Block] Autoprovision config denied via tunnel for ext={ext_s or dev_su} (tenant={u_tid})")
+                    return Response(content="Tunnel access disabled for this user", status_code=403, media_type="text/plain")
                 ap_rec = ap_by_mac.get(dev_mac_hex or mac_hex) or {}
                 dev_mode = query_mode if query_mode in ("lan", "wan", "auto") else str(
                     ap_rec.get("connection_mode") or dev.get("connection_mode") or "auto"
@@ -26174,6 +26196,31 @@ async def check_outbound_call(
             return Response(content="DENY", media_type="text/plain")
     except Exception:
         pass
+
+    # TÜNEL / UZAKTAN ERİŞİM KİLİDİ (Kamailio WireGuard 10.200.x.x üzerinden gelen SIP çağrıları)
+    if caller_str and "10.200." in via_upper:
+        _t_caller_u = next(
+            (
+                u_x for u_x in (settings_db.get("users") or [])
+                if isinstance(u_x, dict) and (
+                    str(u_x.get("extension") or "").strip() == caller_str
+                    or str(u_x.get("sip_username") or "").strip() == caller_str
+                    or any(isinstance(sd_x, dict) and str(sd_x.get("sip_username") or "").strip() == caller_str for sd_x in (u_x.get("sip_devices") or []))
+                )
+            ),
+            None,
+        )
+        if _t_caller_u and not _is_user_tunnel_access_allowed(_t_caller_u, tenant_id=eff_out_tid):
+            print(f"[Tunnel Access Block] Outbound SIP call denied via tunnel: {caller_str} -> {callee_str} (via={via_upper[:80]})")
+            await record_call_error_event(
+                caller=caller_str,
+                callee=callee_str,
+                category="unauthorized",
+                direction="outbound",
+                reason_msg="Bu kullanıcı için tünel (uzaktan) telefon erişimi kapalıdır",
+                status_val="blocked",
+            )
+            return Response(content="DENY", media_type="text/plain")
 
     # LİSANS SÜRESİ KONTROLÜ: Süre (ve ek süre) dolduğunda masa telefonları yalnızca yukarıdaki acil durum numaralarını arayabilir!
     from backend.services.license_service import is_tenant_license_hard_expired
@@ -32319,6 +32366,7 @@ _QUOTA_RESOURCE_LABELS = {
     "announcements": "Anonslar",
     "queues": "ACD Kuyruklar",
     "queue_agents": "Kuyruk Temsilcileri (Agent)",
+    "tunnel_users": "Tünel Kullanıcıları (Uzaktan)",
     "inbound_rules": "Gelen Arama Kuralı",
     "outbound_rules": "Giden Arama Kuralı",
     "pickup_groups": "Çağrı Toplama Grubu",
@@ -32689,6 +32737,170 @@ def check_queue_agent_quota(
         )
 
 
+def _is_request_via_ras_tunnel(request: Optional[Request]) -> bool:
+    """Returns True when an HTTP request entered the PBX through the Nornia Connect RAS/WireGuard tunnel."""
+    if request is None:
+        return False
+    try:
+        if str(request.headers.get("x-nornia-ras-tunnel") or "").strip() == "1":
+            return True
+        if str(request.headers.get("x-ras-forwarded") or "").strip() == "1":
+            return True
+        if str(request.query_params.get("via_ras") or "").strip() == "1":
+            return True
+        raw_host = str(request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip().split(":")[0].lower()
+        if raw_host.endswith(".connect.nornia.com.tr") or raw_host == "connect.nornia.com.tr":
+            return True
+        peer_ip = str(request.client.host if request.client else "").strip()
+        if peer_ip.startswith("10.200."):
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _extract_user_tunnel_access(user_obj: Any) -> Optional[bool]:
+    """Extracts explicit allow_tunnel_access (True/False) or None when unset."""
+    if user_obj is None:
+        return None
+    if isinstance(user_obj, dict):
+        top = user_obj.get("allow_tunnel_access")
+        if isinstance(top, bool):
+            return top
+        cpp = user_obj.get("call_panel_prefs")
+    else:
+        top = getattr(user_obj, "allow_tunnel_access", None)
+        if isinstance(top, bool):
+            return top
+        cpp = getattr(user_obj, "call_panel_prefs", None)
+    if isinstance(cpp, str) and cpp.strip().startswith("{"):
+        try:
+            cpp = json.loads(cpp)
+        except Exception:
+            cpp = {}
+    if isinstance(cpp, dict):
+        sec_pol = cpp.get("securityPolicy") if isinstance(cpp.get("securityPolicy"), dict) else {}
+        val = sec_pol.get("allow_tunnel_access")
+        if isinstance(val, bool):
+            return val
+    return None
+
+
+def _resolve_tenant_tunnel_quota(tenant_id: str, current_settings: Optional[dict] = None) -> tuple:
+    """Returns (max_allowed: Optional[int], is_unlimited: bool, matched_tenant: Optional[dict])."""
+    eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    if is_global_tenant(eff_tid):
+        eff_tid = "tenant-default"
+    current = current_settings if isinstance(current_settings, dict) else settings_db
+    tenants = current.get("tenants") or []
+    matched = next((t for t in tenants if isinstance(t, dict) and str(t.get("id") or "") == eff_tid), None)
+    if not matched and is_default_tenant(eff_tid) and tenants:
+        matched = tenants[0]
+    if not matched:
+        return (None, True, None)
+    max_allowed, is_unlim = _resolve_tenant_quota_limit(matched, "tunnel_users")
+    if is_unlim or max_allowed is None or (isinstance(max_allowed, int) and max_allowed >= 9999):
+        return (None, True, matched)
+    return (max(0, int(max_allowed)), False, matched)
+
+
+def _canonical_tunnel_user_key(user_obj: Any) -> str:
+    if isinstance(user_obj, dict):
+        ext = str(user_obj.get("extension") or "").strip()
+        uid = str(user_obj.get("id") or "").strip()
+    else:
+        ext = str(getattr(user_obj, "extension", "") or "").strip()
+        uid = str(getattr(user_obj, "id", "") or "").strip()
+    if ext:
+        return f"ext:{ext}"
+    if uid:
+        return f"id:{uid}"
+    return ""
+
+
+def _collect_tunnel_enabled_users(users_list: Any, tenant_id: str) -> set:
+    """Collects canonical user keys with explicit allow_tunnel_access=True for a tenant."""
+    eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    if is_global_tenant(eff_tid):
+        eff_tid = "tenant-default"
+    out = set()
+    for u in (users_list or []):
+        if not isinstance(u, dict):
+            continue
+        if not _tenant_owns_record(u.get("tenant_id"), eff_tid):
+            continue
+        if _extract_user_tunnel_access(u) is True:
+            ck = _canonical_tunnel_user_key(u)
+            if ck:
+                out.add(ck)
+    return out
+
+
+def _is_user_tunnel_access_allowed(user_obj: Any, current_settings: Optional[dict] = None, tenant_id: Optional[str] = None) -> bool:
+    """
+    Determines whether a user may use SIP/WebPhone over the Nornia Connect tunnel.
+    - Explicit False -> always denied (even when tenant has unlimited quota).
+    - Explicit True  -> allowed.
+    - Unset (None)   -> allowed when max_tunnel_users is unset/unlimited (backward-compatible),
+                        denied when a finite max_tunnel_users quota is configured (admin must enable explicitly).
+    """
+    explicit = _extract_user_tunnel_access(user_obj)
+    if explicit is False:
+        return False
+    if explicit is True:
+        return True
+    u_tid = tenant_id
+    if not u_tid:
+        if isinstance(user_obj, dict):
+            u_tid = user_obj.get("tenant_id")
+        elif user_obj is not None:
+            u_tid = getattr(user_obj, "tenant_id", None)
+    _, is_unlim, _ = _resolve_tenant_tunnel_quota(str(u_tid or "tenant-default"), current_settings=current_settings)
+    return bool(is_unlim)
+
+
+def enforce_tunnel_users_quota(
+    tenant_id: str,
+    target_user_key: str,
+    want_enabled: bool,
+    current_settings: Optional[dict] = None,
+    extra_users_override: Optional[list] = None,
+):
+    """Raises HTTP 400 when enabling tunnel access for a new user would exceed max_tunnel_users."""
+    if not want_enabled:
+        return
+    current = current_settings if isinstance(current_settings, dict) else load_settings()
+    max_allowed, is_unlim, matched = _resolve_tenant_tunnel_quota(tenant_id, current_settings=current)
+    if is_unlim or max_allowed is None:
+        return
+    users_src = extra_users_override if extra_users_override is not None else (current.get("users") or settings_db.get("users") or [])
+    existing_set = _collect_tunnel_enabled_users(users_src, tenant_id)
+    if target_user_key and target_user_key in existing_set:
+        return
+    if len(existing_set) + 1 > max_allowed:
+        label = _QUOTA_RESOURCE_LABELS.get("tunnel_users", "Tünel Kullanıcıları (Uzaktan)")
+        eff_tid = str((matched or {}).get("id") or tenant_id or "tenant-default")
+        try:
+            from backend.services.notification_service import trigger_notification_bg
+            trigger_notification_bg(
+                "license_limit_reached",
+                f"Lisans Kotası Doldu: {label}",
+                f"'{(matched or {}).get('name') or eff_tid}' için {label} lisans kotası ({len(existing_set)}/{max_allowed}) dolmuştur.",
+                severity="warning",
+                tenant_id=eff_tid,
+            )
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"{label} lisans kotası dolmuştur! Limit: {max_allowed} kullanıcı "
+                f"(Mevcut: {len(existing_set)}/{max_allowed}). "
+                f"Yeni bir kullanıcıya tünel erişimi açmak için başka bir kullanıcının erişimini kapatın veya lisans kotanızı yükseltin."
+            ),
+        )
+
+
 def compute_tenant_usage_dict(current_settings: dict, t_id: str) -> dict:
     """Calculates live usage counts for all 20 feature quotas (including concurrent call channels) for a specific tenant."""
     def count_items(keys):
@@ -32723,6 +32935,7 @@ def compute_tenant_usage_dict(current_settings: dict, t_id: str) -> dict:
         "max_announcements": count_items(["announcements"]),
         "max_queues": count_items(["queues", "acd_queues"]),
         "max_queue_agents": len(_collect_unique_queue_human_agents(_load_tenant_queues_sync(t_id, current_settings), t_id, current_settings=current_settings)),
+        "max_tunnel_users": len(_collect_tunnel_enabled_users(current_settings.get("users") or [], t_id)),
         "max_inbound_rules": count_items(["inbound_rules"]),
         "max_outbound_rules": count_items(["outbound_rules"]),
         "max_pickup_groups": count_items(["pickup_groups", "call_pickup_groups"]),
@@ -32857,6 +33070,7 @@ async def create_tenant(payload: TenantCreateSchema, request: Request):
         "max_announcements": payload.max_announcements or 20,
         "max_queues": payload.max_queues or 10,
         **({"max_queue_agents": max(0, int(payload.max_queue_agents))} if payload.max_queue_agents is not None else {}),
+        **({"max_tunnel_users": max(0, int(payload.max_tunnel_users))} if payload.max_tunnel_users is not None else {}),
         "max_inbound_rules": payload.max_inbound_rules or 25,
         "max_outbound_rules": payload.max_outbound_rules or 25,
         "max_pickup_groups": payload.max_pickup_groups or 10,
@@ -32974,6 +33188,8 @@ async def update_tenant(tenant_id: str, payload: TenantCreateSchema, request: Re
         target_tenant["max_queues"] = payload.max_queues or target_tenant.get("max_queues", 10)
         if payload.max_queue_agents is not None:
             target_tenant["max_queue_agents"] = max(0, int(payload.max_queue_agents))
+        if payload.max_tunnel_users is not None:
+            target_tenant["max_tunnel_users"] = max(0, int(payload.max_tunnel_users))
         target_tenant["max_inbound_rules"] = payload.max_inbound_rules or target_tenant.get("max_inbound_rules", 25)
         target_tenant["max_outbound_rules"] = payload.max_outbound_rules or target_tenant.get("max_outbound_rules", 25)
         target_tenant["max_pickup_groups"] = payload.max_pickup_groups or target_tenant.get("max_pickup_groups", 10)
@@ -33244,6 +33460,7 @@ async def get_license_status(request: Request):
         "trunks": int(usage_map.get("max_trunks", 0)),
         "queues": int(usage_map.get("max_queues", 0)),
         "queue_agents": int(usage_map.get("max_queue_agents", 0)),
+        "tunnel_users": int(usage_map.get("max_tunnel_users", 0)),
         "announcements": custom_anns_used,
         "inbound_rules": int(usage_map.get("max_inbound_rules", 0)),
         "outbound_rules": int(usage_map.get("max_outbound_rules", 0)),
@@ -33322,6 +33539,7 @@ async def get_license_status(request: Request):
             "used_tolerance_calls": max(0, used_channels - call_info["max_concurrent_calls"]),
             "used_ai_agents": used_ai_agents,
             "used_queue_agents": int(usage_map.get("max_queue_agents", 0)),
+            "used_tunnel_users": int(usage_map.get("max_tunnel_users", 0)),
             "used_emergency_alerts": used_emergency_alerts,
             "used_tenants": used_tenants
         }
@@ -59133,6 +59351,9 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
         dev_lock_en, dev_trusted_list = _extract_user_device_security(u)
         u["device_lock_enabled"] = dev_lock_en
         u["trusted_devices"] = dev_trusted_list
+        tunnel_exp = _extract_user_tunnel_access(u)
+        u["allow_tunnel_access"] = tunnel_exp
+        u["effective_tunnel_access"] = _is_user_tunnel_access_allowed(u)
         if not isinstance(u.get("call_panel_prefs"), dict):
             u["call_panel_prefs"] = {}
         cur_sec_pol = u["call_panel_prefs"].get("securityPolicy") if isinstance(u["call_panel_prefs"].get("securityPolicy"), dict) else {}
@@ -59140,6 +59361,7 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
             **cur_sec_pol,
             "device_lock_enabled": dev_lock_en,
             "trusted_devices": dev_trusted_list,
+            **({"allow_tunnel_access": tunnel_exp} if tunnel_exp is not None else {}),
         }
         if is_reg and reg_ip and (u["client_browser"] or u["client_os"]):
             _check_and_log_user_client_env_change(
@@ -59441,6 +59663,124 @@ async def update_user_trusted_devices_endpoint(
         "status": "success",
         "device_lock_enabled": cur_lock,
         "trusted_devices": cur_list,
+    }
+
+
+@app.post("/api/settings/users/{user_id}/tunnel-access")
+@app.post("/settings/users/{user_id}/tunnel-access")
+async def update_user_tunnel_access_endpoint(
+    user_id: str,
+    payload: dict,
+    request: Request,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    """Toggles Nornia Connect tunnel phone/WebPhone access for a single user with max_tunnel_users quota enforcement."""
+    from sqlalchemy.orm.attributes import flag_modified
+    lookup = str(user_id or "").strip()
+    if "allow_tunnel_access" not in payload:
+        raise HTTPException(status_code=400, detail="allow_tunnel_access alanı gereklidir.")
+    want_enabled = bool(payload.get("allow_tunnel_access"))
+
+    matched_disk_user = None
+    for u in (settings_db.get("users") or []):
+        if not isinstance(u, dict):
+            continue
+        if (
+            str(u.get("id") or "").strip() == lookup
+            or str(u.get("extension") or "").strip() == lookup
+            or str(u.get("username") or "").strip().lower() == lookup.lower()
+        ):
+            matched_disk_user = u
+            break
+
+    db_u = None
+    try:
+        stmt = select(SystemUser).where(
+            or_(
+                SystemUser.extension == lookup,
+                SystemUser.id == (int(lookup) if lookup.isdigit() else -1),
+            )
+        )
+        res = await db.execute(stmt)
+        db_u = res.scalars().first()
+    except Exception:
+        pass
+
+    if matched_disk_user is None and db_u is None:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.")
+
+    u_tid = str(
+        (matched_disk_user.get("tenant_id") if isinstance(matched_disk_user, dict) else None)
+        or (getattr(db_u, "tenant_id", None) if db_u is not None else None)
+        or user_info.get("tenant_id")
+        or "tenant-default"
+    ).strip() or "tenant-default"
+
+    target_key = _canonical_tunnel_user_key(matched_disk_user or db_u)
+    enforce_tunnel_users_quota(u_tid, target_key, want_enabled, current_settings=settings_db)
+
+    if matched_disk_user is not None:
+        matched_disk_user["allow_tunnel_access"] = want_enabled
+        matched_disk_user["effective_tunnel_access"] = want_enabled
+        if not isinstance(matched_disk_user.get("call_panel_prefs"), dict):
+            matched_disk_user["call_panel_prefs"] = {}
+        sec_p = matched_disk_user["call_panel_prefs"].get("securityPolicy") if isinstance(matched_disk_user["call_panel_prefs"].get("securityPolicy"), dict) else {}
+        matched_disk_user["call_panel_prefs"]["securityPolicy"] = {
+            **sec_p,
+            "allow_tunnel_access": want_enabled,
+        }
+        save_settings(settings_db)
+
+    if db_u is not None:
+        try:
+            raw_cpp_db = getattr(db_u, "call_panel_prefs", None)
+            if isinstance(raw_cpp_db, str) and raw_cpp_db.strip().startswith("{"):
+                try:
+                    raw_cpp_db = json.loads(raw_cpp_db)
+                except Exception:
+                    raw_cpp_db = {}
+            if not isinstance(raw_cpp_db, dict):
+                raw_cpp_db = {}
+            sec_db = raw_cpp_db.get("securityPolicy") if isinstance(raw_cpp_db.get("securityPolicy"), dict) else {}
+            raw_cpp_db["securityPolicy"] = {
+                **sec_db,
+                "allow_tunnel_access": want_enabled,
+            }
+            db_u.call_panel_prefs = raw_cpp_db
+            flag_modified(db_u, "call_panel_prefs")
+            await db.commit()
+        except Exception as e_db_ta:
+            print(f"[Tunnel Access DB Update Warning]: {e_db_ta}")
+
+    try:
+        regenerate_pjsip_custom_conf()
+    except Exception as e_rp:
+        print(f"[Tunnel Access PJSIP Reload Warning]: {e_rp}")
+
+    if not want_enabled:
+        try:
+            from backend.services.ami_manager import registered_endpoints
+            ext_clr = str((matched_disk_user or {}).get("extension") or (getattr(db_u, "extension", "") if db_u else "") or "").strip()
+            if ext_clr:
+                for ct_k in list(webrtc_client_presence.keys()):
+                    if ct_k[0] == ext_clr:
+                        webrtc_client_presence.pop(ct_k, None)
+                registered_endpoints.discard(ext_clr)
+        except Exception:
+            pass
+
+    max_allowed, is_unlim, _ = _resolve_tenant_tunnel_quota(u_tid, current_settings=settings_db)
+    used_cnt = len(_collect_tunnel_enabled_users(settings_db.get("users") or [], u_tid))
+    return {
+        "status": "success",
+        "allow_tunnel_access": want_enabled,
+        "effective_tunnel_access": want_enabled,
+        "quota": {
+            "used": used_cnt,
+            "limit": None if is_unlim else max_allowed,
+            "is_unlimited": bool(is_unlim),
+        },
     }
 
 
@@ -59938,6 +60278,21 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
                         else prev_disk.get("device_lock_enabled", False)
                     )
                 )
+            if data.get("allow_tunnel_access") is None:
+                _prev_ta = inc_cpp_sec.get("allow_tunnel_access")
+                if _prev_ta is None:
+                    _prev_ta = prev_cpp_sec.get("allow_tunnel_access")
+                if _prev_ta is None:
+                    _prev_ta = prev_disk.get("allow_tunnel_access")
+                if isinstance(_prev_ta, bool):
+                    data["allow_tunnel_access"] = _prev_ta
+            else:
+                data["allow_tunnel_access"] = bool(data.get("allow_tunnel_access"))
+            if data.get("allow_tunnel_access") is True:
+                _prev_ta_before = _extract_user_tunnel_access(prev_disk)
+                if _prev_ta_before is not True:
+                    _ta_tid = str(data.get("tenant_id") or target_tenant or "tenant-default").strip() or "tenant-default"
+                    enforce_tunnel_users_quota(_ta_tid, _canonical_tunnel_user_key(data), True, current_settings=settings_db)
             if data.get("trusted_devices") is None:
                 raw_td = (
                     inc_cpp_sec.get("trusted_devices")
@@ -59979,6 +60334,7 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
                     "password_expiry_months": int(data.get("password_expiry_months") or 3),
                     "device_lock_enabled": bool(data.get("device_lock_enabled", False)),
                     "trusted_devices": data.get("trusted_devices", []),
+                    **({"allow_tunnel_access": bool(data.get("allow_tunnel_access"))} if isinstance(data.get("allow_tunnel_access"), bool) else {}),
                 },
             }
             now_2fa_ts = int(time.time() * 1000)
@@ -60168,7 +60524,7 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
                             u_dict["sip_username"] = p_match.get("sip_username")
                         if p_match.get("sip_devices") is not None:
                             u_dict["sip_devices"] = p_match.get("sip_devices")
-                        for tf_k in ("profiles_updated_ts", "two_factor_enabled", "two_factor_method", "two_factor_secret", "two_factor_enrolled", "two_factor_updated_ts", "managed_users", "managed_queues", "cti_config", "call_panel_prefs", "wallboard_layout", "theme_color", "theme_mode", "ui_language", "mobile_transfer_enabled", "auto_logout_enabled", "auto_logout_duration", "password_expiry_enabled", "password_expiry_months", "device_lock_enabled", "trusted_devices", "max_concurrent_outbound", "outbound_quarantined", "avatar_updated_ts", "boss_secretary", "hotdesk_config"):
+                        for tf_k in ("profiles_updated_ts", "two_factor_enabled", "two_factor_method", "two_factor_secret", "two_factor_enrolled", "two_factor_updated_ts", "managed_users", "managed_queues", "cti_config", "call_panel_prefs", "wallboard_layout", "theme_color", "theme_mode", "ui_language", "mobile_transfer_enabled", "auto_logout_enabled", "auto_logout_duration", "password_expiry_enabled", "password_expiry_months", "device_lock_enabled", "allow_tunnel_access", "trusted_devices", "max_concurrent_outbound", "outbound_quarantined", "avatar_updated_ts", "boss_secretary", "hotdesk_config"):
                             if p_match.get(tf_k) is not None:
                                 u_dict[tf_k] = p_match.get(tf_k)
                     u_dict["sip_password"] = resolve_secure_sip_password(ext_u, u_dict.get("sip_password") or "")
@@ -70789,6 +71145,8 @@ async def get_webrtc_config(request: Request, db: AsyncSession = Depends(get_db)
                         current_user["device_lock_enabled"] = su.get("device_lock_enabled")
                     if su.get("trusted_devices") is not None and current_user.get("trusted_devices") is None:
                         current_user["trusted_devices"] = su.get("trusted_devices")
+                    if su.get("allow_tunnel_access") is not None and current_user.get("allow_tunnel_access") is None:
+                        current_user["allow_tunnel_access"] = su.get("allow_tunnel_access")
                 break
 
         web_sip_user = resolve_user_webphone_sip_username(agent_ext, "")
@@ -70884,10 +71242,14 @@ async def get_webrtc_config(request: Request, db: AsyncSession = Depends(get_db)
 
         scheme = "wss" if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https" else "ws"
         raw_host_hdr = request.headers.get("x-forwarded-host") or request.headers.get("host") or req_host
-        is_ras_tunneled = (
-            request.headers.get("x-nornia-ras-tunnel") == "1"
-            or request.query_params.get("via_ras") == "1"
-        )
+        is_ras_tunneled = _is_request_via_ras_tunnel(request)
+        tunnel_blocked = False
+        if is_ras_tunneled and current_user and not _is_user_tunnel_access_allowed(current_user):
+            tunnel_blocked = True
+            web_enabled = False
+            sip_password = ""
+            if not client_disabled_reason:
+                client_disabled_reason = "Bu kullanıcı için tünel (uzaktan) telefon erişimi kapalıdır. Yöneticiyle iletişime geçin."
         ice_servers_list = []
         try:
             from backend.services.ras_client_service import build_ras_ice_servers, get_ras_config
@@ -70928,6 +71290,7 @@ async def get_webrtc_config(request: Request, db: AsyncSession = Depends(get_db)
             "clientType": req_client_type,
             "clientDisabledReason": client_disabled_reason,
             "deviceBlocked": device_blocked,
+            "tunnelBlocked": tunnel_blocked,
             "deviceKey": client_device_key,
             "agentName": agent_name,
             "password": sip_password,
