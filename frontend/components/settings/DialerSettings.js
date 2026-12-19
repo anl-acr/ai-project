@@ -30,6 +30,7 @@ import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import LicenseQuotaModal from "../common/LicenseQuotaModal";
 import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
+import DialerCampaignDashboardModal from "./DialerCampaignDashboardModal";
 
 export default function DialerSettings({ backendHost = "localhost:8000" }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
@@ -54,6 +55,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   // Modals & Errors
   const [showCampaignModal, setShowCampaignModal] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [dashboardCampaignId, setDashboardCampaignId] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState({ show: false, id: null });
   const [campaignError, setCampaignError] = useState("");
   const [uploadMessage, setUploadMessage] = useState("");
@@ -528,7 +530,14 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
 
                       {/* Campaign Name */}
                       <td className="py-3.5 px-4 whitespace-nowrap font-bold text-slate-800 dark:text-white">
-                        {c.name}
+                        <button
+                          type="button"
+                          onClick={() => setDashboardCampaignId(c.id)}
+                          className="text-left hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+                          title="Kampanya Canlı Trafik Panosunu Aç"
+                        >
+                          <span>{c.name}</span>
+                        </button>
                       </td>
 
                       {/* Mode & Trunk */}
@@ -568,6 +577,16 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
                       {/* Actions */}
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setDashboardCampaignId(c.id)}
+                            className={`px-2.5 py-1.5 ${lightBg} ${text} border ${borderLight} hover:opacity-90 rounded-lg transition-all inline-flex items-center gap-1 text-[11px] font-bold cursor-pointer mr-1`}
+                            title="Kampanya Canlı Panosu (Real-Time Trafik)"
+                          >
+                            <Activity size={13} />
+                            <span>Canlı Pano</span>
+                          </button>
+
                           {c.status === "running" ? (
                             <button
                               onClick={() => handleControlCampaign(c.id, "pause")}
@@ -1031,6 +1050,16 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
         message="Bu Dış Arama Kampanyasını ve kampanya listesindeki tüm arama verilerini silmek istediğinize emin misiniz? Bu işlem geri alınamaz."
       />
       <LicenseQuotaModal {...quotaModalProps} />
+
+      {/* Live Campaign Dashboard Modal */}
+      {dashboardCampaignId && (
+        <DialerCampaignDashboardModal
+          campaignId={dashboardCampaignId}
+          backendHost={backendHost}
+          onClose={() => setDashboardCampaignId(null)}
+          onCampaignChanged={fetchCampaigns}
+        />
+      )}
     </div>
   );
 }

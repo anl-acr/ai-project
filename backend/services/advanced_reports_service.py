@@ -1831,6 +1831,7 @@ async def report_dialer_and_callback(
     end_date: Optional[str] = None,
     start_time: Optional[str] = "00:00",
     end_time: Optional[str] = "23:59",
+    campaign_id: Optional[str] = None,
 ):
     from backend.main import settings_db
 
@@ -1841,55 +1842,17 @@ async def report_dialer_and_callback(
         c for c in (settings_db.get("dialer_campaigns", []) or [])
         if isinstance(c, dict) and _match_dict_tenant(c, tenant_id)
     ]
+    if campaign_id and str(campaign_id).strip() and str(campaign_id).strip().lower() != "all":
+        campaigns_filtered = [c for c in campaigns_raw if str(c.get("id")) == str(campaign_id).strip()]
+    else:
+        campaigns_filtered = campaigns_raw
 
-    campaign_rows = []
-    tot_leads = 0
-    tot_dialed = 0
-    tot_pending = 0
-    tot_connected = 0
-    tot_failed = 0
-
-    for camp in campaigns_raw:
-        recs = camp.get("records", []) or []
-        c_total = len(recs)
-        c_pending = 0
-        c_conn = 0
-        c_fail = 0
-        retries_sum = 0
-        for r in recs:
-            st_r = str(r.get("status") or "Pending").strip().lower()
-            retries_sum += int(r.get("retries") or 0)
-            if st_r in ("pending", "bekliyor", "queued"):
-                c_pending += 1
-            elif st_r in ("completed", "answered", "connected", "tamamlandı", "ulaşıldı"):
-                c_conn += 1
-            else:
-                c_fail += 1
-        c_dialed = c_total - c_pending
-        tot_leads += c_total
-        tot_dialed += c_dialed
-        tot_pending += c_pending
-        tot_connected += c_conn
-        tot_failed += c_fail
-
-        campaign_rows.append(
-            {
-                "id": camp.get("id"),
-                "name": camp.get("name") or "Kampanya",
-                "status": camp.get("status") or "paused",
-                "dial_mode": camp.get("dial_mode") or "progressive",
-                "concurrent_calls": int(camp.get("concurrent_calls") or 1),
-                "destination": f"{camp.get('route_destination_type', 'ai')}:{camp.get('route_destination', '')}",
-                "total_leads": c_total,
-                "dialed_leads": c_dialed,
-                "pending_leads": c_pending,
-                "connected_leads": c_conn,
-                "failed_leads": c_fail,
-                "penetration_pct": round((c_dialed / max(1, c_total)) * 100.0, 1) if c_total > 0 else 0.0,
-                "hit_rate_pct": round((c_conn / max(1, c_dialed)) * 100.0, 1) if c_dialed > 0 else 0.0,
-                "avg_retries": round(retries_sum / max(1, c_total), 2) if c_total > 0 else 0.0,
-            }
-        )
+    # Collect all linked Call IDs across campaigns so we can join live CDR talk_duration, agent_name, recording_path, disposition
+    all_dialer_call_ids: List[str] = []
+    for camp in campaigns_filtered:
+        for r in (camp.get("records", []) or []):
+            if isinstance(r, dict) and r.get("call_id"):
+                all_dialer_call_ids.append(str(r.get("call_id")))
 
     async with AsyncSessionLocal() as db:
         stmt_q = _apply_tenant_clause(select(PBXQueue), PBXQueue, tenant_id)
@@ -1900,6 +1863,172 @@ async def report_dialer_and_callback(
             tenant_id,
         )
         calls = (await db.execute(stmt_calls)).scalars().all()
+        dialer_calls_map: Dict[str, Any] = {}
+        if all_dialer_call_ids:
+            stmt_dc = select(Call).where(Call.id.in_(all_dialer_call_ids))
+            for dc in (await db.execute(stmt_dc)).scalars().all():
+                dialer_calls_map[str(dc.id)] = dc
+
+    campaign_rows = []
+    lead_details: List[Dict[str, Any]] = []
+    tot_leads = 0
+    tot_dialed = 0
+    tot_pending = 0
+    tot_connected = 0
+    tot_failed = 0
+    tot_no_answer = 0
+    tot_busy = 0
+    tot_voicemail = 0
+    tot_dnc = 0
+    tot_retry = 0
+    all_talk_secs: List[int] = []
+    retry_buckets: Dict[int, Dict[str, int]] = {
+        1: {"total": 0, "answered": 0},
+        2: {"total": 0, "answered": 0},
+        3: {"total": 0, "answered": 0},
+    }
+    hourly_map: Dict[int, Dict[str, int]] = {h: {"dialed": 0, "answered": 0} for h in range(24)}
+
+    for camp in campaigns_filtered:
+        recs = camp.get("records", []) or []
+        c_total = len(recs)
+        c_pending = 0
+        c_conn = 0
+        c_fail = 0
+        c_no_ans = 0
+        c_busy = 0
+        c_vm = 0
+        c_dnc = 0
+        c_retry = 0
+        retries_sum = 0
+        c_talk_secs: List[int] = []
+        camp_id_s = str(camp.get("id") or "")
+        camp_name_s = str(camp.get("name") or "Kampanya")
+
+        for idx_r, r in enumerate(recs):
+            if not isinstance(r, dict):
+                continue
+            cid = str(r.get("call_id") or "")
+            c_obj = dialer_calls_map.get(cid)
+            st_raw = str(r.get("status") or "Pending").strip()
+            st_r = st_raw.lower()
+            ret_n = int(r.get("retries") or 0)
+            retries_sum += ret_n
+            talk_dur = int(r.get("talk_duration") or 0)
+            ag_name = str(r.get("agent_name") or "").strip()
+            disp = str(r.get("disposition") or "").strip()
+            rec_path = str(r.get("recording_path") or "").strip()
+
+            if c_obj is not None:
+                c_talk = int(getattr(c_obj, "talk_duration", 0) or 0)
+                if c_talk > talk_dur:
+                    talk_dur = c_talk
+                if getattr(c_obj, "agent_name", None) and not ag_name:
+                    ag_name = str(c_obj.agent_name)
+                if getattr(c_obj, "disposition", None) and not disp:
+                    disp = str(c_obj.disposition)
+                c_rp = str(getattr(c_obj, "recording_path", None) or "").strip()
+                if c_rp and c_rp not in ("DELETED_BY_DYNAMIC_POLICY", "DISABLED_BY_USER_SETTING"):
+                    rec_path = c_rp
+
+            if st_r in ("pending", "bekliyor", "queued"):
+                c_pending += 1
+                cat = "pending"
+            elif st_r == "retry":
+                c_retry += 1
+                cat = "retry"
+            elif st_r in ("completed", "answered", "connected", "tamamlandı", "ulaşıldı"):
+                c_conn += 1
+                cat = "answered"
+                if talk_dur > 0:
+                    c_talk_secs.append(talk_dur)
+                    all_talk_secs.append(talk_dur)
+            elif st_r in ("noanswer", "no_answer", "missed", "cancelled"):
+                c_no_ans += 1
+                cat = "no_answer"
+            elif st_r == "busy":
+                c_busy += 1
+                cat = "busy"
+            elif st_r in ("voicemail", "amd_machine", "machine"):
+                c_vm += 1
+                cat = "voicemail"
+            elif st_r in ("dnc_blocked", "dnc", "blacklisted"):
+                c_dnc += 1
+                cat = "dnc"
+            else:
+                c_fail += 1
+                cat = "failed"
+
+            if cat != "pending":
+                b_key = 1 if ret_n <= 1 else (2 if ret_n == 2 else 3)
+                retry_buckets[b_key]["total"] += 1
+                if cat == "answered":
+                    retry_buckets[b_key]["answered"] += 1
+
+                lc_str = str(r.get("last_call") or "").strip()
+                m_hr = re.search(r"\b(\d{2}):\d{2}", lc_str)
+                if m_hr:
+                    hr_val = int(m_hr.group(1))
+                    if 0 <= hr_val <= 23:
+                        hourly_map[hr_val]["dialed"] += 1
+                        if cat == "answered":
+                            hourly_map[hr_val]["answered"] += 1
+
+            lead_details.append({
+                "id": f"{camp_id_s}-{r.get('id') or idx_r}",
+                "campaign_id": camp_id_s,
+                "campaign_name": camp_name_s,
+                "customer_name": str(r.get("name") or r.get("full_name") or "-"),
+                "phone": str(r.get("phone") or "-"),
+                "status": st_raw,
+                "category": cat,
+                "retries": ret_n,
+                "talk_duration": talk_dur,
+                "agent_name": ag_name or "-",
+                "disposition": disp or "-",
+                "call_id": cid or None,
+                "recording_path": rec_path or None,
+                "last_call": str(r.get("last_call") or "-"),
+                "error": str(r.get("error") or ""),
+            })
+
+        c_dialed = max(0, c_total - c_pending)
+        tot_leads += c_total
+        tot_dialed += c_dialed
+        tot_pending += c_pending
+        tot_connected += c_conn
+        tot_failed += c_fail + c_no_ans + c_busy + c_vm + c_dnc
+        tot_no_answer += c_no_ans
+        tot_busy += c_busy
+        tot_voicemail += c_vm
+        tot_dnc += c_dnc
+        tot_retry += c_retry
+
+        campaign_rows.append(
+            {
+                "id": camp_id_s,
+                "name": camp_name_s,
+                "status": camp.get("status") or "paused",
+                "dial_mode": camp.get("dial_mode") or "progressive",
+                "concurrent_calls": int(camp.get("concurrent_calls") or 1),
+                "destination": f"{camp.get('route_destination_type', 'ai')}:{camp.get('route_destination', '')}",
+                "total_leads": c_total,
+                "dialed_leads": c_dialed,
+                "pending_leads": c_pending,
+                "retry_leads": c_retry,
+                "connected_leads": c_conn,
+                "no_answer_leads": c_no_ans,
+                "busy_leads": c_busy,
+                "voicemail_leads": c_vm,
+                "dnc_leads": c_dnc,
+                "failed_leads": c_fail,
+                "avg_talk_sec": round(sum(c_talk_secs) / len(c_talk_secs)) if c_talk_secs else 0,
+                "total_talk_sec": sum(c_talk_secs),
+                "penetration_pct": round((c_dialed / max(1, c_total)) * 100.0, 1) if c_total > 0 else 0.0,
+                "hit_rate_pct": round((c_conn / max(1, c_dialed)) * 100.0, 1) if c_dialed > 0 else 0.0,
+                "avg_retries": round(retries_sum / max(1, c_total), 2) if c_total > 0 else 0.0,
+            }
+        )
 
     q_short_cb_thr_map: Dict[str, int] = {}
     for q in pbx_queues:
@@ -1988,6 +2117,53 @@ async def report_dialer_and_callback(
     tot_missed_unique = len(missed_by_num)
     tot_recovered = sum(1 for v in missed_by_num.values() if v["recovered"])
 
+    lead_details.sort(key=lambda x: (x["last_call"] != "-", x["last_call"]), reverse=True)
+    pure_failed = max(0, tot_failed - tot_no_answer - tot_busy - tot_voicemail - tot_dnc)
+    denom_leads = max(1, tot_leads)
+    status_breakdown = [
+        {"key": "answered", "label": "Ulaşıldı (Cevaplandı)", "count": tot_connected, "share_pct": round(tot_connected * 100.0 / denom_leads, 1)},
+        {"key": "no_answer", "label": "Cevapsız", "count": tot_no_answer, "share_pct": round(tot_no_answer * 100.0 / denom_leads, 1)},
+        {"key": "busy", "label": "Meşgul", "count": tot_busy, "share_pct": round(tot_busy * 100.0 / denom_leads, 1)},
+        {"key": "voicemail", "label": "Telesekreter (AMD)", "count": tot_voicemail, "share_pct": round(tot_voicemail * 100.0 / denom_leads, 1)},
+        {"key": "dnc", "label": "Kara Liste (DNC)", "count": tot_dnc, "share_pct": round(tot_dnc * 100.0 / denom_leads, 1)},
+        {"key": "retry", "label": "Yeniden Denenecek", "count": tot_retry, "share_pct": round(tot_retry * 100.0 / denom_leads, 1)},
+        {"key": "pending", "label": "Bekliyor", "count": tot_pending, "share_pct": round(tot_pending * 100.0 / denom_leads, 1)},
+        {"key": "failed", "label": "Hatalı / Ulaşılamadı", "count": pure_failed, "share_pct": round(pure_failed * 100.0 / denom_leads, 1)},
+    ]
+    retry_breakdown = [
+        {
+            "attempt": 1,
+            "label": "1. Deneme",
+            "total": retry_buckets[1]["total"],
+            "answered": retry_buckets[1]["answered"],
+            "hit_rate_pct": round(retry_buckets[1]["answered"] * 100.0 / max(1, retry_buckets[1]["total"]), 1) if retry_buckets[1]["total"] else 0.0,
+        },
+        {
+            "attempt": 2,
+            "label": "2. Deneme",
+            "total": retry_buckets[2]["total"],
+            "answered": retry_buckets[2]["answered"],
+            "hit_rate_pct": round(retry_buckets[2]["answered"] * 100.0 / max(1, retry_buckets[2]["total"]), 1) if retry_buckets[2]["total"] else 0.0,
+        },
+        {
+            "attempt": 3,
+            "label": "3+ Deneme",
+            "total": retry_buckets[3]["total"],
+            "answered": retry_buckets[3]["answered"],
+            "hit_rate_pct": round(retry_buckets[3]["answered"] * 100.0 / max(1, retry_buckets[3]["total"]), 1) if retry_buckets[3]["total"] else 0.0,
+        },
+    ]
+    hourly_trend = [
+        {
+            "hour": f"{h:02d}:00",
+            "dialed": hourly_map[h]["dialed"],
+            "answered": hourly_map[h]["answered"],
+            "hit_rate_pct": round(hourly_map[h]["answered"] * 100.0 / max(1, hourly_map[h]["dialed"]), 1) if hourly_map[h]["dialed"] else 0.0,
+        }
+        for h in range(24)
+        if hourly_map[h]["dialed"] > 0 or (8 <= h <= 20)
+    ]
+
     return {
         "summary": {
             "total_campaigns": len(campaign_rows),
@@ -1996,6 +2172,13 @@ async def report_dialer_and_callback(
             "dialed_leads": tot_dialed,
             "pending_leads": tot_pending,
             "connected_leads": tot_connected,
+            "no_answer_leads": tot_no_answer,
+            "busy_leads": tot_busy,
+            "voicemail_leads": tot_voicemail,
+            "dnc_leads": tot_dnc,
+            "retry_leads": tot_retry,
+            "avg_talk_sec": round(sum(all_talk_secs) / len(all_talk_secs)) if all_talk_secs else 0,
+            "total_talk_sec": sum(all_talk_secs),
             "penetration_pct": round((tot_dialed / max(1, tot_leads)) * 100.0, 1) if tot_leads > 0 else 0.0,
             "hit_rate_pct": round((tot_connected / max(1, tot_dialed)) * 100.0, 1) if tot_dialed > 0 else 0.0,
             "missed_customers": tot_missed_unique,
@@ -2006,6 +2189,11 @@ async def report_dialer_and_callback(
             "avg_callback_minutes": round(sum(callback_delays_min) / len(callback_delays_min), 1) if callback_delays_min else 0.0,
         },
         "campaigns": campaign_rows,
+        "all_campaigns": [{"id": str(c.get("id") or ""), "name": str(c.get("name") or "Kampanya")} for c in campaigns_raw],
+        "lead_details": lead_details[:500],
+        "status_breakdown": status_breakdown,
+        "retry_breakdown": retry_breakdown,
+        "hourly_trend": hourly_trend,
         "callbacks": recovered_items[:300],
     }
 

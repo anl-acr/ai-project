@@ -320,21 +320,36 @@ export default function EnterpriseCcAiCharts({
     const hourlyCb = buildHourlySeries(callbacks, (c) => c.missed_at, (c) => Boolean(c.recovered));
     const peakHour = hourlyCb.reduce((best, cur) => (cur.total > best.total ? cur : best), hourlyCb[0]);
 
+    const statusBreakdown = (data?.status_breakdown || []).map((b) => ({
+      label: b.label,
+      count: Number(b.count) || 0,
+      color:
+        b.key === "answered"
+          ? "bg-emerald-500"
+          : b.key === "pending"
+          ? "bg-slate-400"
+          : b.key === "retry" || b.key === "busy"
+          ? "bg-amber-500"
+          : b.key === "voicemail"
+          ? "bg-violet-500"
+          : b.key === "dnc" || b.key === "failed"
+          ? "bg-rose-500"
+          : "bg-orange-500",
+    }));
+    const retryBreakdown = data?.retry_breakdown || [];
+    const dialerHourly = (data?.hourly_trend || []).map((h) => ({
+      label: h.hour,
+      total: Number(h.dialed) || 0,
+      primary: Number(h.answered) || 0,
+      secondary: Math.max(0, (Number(h.dialed) || 0) - (Number(h.answered) || 0)),
+    }));
+    const peakDialerHr = dialerHourly.reduce(
+      (best, cur) => (cur.total > (best?.total || 0) ? cur : best),
+      dialerHourly[0] || { label: "-", total: 0 }
+    );
+
     return (
       <ReportChartGrid embedded>
-        <DonutChartCard
-          title="Kaçan Müşteri Geri Kazanım Oranı"
-          subtitle="Geri aranan ve dönüş bekleyen tekil müşteri dağılımı"
-          badge={`Geri Kazanım: %${summary.recovery_rate_pct || 0}`}
-          badgeTone="emerald"
-          centerValue={`%${summary.recovery_rate_pct || 0}`}
-          centerLabel="Geri Kazanım"
-          centerColorClass="text-emerald-600 dark:text-emerald-400"
-          segments={[
-            { label: "Geri Kazanıldı", value: summary.recovered_customers || 0, color: "#10b981", dot: "bg-emerald-500" },
-            { label: "Dönüş Bekliyor", value: summary.unrecovered_customers || 0, color: "#f43f5e", dot: "bg-rose-500" },
-          ]}
-        />
         <HorizontalRankCard
           title="Kampanya Bazlı İsabet (Hit) & Penetrasyon"
           subtitle="Ulaşılan (yeşil) vs. ulaşılamayan (kırmızı) aramalar"
@@ -349,6 +364,57 @@ export default function EnterpriseCcAiCharts({
             valueText: `%${c.hit_rate_pct || 0} hit`,
             subText: `(${c.connected_leads || 0}/${c.dialed_leads || 0} • Pen %${c.penetration_pct || 0})`,
           }))}
+        />
+        {statusBreakdown.some((b) => b.count > 0) && (
+          <BucketDistributionCard
+            title="Dış Arama Sonuç Dağılımı"
+            subtitle="Ulaşıldı, cevapsız, meşgul, telesekreter (AMD) ve DNC kırılımı"
+            badge={`Toplam: ${summary.total_leads || 0}`}
+            buckets={statusBreakdown.filter((b) => b.count > 0)}
+            totalOverride={summary.total_leads || 0}
+          />
+        )}
+        {retryBreakdown.some((r) => r.total > 0) && (
+          <HorizontalRankCard
+            title="Deneme Sayısına Göre Başarı Oranı"
+            subtitle="1., 2. ve 3+ denemede ulaşım (Hit Rate) kırılımı"
+            primaryBarClass="bg-emerald-500"
+            secondaryBarClass="bg-amber-400/85"
+            emptyText="Deneme verisi bulunamadı."
+            items={retryBreakdown.map((r) => ({
+              key: `retry-${r.attempt}`,
+              label: r.label,
+              value: Number(r.total) || 0,
+              primaryValue: Number(r.answered) || 0,
+              valueText: `%${r.hit_rate_pct || 0}`,
+              subText: `(${r.answered || 0}/${r.total || 0} ulaşıldı)`,
+            }))}
+          />
+        )}
+        {dialerHourly.some((h) => h.total > 0) && (
+          <VerticalBarTrendCard
+            title="Saatlik Dış Arama & Ulaşım Trendi"
+            subtitle="Cevaplanan (yeşil) vs. ulaşılamayan (turuncu) kampanya aramaları"
+            compact
+            primaryBarClass="bg-emerald-500"
+            secondaryBarClass="bg-amber-500/85"
+            badge={peakDialerHr && peakDialerHr.total > 0 ? `Pik: ${peakDialerHr.label} (${peakDialerHr.total})` : undefined}
+            items={dialerHourly}
+            formatTooltip={(h) => `${h.label} — Aranan: ${h.total} (Ulaşılan: ${h.primary}, Diğer: ${h.secondary})`}
+          />
+        )}
+        <DonutChartCard
+          title="Kaçan Müşteri Geri Kazanım Oranı"
+          subtitle="Geri aranan ve dönüş bekleyen tekil müşteri dağılımı"
+          badge={`Geri Kazanım: %${summary.recovery_rate_pct || 0}`}
+          badgeTone="emerald"
+          centerValue={`%${summary.recovery_rate_pct || 0}`}
+          centerLabel="Geri Kazanım"
+          centerColorClass="text-emerald-600 dark:text-emerald-400"
+          segments={[
+            { label: "Geri Kazanıldı", value: summary.recovered_customers || 0, color: "#10b981", dot: "bg-emerald-500" },
+            { label: "Dönüş Bekliyor", value: summary.unrecovered_customers || 0, color: "#f43f5e", dot: "bg-rose-500" },
+          ]}
         />
         <BucketDistributionCard
           title="Geri Dönüş Hızı Dilimleri"

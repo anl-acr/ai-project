@@ -13648,14 +13648,18 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
 
                 rec["status"] = "Dialing"
                 rec["retries"] = int(rec.get("retries") or 0) + 1
-                rec["last_call"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                now_tr_dt = datetime.datetime.now(tr_tz)
+                rec["last_call"] = now_tr_dt.strftime("%Y-%m-%d %H:%M:%S")
+                rec["last_dialed_at"] = datetime.datetime.utcnow().isoformat() + "Z"
+                camp["last_run_at"] = rec["last_dialed_at"]
                 try:
                     if ami and getattr(ami, "connected", False):
                         if route_type in ("ai", "ai_agent", "call_flow", "workflow"):
                             call_uuid = str(_uuid_dl.uuid4())
+                            rec["call_id"] = call_uuid
                             lead_vars = {
                                 k: v for k, v in rec.items()
-                                if k not in ("status", "retries", "last_call", "error", "id") and str(v or "").strip()
+                                if k not in ("status", "retries", "last_call", "last_dialed_at", "call_id", "error", "id") and str(v or "").strip()
                             }
                             if isinstance(rec.get("variables"), dict):
                                 lead_vars.update(rec["variables"])
@@ -13697,6 +13701,7 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
                             })
                         elif route_type in ("announcement", "announcement_hangup"):
                             call_uuid = str(_uuid_dl.uuid4())
+                            rec["call_id"] = call_uuid
                             try:
                                 async with AsyncSessionLocal() as _dl_sess:
                                     _dl_sess.add(Call(
@@ -13723,7 +13728,22 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
                                 "Async": "true",
                             })
                         else:
+                            call_uuid = str(_uuid_dl.uuid4())
+                            rec["call_id"] = call_uuid
                             ext_target = route_target or "1000"
+                            try:
+                                async with AsyncSessionLocal() as _dl_sess:
+                                    _dl_sess.add(Call(
+                                        id=call_uuid,
+                                        tenant_id=tenant_id,
+                                        caller_number=phone,
+                                        callee_number=f"{route_type}:{ext_target}",
+                                        status="in_progress",
+                                        trunk_name=trunk_ep,
+                                    ))
+                                    await _dl_sess.commit()
+                            except Exception:
+                                pass
                             await ami.send_action({
                                 "Action": "Originate",
                                 "Channel": f"PJSIP/{phone}@{trunk_ep}",
@@ -13731,6 +13751,7 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
                                 "Exten": ext_target,
                                 "Priority": "1",
                                 "CallerID": f"{camp.get('name') or 'Nornia Dialer'} <{phone}>",
+                                "Variable": f"CALL_UUID={call_uuid}",
                                 "Timeout": "30000",
                                 "Async": "true",
                             })
@@ -13964,10 +13985,421 @@ async def control_dialer_campaign(campaign_id: str, payload: CampaignControlPayl
             r["status"] = "Pending"
             r["retries"] = 0
             r["last_call"] = "-"
+            r.pop("call_id", None)
+            r.pop("talk_duration", None)
+            r.pop("agent_name", None)
+            r.pop("disposition", None)
+            r.pop("recording_path", None)
+            r.pop("error", None)
 
     settings_db["dialer_campaigns"] = campaigns
     save_settings(settings_db)
     return {"status": "success", "campaign": target, "campaigns": campaigns}
+
+
+def _sync_dialer_record_on_call_end(call_id: str, db_call: Any, resolved_status: str, dialstatus: str = ""):
+    """Synchronizes outbound dialer campaign lead record when its Asterisk Call completes."""
+    if not call_id:
+        return
+    try:
+        campaigns = settings_db.get("dialer_campaigns", []) or []
+        updated = False
+        ds_up = str(dialstatus or "").strip().upper()
+        rs_low = str(resolved_status or "").strip().lower()
+        hsrc = str(getattr(db_call, "hangup_source", None) or "").lower()
+        talk_sec = int(getattr(db_call, "talk_duration", 0) or 0)
+        rec_path = str(getattr(db_call, "recording_path", None) or "").strip()
+        ag_name = str(getattr(db_call, "agent_name", None) or "").strip()
+        disp = str(getattr(db_call, "disposition", None) or getattr(db_call, "call_result", None) or "").strip()
+
+        for camp in campaigns:
+            if not isinstance(camp, dict):
+                continue
+            max_retries = max(1, int(camp.get("retry_count") or camp.get("max_retries") or 3))
+            for rec in (camp.get("records") or []):
+                if not isinstance(rec, dict):
+                    continue
+                if str(rec.get("call_id") or "") != str(call_id):
+                    continue
+                cur_retries = int(rec.get("retries") or 1)
+                if "amd" in hsrc or "machine" in hsrc or rs_low == "voicemail" or ds_up == "VOICEMAIL":
+                    rec["status"] = "Voicemail"
+                    rec["amd_status"] = "MACHINE"
+                elif rs_low in ("completed", "answered", "transferred") or ds_up == "ANSWER" or talk_sec > 0:
+                    rec["status"] = "Answered"
+                elif rs_low == "busy" or ds_up == "BUSY":
+                    rec["status"] = "Retry" if cur_retries < max_retries else "Busy"
+                elif rs_low in ("no_answer", "missed", "cancelled") or ds_up in ("NOANSWER", "CANCEL"):
+                    rec["status"] = "Retry" if cur_retries < max_retries else "NoAnswer"
+                else:
+                    rec["status"] = "Retry" if cur_retries < max_retries else "Failed"
+
+                rec["talk_duration"] = talk_sec
+                if ag_name:
+                    rec["agent_name"] = ag_name
+                if disp:
+                    rec["disposition"] = disp
+                if rec_path and rec_path not in ("DELETED_BY_DYNAMIC_POLICY", "DISABLED_BY_USER_SETTING"):
+                    rec["recording_path"] = rec_path
+                rec["last_dialstatus"] = ds_up or rs_low.upper()
+                rec["completed_at"] = datetime.datetime.utcnow().isoformat() + "Z"
+                updated = True
+                break
+            if updated:
+                break
+        if updated:
+            save_settings(settings_db)
+    except Exception as _e_dls:
+        print(f"[Dialer CDR Sync Warning] call_id={call_id}: {_e_dls}")
+
+
+def _check_dialer_schedule_state(camp: dict) -> str:
+    tr_tz = datetime.timezone(datetime.timedelta(hours=3))
+    now_tr = datetime.datetime.now(tr_tz)
+    allowed_days = camp.get("allowed_days") or []
+    if isinstance(allowed_days, list) and allowed_days:
+        day_map = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+        day_full = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+        d_idx = now_tr.weekday()
+        norm_days = {str(d).strip().lower() for d in allowed_days}
+        if day_map[d_idx] not in norm_days and day_full[d_idx] not in norm_days and str(d_idx) not in norm_days:
+            return "outside_days"
+    allowed_hrs = str(camp.get("allowed_hours") or "").strip()
+    h_start = str(camp.get("allowed_hours_start") or "").strip()
+    h_end = str(camp.get("allowed_hours_end") or "").strip()
+    if "-" in allowed_hrs and (not h_start or not h_end):
+        try:
+            h_start, h_end = [p.strip() for p in allowed_hrs.split("-", 1)]
+        except Exception:
+            pass
+    if h_start and h_end:
+        cur_hm = now_tr.strftime("%H:%M")
+        if not (h_start <= cur_hm <= h_end):
+            return "outside_hours"
+    return "active"
+
+
+@app.get("/api/settings/dialer/campaigns/{campaign_id}/live-dashboard")
+@app.get("/settings/dialer/campaigns/{campaign_id}/live-dashboard")
+async def get_dialer_campaign_live_dashboard(campaign_id: str, user_info: dict = Depends(get_user_info)):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    campaigns = settings_db.get("dialer_campaigns", []) or []
+    camp = next((c for c in campaigns if str(c.get("id")) == str(campaign_id)), None)
+    if not camp:
+        raise HTTPException(status_code=404, detail="Kampanya bulunamadı.")
+    c_tid = str(camp.get("tenant_id") or "tenant-default")
+    if target_tenant not in ("all", "global") and not (is_default_tenant(target_tenant) and is_default_tenant(c_tid)) and c_tid != target_tenant:
+        raise HTTPException(status_code=403, detail="Bu kampanyaya erişim yetkiniz yok.")
+
+    records = camp.get("records") or []
+    call_ids = [str(r.get("call_id")) for r in records if isinstance(r, dict) and r.get("call_id")]
+
+    calls_by_id: Dict[str, Any] = {}
+    if call_ids:
+        try:
+            async with AsyncSessionLocal() as db:
+                res = await db.execute(select(Call).where(Call.id.in_(call_ids)))
+                for row in res.scalars().all():
+                    calls_by_id[str(row.id)] = row
+        except Exception:
+            pass
+
+    now_utc = datetime.datetime.utcnow()
+    tr_tz = datetime.timezone(datetime.timedelta(hours=3))
+
+    counts = {
+        "total": len(records),
+        "pending": 0,
+        "retry": 0,
+        "dialing": 0,
+        "answered": 0,
+        "no_answer": 0,
+        "busy": 0,
+        "voicemail": 0,
+        "dnc": 0,
+        "failed": 0,
+    }
+    talk_secs: List[int] = []
+    active_calls: List[Dict[str, Any]] = []
+    enriched_records: List[Dict[str, Any]] = []
+    recent_dialed_timestamps: List[datetime.datetime] = []
+
+    for idx, raw_r in enumerate(records):
+        if not isinstance(raw_r, dict):
+            continue
+        cid = str(raw_r.get("call_id") or "")
+        c_row = calls_by_id.get(cid)
+        st = str(raw_r.get("status") or "Pending").strip()
+        st_low = st.lower()
+        talk_dur = int(raw_r.get("talk_duration") or 0)
+        ag_name = str(raw_r.get("agent_name") or "").strip()
+        disp = str(raw_r.get("disposition") or "").strip()
+        rec_path = str(raw_r.get("recording_path") or "").strip()
+        live_dur_sec = 0
+
+        if c_row is not None:
+            c_st = str(getattr(c_row, "status", "") or "").lower()
+            c_talk = int(getattr(c_row, "talk_duration", 0) or 0)
+            if c_talk > talk_dur:
+                talk_dur = c_talk
+            if getattr(c_row, "agent_name", None) and not ag_name:
+                ag_name = str(c_row.agent_name)
+            if getattr(c_row, "disposition", None) and not disp:
+                disp = str(c_row.disposition)
+            c_rp = str(getattr(c_row, "recording_path", None) or "").strip()
+            if c_rp and c_rp not in ("DELETED_BY_DYNAMIC_POLICY", "DISABLED_BY_USER_SETTING"):
+                rec_path = c_rp
+
+            if c_st == "in_progress":
+                st = "InCall" if getattr(c_row, "answered_at", None) else "Dialing"
+                st_low = st.lower()
+                ref_dt = getattr(c_row, "answered_at", None) or getattr(c_row, "start_time", None) or now_utc
+                live_dur_sec = max(0, int((now_utc - ref_dt.replace(tzinfo=None)).total_seconds()))
+            elif st_low in ("dialing", "initiated"):
+                if c_st in ("completed", "answered", "transferred") or c_talk > 0:
+                    st = "Answered"
+                elif c_st == "voicemail":
+                    st = "Voicemail"
+                elif c_st == "busy":
+                    st = "Busy"
+                elif c_st in ("no_answer", "missed", "cancelled"):
+                    st = "NoAnswer"
+                else:
+                    st = "Failed"
+                st_low = st.lower()
+
+        # Bucket counts
+        if st_low in ("pending", "bekliyor", "queued"):
+            counts["pending"] += 1
+            norm_cat = "pending"
+        elif st_low == "retry":
+            counts["retry"] += 1
+            norm_cat = "retry"
+        elif st_low in ("dialing", "initiated", "incall", "ringing"):
+            counts["dialing"] += 1
+            norm_cat = "dialing"
+            active_calls.append({
+                "id": raw_r.get("id") or f"rec-{idx}",
+                "phone": str(raw_r.get("phone") or ""),
+                "name": str(raw_r.get("name") or raw_r.get("full_name") or ""),
+                "status": "Konuşuyor" if st_low == "incall" else "Çalıyor",
+                "raw_status": st,
+                "call_id": cid,
+                "duration_sec": live_dur_sec,
+                "agent_name": ag_name or str(camp.get("route_destination") or "-"),
+                "retries": int(raw_r.get("retries") or 0),
+                "started_at": str(raw_r.get("last_call") or ""),
+            })
+        elif st_low in ("answered", "completed", "connected", "ulaşıldı", "tamamlandı"):
+            counts["answered"] += 1
+            norm_cat = "answered"
+            if talk_dur > 0:
+                talk_secs.append(talk_dur)
+        elif st_low in ("noanswer", "no_answer", "missed", "cancelled"):
+            counts["no_answer"] += 1
+            norm_cat = "no_answer"
+        elif st_low == "busy":
+            counts["busy"] += 1
+            norm_cat = "busy"
+        elif st_low in ("voicemail", "amd_machine", "machine"):
+            counts["voicemail"] += 1
+            norm_cat = "voicemail"
+        elif st_low in ("dnc_blocked", "dnc", "blacklisted"):
+            counts["dnc"] += 1
+            norm_cat = "dnc"
+        else:
+            counts["failed"] += 1
+            norm_cat = "failed"
+
+        # Recent pace calculation (last 10 minutes)
+        ld_iso = str(raw_r.get("last_dialed_at") or "").strip()
+        if ld_iso:
+            try:
+                dt_d = datetime.datetime.fromisoformat(ld_iso.replace("Z", "+00:00")).replace(tzinfo=None)
+                if (now_utc - dt_d).total_seconds() <= 600:
+                    recent_dialed_timestamps.append(dt_d)
+            except Exception:
+                pass
+
+        enriched_records.append({
+            "id": raw_r.get("id") or f"rec-{idx}",
+            "phone": str(raw_r.get("phone") or ""),
+            "name": str(raw_r.get("name") or raw_r.get("full_name") or ""),
+            "status": st,
+            "category": norm_cat,
+            "retries": int(raw_r.get("retries") or 0),
+            "last_call": str(raw_r.get("last_call") or "-"),
+            "talk_duration": talk_dur,
+            "agent_name": ag_name or "-",
+            "disposition": disp or "-",
+            "call_id": cid or None,
+            "recording_path": rec_path or None,
+            "error": str(raw_r.get("error") or ""),
+        })
+
+    dialed = max(0, counts["total"] - counts["pending"])
+    remaining = counts["pending"] + counts["retry"]
+    penetration_pct = round((dialed / max(1, counts["total"])) * 100.0, 1) if counts["total"] > 0 else 0.0
+    hit_rate_pct = round((counts["answered"] / max(1, dialed)) * 100.0, 1) if dialed > 0 else 0.0
+    avg_talk_sec = round(sum(talk_secs) / len(talk_secs)) if talk_secs else 0
+
+    pacing_sec = max(3, int(camp.get("pacing_interval_sec") or 8))
+    conc_limit = max(1, int(camp.get("concurrent_calls") or 1))
+    if len(recent_dialed_timestamps) >= 2:
+        span_min = max(1.0, (now_utc - min(recent_dialed_timestamps)).total_seconds() / 60.0)
+        calls_per_min = round(len(recent_dialed_timestamps) / span_min, 1)
+    elif str(camp.get("status") or "") == "running":
+        calls_per_min = round((60.0 / pacing_sec) * conc_limit, 1)
+    else:
+        calls_per_min = 0.0
+
+    eta_minutes = round(remaining / calls_per_min, 1) if (remaining > 0 and calls_per_min > 0) else 0.0
+
+    # Recent activity sorted by last_call desc (non-pending records)
+    recent_activity = sorted(
+        [r for r in enriched_records if r["category"] != "pending"],
+        key=lambda x: x["last_call"] if x["last_call"] != "-" else "",
+        reverse=True,
+    )[:50]
+
+    schedule_state = _check_dialer_schedule_state(camp)
+    worker_task = _ACTIVE_DIALER_TASKS.get(str(campaign_id))
+    worker_alive = bool(worker_task and not worker_task.done())
+    call_info = get_tenant_concurrent_call_info(c_tid)
+
+    return {
+        "campaign": {
+            "id": camp.get("id"),
+            "name": camp.get("name"),
+            "status": camp.get("status") or "paused",
+            "dial_mode": camp.get("dial_mode") or "progressive",
+            "concurrent_calls": conc_limit,
+            "pacing_interval_sec": pacing_sec,
+            "retry_count": int(camp.get("retry_count") or camp.get("max_retries") or 3),
+            "route_destination_type": camp.get("route_destination_type") or "queue",
+            "route_destination": camp.get("route_destination") or "",
+            "outbound_trunk_id": camp.get("outbound_trunk_id") or "",
+            "amd_enabled": bool(camp.get("amd_enabled", False)),
+            "allowed_hours": camp.get("allowed_hours") or f"{camp.get('allowed_hours_start', '09:00')}-{camp.get('allowed_hours_end', '18:00')}",
+            "schedule_state": schedule_state,
+            "worker_alive": worker_alive,
+            "last_run_at": camp.get("last_run_at"),
+        },
+        "tenant_capacity": {
+            "max_concurrent_calls": call_info.get("max_concurrent_calls", 10),
+            "used_concurrent_calls": call_info.get("used_concurrent_calls", 0),
+            "available_channels": call_info.get("effective_available_channels", 10),
+        },
+        "kpis": {
+            "total_leads": counts["total"],
+            "dialed_leads": dialed,
+            "pending_leads": counts["pending"],
+            "retry_leads": counts["retry"],
+            "active_calls_count": len(active_calls),
+            "concurrent_limit": conc_limit,
+            "answered_leads": counts["answered"],
+            "no_answer_leads": counts["no_answer"],
+            "busy_leads": counts["busy"],
+            "voicemail_leads": counts["voicemail"],
+            "dnc_leads": counts["dnc"],
+            "failed_leads": counts["failed"],
+            "penetration_pct": penetration_pct,
+            "hit_rate_pct": hit_rate_pct,
+            "avg_talk_sec": avg_talk_sec,
+            "calls_per_min": calls_per_min,
+            "eta_minutes": eta_minutes,
+        },
+        "status_breakdown": [
+            {"key": "answered", "label": "Ulaşıldı (Cevaplandı)", "count": counts["answered"]},
+            {"key": "pending", "label": "Bekliyor", "count": counts["pending"]},
+            {"key": "retry", "label": "Yeniden Denenecek", "count": counts["retry"]},
+            {"key": "no_answer", "label": "Cevapsız", "count": counts["no_answer"]},
+            {"key": "busy", "label": "Meşgul", "count": counts["busy"]},
+            {"key": "voicemail", "label": "Telesekreter (AMD)", "count": counts["voicemail"]},
+            {"key": "dnc", "label": "Kara Liste (DNC)", "count": counts["dnc"]},
+            {"key": "failed", "label": "Hatalı / Ulaşılamadı", "count": counts["failed"]},
+        ],
+        "active_calls": active_calls,
+        "recent_activity": recent_activity,
+        "records": enriched_records,
+        "server_time_tr": datetime.datetime.now(tr_tz).strftime("%H:%M:%S"),
+    }
+
+
+class CampaignRetryPayload(BaseModel):
+    statuses: Optional[List[str]] = None
+
+
+@app.post("/api/settings/dialer/campaigns/{campaign_id}/retry-failed")
+@app.post("/settings/dialer/campaigns/{campaign_id}/retry-failed")
+async def retry_failed_dialer_leads(
+    campaign_id: str,
+    payload: Optional[CampaignRetryPayload] = None,
+    user_info: dict = Depends(get_user_info),
+):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    campaigns = settings_db.get("dialer_campaigns", []) or []
+    camp = next((c for c in campaigns if str(c.get("id")) == str(campaign_id)), None)
+    if not camp:
+        raise HTTPException(status_code=404, detail="Kampanya bulunamadı.")
+    c_tid = str(camp.get("tenant_id") or "tenant-default")
+    if target_tenant not in ("all", "global") and not (is_default_tenant(target_tenant) and is_default_tenant(c_tid)) and c_tid != target_tenant:
+        raise HTTPException(status_code=403, detail="Bu kampanyaya erişim yetkiniz yok.")
+
+    target_statuses = {
+        s.strip().lower()
+        for s in ((payload.statuses if payload and payload.statuses else None) or ["failed", "noanswer", "no_answer", "busy", "voicemail", "ami_offline", "retry"])
+    }
+    requeued = 0
+    for rec in (camp.get("records") or []):
+        if not isinstance(rec, dict):
+            continue
+        st_l = str(rec.get("status") or "").strip().lower()
+        if st_l in target_statuses:
+            rec["status"] = "Pending"
+            rec["retries"] = 0
+            rec.pop("error", None)
+            requeued += 1
+
+    if requeued > 0 and camp.get("status") == "completed":
+        camp["status"] = "paused"
+    save_settings(settings_db)
+    return {"status": "success", "requeued": requeued, "message": f"{requeued} kayıt yeniden arama kuyruğuna alındı."}
+
+
+class CampaignPacingPayload(BaseModel):
+    concurrent_calls: Optional[int] = None
+    pacing_interval_sec: Optional[int] = None
+
+
+@app.post("/api/settings/dialer/campaigns/{campaign_id}/pacing")
+@app.post("/settings/dialer/campaigns/{campaign_id}/pacing")
+async def update_dialer_campaign_pacing(
+    campaign_id: str,
+    payload: CampaignPacingPayload,
+    user_info: dict = Depends(get_user_info),
+):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    campaigns = settings_db.get("dialer_campaigns", []) or []
+    camp = next((c for c in campaigns if str(c.get("id")) == str(campaign_id)), None)
+    if not camp:
+        raise HTTPException(status_code=404, detail="Kampanya bulunamadı.")
+    c_tid = str(camp.get("tenant_id") or "tenant-default")
+    if target_tenant not in ("all", "global") and not (is_default_tenant(target_tenant) and is_default_tenant(c_tid)) and c_tid != target_tenant:
+        raise HTTPException(status_code=403, detail="Bu kampanyaya erişim yetkiniz yok.")
+
+    if payload.concurrent_calls is not None:
+        call_info = get_tenant_concurrent_call_info(c_tid)
+        max_cap = max(1, int(call_info.get("max_concurrent_calls") or 10) + int(call_info.get("tolerance_concurrent_calls") or 0))
+        camp["concurrent_calls"] = max(1, min(int(payload.concurrent_calls), max_cap))
+    if payload.pacing_interval_sec is not None:
+        camp["pacing_interval_sec"] = max(3, min(int(payload.pacing_interval_sec), 120))
+    save_settings(settings_db)
+    return {
+        "status": "success",
+        "concurrent_calls": camp.get("concurrent_calls"),
+        "pacing_interval_sec": camp.get("pacing_interval_sec"),
+    }
 
 class CampaignUploadPayload(BaseModel):
     numbers: str
@@ -38033,6 +38465,7 @@ async def end_call_endpoint(
                     print(f"[End Call Initiator Resolve Warning]: {e_endby}")
 
             await session.commit()
+            _sync_dialer_record_on_call_end(call_id, db_call, resolved_status, dialstatus or "")
             print(f"[Asterisk Dialplan] Call ended: {call_id} (Status: {resolved_status}, DialStatus: {dialstatus}, TalkSec: {db_call.talk_duration}, EndedBy: {db_call.ended_by}, QueueCall: {is_queue_call})")
             add_system_log("ASTERISK", "INFO", f"Arama Sonlandı: ID={call_id}, Durum={resolved_status}")
 

@@ -39,7 +39,8 @@ import {
   Play,
   Phone,
   PhoneCall,
-  X
+  X,
+  Volume2
 } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
@@ -53,6 +54,7 @@ import {
 } from "../../utils/uiMotion";
 import DateTimePickerInput from "../common/DateTimePickerInput";
 import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
+import StudioAudioPlayerModal from "../common/StudioAudioPlayerModal";
 import TableColumnGearButton from "../common/TableColumnGearButton";
 import TablePagination from "../ui/TablePagination";
 import { ReportChartToggleButton } from "./ReportChartsKit";
@@ -462,7 +464,14 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     setVmEmailStatus("All");
     setCallerFilter("");
     setActivePlayingVm(null);
+    setDialerCampaignFilter("all");
+    setDialerStatusFilter("all");
+    setDialerAudioTarget(null);
   }, [reportType]);
+
+  const [dialerCampaignFilter, setDialerCampaignFilter] = useState("all");
+  const [dialerStatusFilter, setDialerStatusFilter] = useState("all");
+  const [dialerAudioTarget, setDialerAudioTarget] = useState(null);
 
   useEffect(() => {
     let mounted = true;
@@ -847,6 +856,25 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.items || []), "Cagri Detaylari");
     } else if (reportType === "dialer-callback") {
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.campaigns || []), "Kampanyalar");
+      if ((data.lead_details || []).length > 0) {
+        XLSX.utils.book_append_sheet(
+          wb,
+          XLSX.utils.json_to_sheet(
+            (data.lead_details || []).map((l) => ({
+              "Kampanya": l.campaign_name,
+              "Musteri": l.customer_name,
+              "Telefon": l.phone,
+              "Durum": l.status,
+              "Deneme": l.retries,
+              "Konusma Suresi (sn)": l.talk_duration || 0,
+              "Temsilci / AI": l.agent_name,
+              "Sonuc Kodu": l.disposition,
+              "Son Arama": l.last_call,
+            }))
+          ),
+          "Numara Bazli Detay"
+        );
+      }
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.callbacks || []), "Geri Aramalar");
     } else if (reportType === "queue-sla") {
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.queues || []), "Kuyruk SLA");
@@ -2217,30 +2245,94 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
           {/* ============================================================== */}
           {/* 4. DIALER CAMPAIGN & SMART CALLBACK REPORT                     */}
           {/* ============================================================== */}
-          {reportType === "dialer-callback" && (
+          {reportType === "dialer-callback" && (() => {
+            const allCampList = data?.all_campaigns || data?.campaigns || [];
+            const filteredCampaigns = (data?.campaigns || []).filter((r) => {
+              if (dialerCampaignFilter !== "all" && String(r.id) !== String(dialerCampaignFilter)) return false;
+              return matchSearch(r, ["name", "status", "destination"]);
+            });
+            const filteredLeadDetails = (data?.lead_details || []).filter((l) => {
+              if (dialerCampaignFilter !== "all" && String(l.campaign_id) !== String(dialerCampaignFilter)) return false;
+              if (dialerStatusFilter !== "all") {
+                if (dialerStatusFilter === "unreachable") {
+                  if (!["no_answer", "busy", "failed"].includes(l.category)) return false;
+                } else if (l.category !== dialerStatusFilter) {
+                  return false;
+                }
+              }
+              return matchSearch(l, ["campaign_name", "customer_name", "phone", "agent_name", "disposition", "status"]);
+            });
+            const dialerStatusLabel = (cat, st) => {
+              if (cat === "answered") return { t: "Ulaşıldı", cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" };
+              if (cat === "pending") return { t: "Bekliyor", cls: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" };
+              if (cat === "retry") return { t: "Yeniden Dene", cls: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300" };
+              if (cat === "no_answer") return { t: "Cevapsız", cls: "bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300" };
+              if (cat === "busy") return { t: "Meşgul", cls: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300" };
+              if (cat === "voicemail") return { t: "Telesekreter (AMD)", cls: "bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300" };
+              if (cat === "dnc") return { t: "Kara Liste (DNC)", cls: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" };
+              return { t: st || "Başarısız", cls: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" };
+            };
+
+            return (
             <div className="space-y-5">
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+              <div className="grid grid-cols-2 lg:grid-cols-6 gap-3.5">
                 <KpiCard label="Kampanya Penetrasyonu" value={`%${summary.penetration_pct || 0}`} sub={`${summary.dialed_leads || 0} / ${summary.total_leads || 0} kişi arandı`} icon={PhoneOutgoing} theme={{ lightBg, lightText }} />
                 <KpiCard label="Kampanya İsabet (Hit)" value={`%${summary.hit_rate_pct || 0}`} sub={`${summary.connected_leads || 0} başarılı temas`} icon={CheckCircle2} theme={{ lightBg, lightText }} />
+                <KpiCard label="Ort. Kampanya Süresi" value={formatDuration(summary.avg_talk_sec || 0)} sub={`AMD: ${summary.voicemail_leads || 0} • DNC: ${summary.dnc_leads || 0}`} icon={Activity} theme={{ lightBg, lightText }} />
                 <KpiCard label="Kaçan Tekil Müşteri" value={summary.missed_customers || 0} sub={summary.short_abandoned_excluded > 0 ? `${summary.short_abandoned_excluded} kısa terk hariç tutuldu` : "Dış hattan cevapsız kalan"} icon={PhoneMissed} theme={{ lightBg, lightText }} />
                 <KpiCard label="Geri Kazanım (Callback)" value={`%${summary.recovery_rate_pct || 0}`} sub={`${summary.recovered_customers || 0} geri kazanıldı / ${summary.unrecovered_customers || 0} bekliyor`} icon={ArrowUpRight} theme={{ lightBg, lightText }} />
                 <KpiCard label="Ort. Geri Dönüş Süresi" value={`${summary.avg_callback_minutes || 0} dk`} sub="Cevapsızdan ilk temasa" icon={Clock} theme={{ lightBg, lightText }} />
               </div>
 
-              <div className="flex items-center gap-2">
-                <SubTabButton active={activeSubView === "primary"} onClick={() => setActiveSubView("primary")} bg={bg}>
-                  Geri Arama (Callback) Takibi ({(data?.callbacks || []).length})
-                </SubTabButton>
-                <SubTabButton active={activeSubView === "campaigns"} onClick={() => setActiveSubView("campaigns")} bg={bg}>
-                  Dış Arama Kampanyaları ({(data?.campaigns || []).length})
-                </SubTabButton>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <SubTabButton active={activeSubView === "primary"} onClick={() => setActiveSubView("primary")} bg={bg}>
+                    Geri Arama (Callback) Takibi ({(data?.callbacks || []).length})
+                  </SubTabButton>
+                  <SubTabButton active={activeSubView === "campaigns"} onClick={() => setActiveSubView("campaigns")} bg={bg}>
+                    Dış Arama Kampanyaları ({filteredCampaigns.length})
+                  </SubTabButton>
+                  <SubTabButton active={activeSubView === "leads"} onClick={() => setActiveSubView("leads")} bg={bg}>
+                    Numara Bazlı Arama Dökümü ({filteredLeadDetails.length})
+                  </SubTabButton>
+                </div>
+
+                {(activeSubView === "campaigns" || activeSubView === "leads") && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={dialerCampaignFilter}
+                      onChange={(e) => setDialerCampaignFilter(e.target.value)}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200"
+                    >
+                      <option value="all">Tüm Kampanyalar</option>
+                      {allCampList.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                    {activeSubView === "leads" && (
+                      <select
+                        value={dialerStatusFilter}
+                        onChange={(e) => setDialerStatusFilter(e.target.value)}
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200"
+                      >
+                        <option value="all">Tüm Durumlar</option>
+                        <option value="answered">Ulaşıldı</option>
+                        <option value="pending">Bekliyor</option>
+                        <option value="retry">Yeniden Denenecek</option>
+                        <option value="unreachable">Cevapsız / Meşgul / Hatalı</option>
+                        <option value="voicemail">Telesekreter (AMD)</option>
+                        <option value="dnc">Kara Liste (DNC)</option>
+                      </select>
+                    )}
+                  </div>
+                )}
               </div>
 
               {activeSubView === "campaigns" ? (
                 <DataTable
                   ariaLabel="Dış Arama Kampanyaları"
-                  headers={["Kampanya Adı", "Durum", "Mod", "Toplam Kayıt", "Aranan", "Ulaşılan", "Penetrasyon %", "İsabet (Hit) %", "Ort. Deneme"]}
-                  rows={(data?.campaigns || []).filter((r) => matchSearch(r, ["name", "status", "destination"]))}
+                  headers={["Kampanya Adı", "Durum", "Mod", "Toplam Kayıt", "Aranan", "Ulaşılan", "Cevapsız/Meşgul", "AMD / DNC", "Penetrasyon %", "İsabet (Hit) %", "Ort. Süre", "Ort. Deneme"]}
+                  rows={filteredCampaigns}
                   renderRow={(r) => (
                     <tr key={r.id || r.name} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="px-4 py-3 font-semibold text-slate-800 dark:text-white">{r.name}</td>
@@ -2249,11 +2341,61 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                       <td className="px-4 py-3 font-semibold">{r.total_leads}</td>
                       <td className="px-4 py-3">{r.dialed_leads}</td>
                       <td className="px-4 py-3 font-semibold text-emerald-600 dark:text-emerald-400">{r.connected_leads}</td>
+                      <td className="px-4 py-3 text-amber-600 dark:text-amber-400 font-semibold">{(r.no_answer_leads || 0) + (r.busy_leads || 0)}</td>
+                      <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{r.voicemail_leads || 0} / {r.dnc_leads || 0}</td>
                       <td className="px-4 py-3 font-bold">%{r.penetration_pct}</td>
                       <td className={`px-4 py-3 font-bold ${text}`}>%{r.hit_rate_pct}</td>
+                      <td className="px-4 py-3 font-mono">{formatDuration(r.avg_talk_sec || 0)}</td>
                       <td className="px-4 py-3">{r.avg_retries}</td>
                     </tr>
                   )}
+                />
+              ) : activeSubView === "leads" ? (
+                <DataTable
+                  ariaLabel="Numara Bazlı Dış Arama Dökümü"
+                  headers={["Kampanya", "Müşteri / Numara", "Durum", "Deneme", "Temsilci / AI", "Sonuç Kodu", "Konuşma Süresi", "Son Arama", "Ses Kaydı"]}
+                  rows={filteredLeadDetails}
+                  renderRow={(r) => {
+                    const stMeta = dialerStatusLabel(r.category, r.status);
+                    return (
+                      <tr key={r.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                        <td className="px-4 py-3 font-semibold text-slate-800 dark:text-white">{r.campaign_name}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-800 dark:text-white">{r.customer_name}</div>
+                          <div className="text-[11px] font-mono text-slate-500">{r.phone}</div>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${stMeta.cls}`}>{stMeta.t}</span>
+                        </td>
+                        <td className="px-4 py-3 text-center font-mono font-bold">{r.retries}</td>
+                        <td className="px-4 py-3">{r.agent_name}</td>
+                        <td className="px-4 py-3">{r.disposition}</td>
+                        <td className="px-4 py-3 font-mono font-semibold">{r.talk_duration > 0 ? formatDuration(r.talk_duration) : "-"}</td>
+                        <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px]">{r.last_call}</td>
+                        <td className="px-4 py-3 text-right">
+                          {r.recording_path ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDialerAudioTarget({
+                                  src: r.recording_path.startsWith("http") ? r.recording_path : `${API_BASE}${r.recording_path}`,
+                                  title: `${r.customer_name !== "-" ? r.customer_name : r.phone} (${r.campaign_name})`,
+                                  subtitle: `${r.phone} • ${r.last_call}`,
+                                  durationSeconds: r.talk_duration || 0,
+                                })
+                              }
+                              className={`h-7 w-7 rounded-lg ${lightBg} ${text} inline-flex items-center justify-center cursor-pointer hover:opacity-90`}
+                              title="Ses Kaydını Dinle"
+                            >
+                              <Volume2 size={13} />
+                            </button>
+                          ) : (
+                            <span className="text-slate-300 dark:text-slate-600">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  }}
                 />
               ) : (
                 <DataTable
@@ -2284,8 +2426,19 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                   )}
                 />
               )}
+              {dialerAudioTarget && (
+                <StudioAudioPlayerModal
+                  open={true}
+                  onClose={() => setDialerAudioTarget(null)}
+                  src={dialerAudioTarget.src}
+                  title={dialerAudioTarget.title}
+                  subtitle={dialerAudioTarget.subtitle}
+                  initialDuration={dialerAudioTarget.durationSeconds}
+                />
+              )}
             </div>
-          )}
+            );
+          })()}
 
           {/* ============================================================== */}
           {/* 5. QUEUE SLA & SPEED OF ANSWER BUCKETS REPORT                  */}
