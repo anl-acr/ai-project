@@ -580,11 +580,10 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
                           <button
                             type="button"
                             onClick={() => setDashboardCampaignId(c.id)}
-                            className={`px-2.5 py-1.5 ${lightBg} ${text} border ${borderLight} hover:opacity-90 rounded-lg transition-all inline-flex items-center gap-1 text-[11px] font-bold cursor-pointer mr-1`}
+                            className={`p-1.5 ${lightBg} ${text} hover:opacity-90 rounded-lg transition-colors inline-flex items-center justify-center cursor-pointer`}
                             title="Kampanya Canlı Panosu (Real-Time Trafik)"
                           >
-                            <Activity size={13} />
-                            <span>Canlı Pano</span>
+                            <Activity size={14} />
                           </button>
 
                           {c.status === "running" ? (
