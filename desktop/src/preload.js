@@ -375,5 +375,19 @@ contextBridge.exposeInMainWorld("aidaDesktop", {
     } catch (e) {
       return null;
     }
+  },
+  onPowerEvent: (callback) => {
+    if (typeof callback !== "function") return () => {};
+    const listener = (_event, payload) => {
+      try {
+        callback(payload || {});
+      } catch (e) {}
+    };
+    ipcRenderer.on("aida:power-event", listener);
+    return () => {
+      try {
+        ipcRenderer.removeListener("aida:power-event", listener);
+      } catch (e) {}
+    };
   }
 });

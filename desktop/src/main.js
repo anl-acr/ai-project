@@ -7,6 +7,7 @@ const {
   ipcMain,
   session,
   powerSaveBlocker,
+  powerMonitor,
   systemPreferences,
   nativeImage,
   shell
@@ -697,7 +698,8 @@ function setupPermissionsAndCertificates() {
     "speaker-selection",
     "notifications",
     "fullscreen",
-    "clipboard-sanitized-write"
+    "clipboard-sanitized-write",
+    "hid"
   ]);
 
   ses.setPermissionRequestHandler((_webContents, permission, callback) => {
@@ -708,7 +710,52 @@ function setupPermissionsAndCertificates() {
     return allowedPerms.has(permission);
   });
 
-  ses.setDevicePermissionHandler(() => true);
+  ses.setDevicePermissionHandler((details) => {
+    if (!details || details.deviceType === "hid") return true;
+    return true;
+  });
+
+  // Auto-select standard USB Telephony headsets (Jabra, Poly/Plantronics, EPOS, Yealink, Logitech, etc.)
+  const knownHeadsetVendors = new Set([
+    0x0b0e, // Jabra
+    0x047f, // Poly / Plantronics
+    0x1395, // EPOS / Sennheiser
+    0x6993, // Yealink
+    0x046d, // Logitech
+    0x05a7, // Bose
+    0x045e, // Microsoft
+    0x413c  // Dell
+  ]);
+
+  ses.on("select-hid-device", (event, details, callback) => {
+    event.preventDefault();
+    const list = Array.isArray(details?.deviceList) ? details.deviceList : [];
+    if (list.length === 0) {
+      callback("");
+      return;
+    }
+    const preferred =
+      list.find((d) => knownHeadsetVendors.has(Number(d.vendorId))) ||
+      list[0];
+    callback(preferred?.deviceId || "");
+  });
+}
+
+function setupPowerMonitorBridge() {
+  if (!powerMonitor || typeof powerMonitor.on !== "function") return;
+  const emitPowerEvent = (type) => {
+    try {
+      if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+        mainWindow.webContents.send("aida:power-event", { type, at: Date.now() });
+      }
+    } catch (e) {
+      console.warn("[RUNA PowerMonitor] Failed to forward power event:", e?.message || e);
+    }
+  };
+  powerMonitor.on("suspend", () => emitPowerEvent("suspend"));
+  powerMonitor.on("resume", () => emitPowerEvent("resume"));
+  powerMonitor.on("lock-screen", () => emitPowerEvent("lock-screen"));
+  powerMonitor.on("unlock-screen", () => emitPowerEvent("unlock-screen"));
 }
 
 function createMainWindow() {
@@ -1336,6 +1383,7 @@ app.whenReady().then(async () => {
 
   setupSystemTray();
   createMainWindow();
+  setupPowerMonitorBridge();
 
   const initialDeepUrl = pendingDeepLinkUrl || extractProtocolArg(process.argv);
   if (initialDeepUrl) {

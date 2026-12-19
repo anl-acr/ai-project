@@ -13,7 +13,8 @@ import {
   RefreshCw,
   Copy,
   Check,
-  PhoneCall
+  PhoneCall,
+  Headphones
 } from "lucide-react";
 import { webphoneManager } from "../../utils/webphoneManager";
 import { getDeviceKeySync } from "../../utils/deviceIdentity";
@@ -346,6 +347,107 @@ export default function WebPhoneDiagnosticsModal() {
                   </div>
                 );
               })}
+
+              {/* USB Headset (WebHID) Hardware Call Control Card */}
+              <div className="p-3.5 rounded-2xl border transition-all flex flex-col gap-2 bg-slate-50/70 dark:bg-slate-950/40 border-slate-200/70 dark:border-slate-800/80">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div
+                      className={`p-2 rounded-xl shrink-0 mt-0.5 ${
+                        wpState.hidConnected
+                          ? `${bg} text-white`
+                          : "bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      <Headphones size={16} />
+                    </div>
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                          USB Kulaklık Tuş Kontrolü (WebHID)
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider ${
+                            wpState.hidConnected
+                              ? "bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300"
+                              : wpState.hidSupported
+                              ? "bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                              : "bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300"
+                          }`}
+                        >
+                          {wpState.hidConnected
+                            ? wpState.hidHasLedSupport
+                              ? "Bağlı • Tuş & LED"
+                              : "Bağlı"
+                            : wpState.hidSupported
+                            ? "Hazır"
+                            : "Desteklenmiyor"}
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 leading-snug">
+                        {wpState.hidConnected
+                          ? `${wpState.hidDeviceName} bağlı — Kulaklık aç/kapa, sessiz (Mute) ve bekletme tuşları aktif.`
+                          : wpState.hidSupported
+                          ? "Jabra, Poly/Plantronics, EPOS, Yealink ve Logitech USB kulaklıkların fiziksel çağrı tuşlarını bağlayın."
+                          : "Bu tarayıcı WebHID desteklemiyor. Chrome, Edge veya Nornia Masaüstü uygulamasını kullanın."}
+                      </p>
+                      {wpState.hidLastError && (
+                        <p className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold mt-0.5">
+                          {wpState.hidLastError}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {wpState.hidSupported && (
+                    <button
+                      type="button"
+                      disabled={wpState.hidConnecting}
+                      onClick={() => {
+                        if (wpState.hidConnected) {
+                          webphoneManager.disconnectHidHeadset();
+                        } else {
+                          webphoneManager.connectHidHeadset();
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold shrink-0 transition cursor-pointer shadow-sm ${
+                        wpState.hidConnected
+                          ? "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          : `${bg} ${hover} text-white`
+                      }`}
+                    >
+                      {wpState.hidConnecting
+                        ? "Bağlanıyor..."
+                        : wpState.hidConnected
+                        ? "Bağlantıyı Kes"
+                        : "Kulaklık Bağla"}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Sleep / Wake Automatic Recovery Status Card */}
+              <div className="p-3 rounded-2xl border bg-slate-50/50 dark:bg-slate-950/30 border-slate-200/60 dark:border-slate-800/70 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`p-1.5 rounded-xl shrink-0 ${lightBg} ${text}`}>
+                    <RefreshCw size={14} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-extrabold text-slate-800 dark:text-slate-200">
+                      Uyku / Kilit Sonrası Otomatik Bağlantı Kurtarma
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                      {wpState.wakeRecoveryCount > 0 && wpState.lastWakeRecoveryAt
+                        ? `Aktif • Toplam ${wpState.wakeRecoveryCount} kurtarma (Son: ${new Date(
+                            wpState.lastWakeRecoveryAt
+                          ).toLocaleTimeString("tr-TR")})`
+                        : "Aktif • Bilgisayar uykudan uyandığında SIP/WebSocket bağlantısı otomatik yenilenir."}
+                    </div>
+                  </div>
+                </div>
+                <span className="px-2 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 shrink-0">
+                  Aktif
+                </span>
+              </div>
             </div>
 
             {/* Footer */}

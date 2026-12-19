@@ -46,7 +46,8 @@ import {
   RefreshCw,
   Hand,
   Send,
-  PictureInPicture2
+  PictureInPicture2,
+  Headphones
 } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
 import { findContactByPhone, maskPhoneLast4 } from "../../../utils/contactUtils";
@@ -1644,6 +1645,36 @@ export default function AgentWebphoneTab({
                       }`}
                     >
                       <Sparkles size={13} />
+                    </button>
+                  )}
+                  {wpState.hidSupported && (
+                    <button
+                      type="button"
+                      disabled={wpState.hidConnecting}
+                      onClick={() => {
+                        if (wpState.hidConnected) {
+                          webphoneManager.disconnectHidHeadset();
+                        } else {
+                          webphoneManager.connectHidHeadset();
+                        }
+                      }}
+                      aria-label={
+                        wpState.hidConnected
+                          ? `USB Kulaklık Bağlı: ${wpState.hidDeviceName}`
+                          : "USB Kulaklık (HID) Bağla"
+                      }
+                      title={
+                        wpState.hidConnected
+                          ? `USB Kulaklık Bağlı: ${wpState.hidDeviceName} (Fiziksel Aç/Kapa & Mute Tuşları Aktif — Bağlantıyı kesmek için tıklayın)`
+                          : "USB Kulaklık Fiziksel Tuş Desteği (Jabra, Poly, EPOS, Yealink, Logitech) — Bağlamak için tıklayın"
+                      }
+                      className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+                        wpState.hidConnected
+                          ? `${bg} text-white border-transparent shadow-sm`
+                          : "bg-slate-50 border-slate-200/80 text-slate-400 hover:text-slate-600 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500"
+                      }`}
+                    >
+                      <Headphones size={13} />
                     </button>
                   )}
                   {dialNumber && (

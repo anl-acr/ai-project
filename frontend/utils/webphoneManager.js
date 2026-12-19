@@ -23,6 +23,7 @@ import {
   VALID_NOISE_MODES
 } from "./noiseSuppressionEngine";
 import { getDeviceKeySync } from "./deviceIdentity";
+import headsetHidManager from "./headsetHidManager";
 
 const CLIENT_WEBPHONE_APP_VERSION = "v3.16.32";
 
@@ -127,12 +128,29 @@ class WebphoneManager {
       duplicateTabBlocked: false,
       openTabsCount: 1,
       clientAppVersion: CLIENT_WEBPHONE_APP_VERSION,
-      remoteRefreshNotice: ""
+      remoteRefreshNotice: "",
+      // Sleep/Wake Auto-Recovery state
+      lastWakeRecoveryAt: 0,
+      wakeRecoveryCount: 0,
+      lastWakeReason: "",
+      // USB Headset WebHID state
+      hidSupported: false,
+      hidConnected: false,
+      hidConnecting: false,
+      hidDeviceName: "",
+      hidHasLedSupport: false,
+      hidLastError: "",
+      hidLastButtonEvent: ""
     };
+
+    this._lastWakeReconnectAt = 0;
+    this._wakeReconnectTimer = null;
+    this._systemSuspendedAt = 0;
 
     this.startGlobalDurationLoop();
     this.initAudioDeviceHotSwapListeners();
     this.initSystemHealthWatchers();
+    this.initHeadsetHidIntegration();
     this.refreshClientTelemetrySnapshot().catch(() => {});
   }
 
@@ -485,19 +503,51 @@ class WebphoneManager {
       this.runDiagnosticsCheck({ reason: "memory_saver_resume", autoOpenIfCritical: true });
     });
 
-    // 4. Periodic health refresh & silent keepalive check (does NOT falsely trigger Memory Saver on normal background timer throttling)
+    // 4. Periodic health refresh, silent keepalive & OS sleep-wake drift detector
     this._lastDriftTickAt = Date.now();
     if (this._driftInterval) clearInterval(this._driftInterval);
     this._driftInterval = setInterval(() => {
-      this._lastDriftTickAt = Date.now();
+      const now = Date.now();
+      const elapsedMs = now - (this._lastDriftTickAt || now);
+      this._lastDriftTickAt = now;
       if (this.state.currentUser) {
         // Ensure Web Lock stays active so browser never discards the tab
         if (!this._webLockHeld) {
           this.acquireBackgroundWakeLock();
         }
+        // Detect OS sleep/hibernate: 15s timer jumped >= 45s
+        if (elapsedMs >= 45000) {
+          console.log(`[WebphoneManager] Sleep/wake time drift detected (${Math.round(elapsedMs / 1000)}s). Triggering recovery...`);
+          this.forceWakeReconnect("system_sleep_drift", { delayMs: 1200 });
+          return;
+        }
         this.runDiagnosticsCheck({ reason: "periodic" });
       }
     }, 15000);
+
+    // 4b. Desktop Electron native powerMonitor bridge (instant wake/unlock detection)
+    if (typeof window !== "undefined" && window.aidaDesktop && typeof window.aidaDesktop.onPowerEvent === "function") {
+      try {
+        window.aidaDesktop.onPowerEvent((ev) => {
+          const evType = String(ev?.type || "");
+          if (evType === "suspend" || evType === "lock-screen") {
+            this._systemSuspendedAt = Date.now();
+            return;
+          }
+          if (evType === "resume" || evType === "unlock-screen") {
+            const sleptSec = this._systemSuspendedAt ? Math.round((Date.now() - this._systemSuspendedAt) / 1000) : 0;
+            this._systemSuspendedAt = 0;
+            // On unlock-screen, reconnect if suspended >= 10s or not currently registered
+            if (evType === "resume" || sleptSec >= 10 || !this.state.registered) {
+              console.log(`[WebphoneManager] Desktop power event '${evType}' (slept ${sleptSec}s). Scheduling wake reconnect...`);
+              this.forceWakeReconnect(`desktop_${evType}`, { delayMs: 1500 });
+            }
+          }
+        });
+      } catch (ePower) {
+        console.warn("[WebphoneManager] Desktop powerMonitor subscription warning:", ePower?.message || ePower);
+      }
+    }
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && this.state.currentUser) {
@@ -522,6 +572,129 @@ class WebphoneManager {
         })
         .catch(() => {});
     }
+  }
+
+  forceWakeReconnect(reason = "system_wake", { delayMs = 0 } = {}) {
+    if (typeof window === "undefined") return;
+    if (!this.state.currentUser) return;
+    if (this.state.webrtcConfig?.webPhoneEnabled === false) return;
+
+    const now = Date.now();
+    if (now - (this._lastWakeReconnectAt || 0) < 3000) return;
+    this._lastWakeReconnectAt = now;
+
+    if (this._wakeReconnectTimer) {
+      clearTimeout(this._wakeReconnectTimer);
+      this._wakeReconnectTimer = null;
+    }
+
+    const executeRecovery = async () => {
+      if (!this.state.currentUser) return;
+
+      // Resume suspended Web Audio contexts
+      try {
+        if (this.sharedAudioCtx && this.sharedAudioCtx.state === "suspended") {
+          await this.sharedAudioCtx.resume().catch(() => {});
+        }
+        if (this.silentFallbackCtx && this.silentFallbackCtx.state === "suspended") {
+          await this.silentFallbackCtx.resume().catch(() => {});
+        }
+      } catch {}
+
+      // Quietly re-verify WebHID headset after USB bus wake
+      try {
+        headsetHidManager.autoConnectAuthorizedDevice().catch(() => {});
+      } catch {}
+
+      const hasLiveCall = Array.from(this.linesMap.values()).some(
+        (l) => l.callStatus === "InCall" || l.callStatus === "Calling" || l.callStatus === "Ringing"
+      );
+
+      this.setState({
+        lastWakeRecoveryAt: Date.now(),
+        wakeRecoveryCount: (this.state.wakeRecoveryCount || 0) + 1,
+        lastWakeReason: reason
+      });
+
+      if (hasLiveCall) {
+        // Keep active call media untouched; only verify signaling transport
+        try {
+          if (this.userAgent?.transport && typeof this.userAgent.transport.connect === "function") {
+            await this.userAgent.transport.connect().catch(() => {});
+          }
+          if (this.registerer && typeof this.registerer.register === "function") {
+            await this.registerer.register().catch(() => {});
+          }
+        } catch {}
+      } else {
+        // Cleanly rebuild potentially stale/half-open WSS + SIP REGISTER
+        this._reconnectAttempt = 0;
+        this.reloadWebrtcConfig();
+      }
+
+      setTimeout(() => {
+        this.runDiagnosticsCheck({ reason: `wake_recovery_${reason}`, autoOpenIfCritical: false });
+      }, 2500);
+    };
+
+    if (delayMs > 0) {
+      this._wakeReconnectTimer = setTimeout(() => {
+        this._wakeReconnectTimer = null;
+        executeRecovery();
+      }, delayMs);
+    } else {
+      executeRecovery();
+    }
+  }
+
+  initHeadsetHidIntegration() {
+    if (typeof window === "undefined") return;
+    if (this._hidBound) return;
+    this._hidBound = true;
+
+    headsetHidManager.subscribe((hidState) => {
+      this.setState({
+        hidSupported: Boolean(hidState.supported),
+        hidConnected: Boolean(hidState.connected),
+        hidConnecting: Boolean(hidState.connecting),
+        hidDeviceName: hidState.deviceName || "",
+        hidHasLedSupport: Boolean(hidState.hasLedSupport),
+        hidLastError: hidState.lastError || "",
+        hidLastButtonEvent: hidState.lastButtonEvent || ""
+      });
+    });
+
+    headsetHidManager.setActionHandler((action) => {
+      const status = this.state.callStatus;
+      if (action === "answer") {
+        if (status === "Ringing") {
+          this.answerCall().catch((e) => console.warn("[WebphoneManager] HID answer error:", e));
+        }
+      } else if (action === "hangup") {
+        if (status === "Ringing" || status === "InCall" || status === "Calling") {
+          this.hangupCall();
+        }
+      } else if (action === "toggle_mute") {
+        if (status === "InCall" || status === "Calling") {
+          this.toggleMute();
+        }
+      } else if (action === "toggle_hold") {
+        if (status === "InCall") {
+          this.toggleHold();
+        }
+      }
+    });
+
+    headsetHidManager.init().catch(() => {});
+  }
+
+  async connectHidHeadset() {
+    return await headsetHidManager.requestAndConnect();
+  }
+
+  async disconnectHidHeadset() {
+    await headsetHidManager.disconnect({ rememberDisabled: true });
+    return { ok: true };
   }
 
   acquireBackgroundWakeLock() {
@@ -1142,8 +1315,24 @@ class WebphoneManager {
   }
 
   setState(patch) {
+    const prevCallStatus = this.state.callStatus;
+    const prevMuted = this.state.isMuted;
+    const prevHold = this.state.isOnHold;
     this.state = { ...this.state, ...patch };
     this.notify();
+    if (
+      prevCallStatus !== this.state.callStatus ||
+      prevMuted !== this.state.isMuted ||
+      prevHold !== this.state.isOnHold
+    ) {
+      headsetHidManager
+        .syncCallState({
+          callStatus: this.state.callStatus,
+          isMuted: this.state.isMuted,
+          isOnHold: this.state.isOnHold
+        })
+        .catch(() => {});
+    }
   }
 
   subscribe(listener) {
