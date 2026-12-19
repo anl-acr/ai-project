@@ -1058,13 +1058,16 @@ Yanıtını kesinlikle Türkçe olarak yaz.
                                 if call_name.startswith("custom_api_"):
                                     tool_result = await execute_custom_api(call_name, call_args)
                                 elif call_name == "book_appointment":
+                                    _appt_tid = getattr(chat_session, "tenant_id", None) or tenant_id or "tenant-default"
                                     tool_result = await execute_book_appointment(
-                                        session_id,
+                                        None,
                                         name=call_args.get("name"),
                                         phone=call_args.get("phone"),
                                         date=call_args.get("date"),
                                         time=call_args.get("time"),
-                                        email=call_args.get("email")
+                                        email=call_args.get("email"),
+                                        tenant_id=_appt_tid,
+                                        notes=f"Omnichannel ({channel}) randevusu",
                                     )
                                 elif call_name == "transfer_to_human":
                                     t_queue = (call_args or {}).get("target_queue") or ""

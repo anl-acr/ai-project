@@ -7,27 +7,39 @@ from backend.database.models import Appointment, Call, Transcript
 from backend.services.ami_manager import redirect_call_to_human
 from backend.services.rag_service import query_vector_search, get_genai_client
 
-async def execute_book_appointment(call_id: str, name: str, phone: str, date: str, time: str, email: str = None) -> dict:
-    """Creates a local appointment in the database."""
+async def execute_book_appointment(call_id: str, name: str, phone: str, date: str, time: str, email: str = None, tenant_id: str = None, notes: str = None) -> dict:
+    """Creates a local appointment in the database with proper multi-tenant isolation."""
     try:
         # Parse datetime
         appt_time_str = f"{date} {time}"
         appt_datetime = datetime.datetime.strptime(appt_time_str, "%Y-%m-%d %H:%M")
-        
+
         async with AsyncSessionLocal() as session:
-            # Create appointment record
+            resolved_tenant = str(tenant_id or "").strip()
+            if not resolved_tenant and call_id:
+                try:
+                    db_call = await session.get(Call, call_id)
+                    if db_call and getattr(db_call, "tenant_id", None):
+                        resolved_tenant = str(db_call.tenant_id)
+                except Exception:
+                    pass
+            if not resolved_tenant:
+                resolved_tenant = "tenant-default"
+
             appointment = Appointment(
-                call_id=call_id,
+                tenant_id=resolved_tenant,
+                call_id=call_id or None,
                 customer_name=name,
                 customer_phone=phone,
                 customer_email=email,
                 appointment_time=appt_datetime,
-                status="confirmed"
+                status="confirmed",
+                notes=notes,
             )
             session.add(appointment)
             await session.commit()
-            
-        print(f"[Tool] Randevu Kaydedildi: {name} - {appt_datetime}")
+
+        print(f"[Tool] Randevu Kaydedildi ({resolved_tenant}): {name} - {appt_datetime}")
         return {
             "status": "success",
             "message": f"Randevunuz {date} günü saat {time} için başarıyla oluşturuldu."

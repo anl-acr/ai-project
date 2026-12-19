@@ -45042,6 +45042,82 @@ async def summarize_call_endpoint(call_id: str):
     res = await analyze_call(call_id)
     return res or {"id": call_id, "summary": "", "sentiment": "Nötr"}
 
+class AppointmentCreatePayload(BaseModel):
+    customer_name: str
+    customer_phone: str
+    customer_email: Optional[str] = None
+    appointment_time: str  # ISO 8601 e.g. "2026-12-21T14:30" or "2026-12-21 14:30:00"
+    status: Optional[str] = "confirmed"  # confirmed, completed, cancelled, pending
+    notes: Optional[str] = None
+    call_id: Optional[str] = None
+    allow_conflict: Optional[bool] = False
+
+
+class AppointmentUpdatePayload(BaseModel):
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    customer_email: Optional[str] = None
+    appointment_time: Optional[str] = None
+    status: Optional[str] = None
+    notes: Optional[str] = None
+    allow_conflict: Optional[bool] = False
+
+
+def _parse_appointment_dt(raw: str) -> datetime.datetime:
+    s = str(raw or "").strip().replace("Z", "")
+    if not s:
+        raise HTTPException(status_code=400, detail="Randevu tarih ve saati zorunludur.")
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+        try:
+            return datetime.datetime.strptime(s[:19], fmt)
+        except ValueError:
+            continue
+    try:
+        dt = datetime.datetime.fromisoformat(s)
+        return dt.replace(tzinfo=None)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Geçersiz randevu tarih/saat formatı.")
+
+
+def _serialize_appointment(a: Appointment) -> dict:
+    return {
+        "id": a.id,
+        "tenant_id": a.tenant_id or "tenant-default",
+        "call_id": a.call_id,
+        "customer_name": a.customer_name,
+        "customer_phone": a.customer_phone,
+        "customer_email": a.customer_email,
+        "appointment_time": a.appointment_time.isoformat() if a.appointment_time else None,
+        "status": a.status or "confirmed",
+        "notes": a.notes,
+    }
+
+
+async def _find_appointment_conflicts(
+    db: AsyncSession,
+    tenant_id: str,
+    appt_dt: datetime.datetime,
+    exclude_id: Optional[int] = None,
+    window_minutes: int = 15,
+) -> list:
+    lo = appt_dt - datetime.timedelta(minutes=window_minutes)
+    hi = appt_dt + datetime.timedelta(minutes=window_minutes)
+    stmt = select(Appointment).where(
+        Appointment.appointment_time >= lo,
+        Appointment.appointment_time <= hi,
+        Appointment.status != "cancelled",
+    )
+    if tenant_id not in ["all", "global"]:
+        if tenant_id == "tenant-default":
+            stmt = stmt.where(or_(Appointment.tenant_id == "tenant-default", Appointment.tenant_id.is_(None)))
+        else:
+            stmt = stmt.where(Appointment.tenant_id == tenant_id)
+    if exclude_id is not None:
+        stmt = stmt.where(Appointment.id != exclude_id)
+    res = await db.execute(stmt)
+    return list(res.scalars().all())
+
+
 @app.get("/api/appointments")
 async def list_appointments(user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
     target_tenant = user_info.get("tenant_id") or "tenant-default"
@@ -45053,7 +45129,129 @@ async def list_appointments(user_info: dict = Depends(get_user_info), db: AsyncS
             stmt = stmt.where(Appointment.tenant_id == target_tenant)
     stmt = stmt.order_by(Appointment.appointment_time.asc())
     result = await db.execute(stmt)
-    return result.scalars().all()
+    return [_serialize_appointment(a) for a in result.scalars().all()]
+
+
+@app.post("/api/appointments")
+async def create_appointment(
+    payload: AppointmentCreatePayload,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    if target_tenant in ["all", "global"]:
+        target_tenant = "tenant-default"
+    name_clean = str(payload.customer_name or "").strip()
+    phone_clean = str(payload.customer_phone or "").strip()
+    if not name_clean or not phone_clean:
+        raise HTTPException(status_code=400, detail="Müşteri adı ve telefon numarası zorunludur.")
+
+    appt_dt = _parse_appointment_dt(payload.appointment_time)
+    norm_status = str(payload.status or "confirmed").strip().lower()
+    if norm_status not in ("confirmed", "pending", "completed", "cancelled"):
+        norm_status = "confirmed"
+
+    if not payload.allow_conflict and norm_status != "cancelled":
+        conflicts = await _find_appointment_conflicts(db, target_tenant, appt_dt)
+        if conflicts:
+            c0 = conflicts[0]
+            c_time = c0.appointment_time.strftime("%H:%M") if c0.appointment_time else ""
+            raise HTTPException(
+                status_code=409,
+                detail=f"Bu saat diliminde ({c_time}) '{c0.customer_name}' adına başka bir randevu bulunuyor. Çakışmayı onaylayarak yine de kaydedebilirsiniz.",
+            )
+
+    new_appt = Appointment(
+        tenant_id=target_tenant,
+        call_id=payload.call_id or None,
+        customer_name=name_clean,
+        customer_phone=phone_clean,
+        customer_email=(str(payload.customer_email).strip() or None) if payload.customer_email else None,
+        appointment_time=appt_dt,
+        status=norm_status,
+        notes=(str(payload.notes).strip() or None) if payload.notes else None,
+    )
+    db.add(new_appt)
+    await db.commit()
+    await db.refresh(new_appt)
+    return {"status": "success", "appointment": _serialize_appointment(new_appt)}
+
+
+@app.put("/api/appointments/{appointment_id}")
+@app.patch("/api/appointments/{appointment_id}")
+async def update_appointment(
+    appointment_id: int,
+    payload: AppointmentUpdatePayload,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    appt = await db.get(Appointment, appointment_id)
+    if not appt:
+        raise HTTPException(status_code=404, detail="Randevu bulunamadı.")
+    appt_tid = appt.tenant_id or "tenant-default"
+    if target_tenant not in ("all", "global") and not (is_default_tenant(target_tenant) and is_default_tenant(appt_tid)) and appt_tid != target_tenant:
+        raise HTTPException(status_code=403, detail="Bu randevuyu düzenleme yetkiniz yok.")
+
+    next_dt = appt.appointment_time
+    if payload.appointment_time is not None:
+        next_dt = _parse_appointment_dt(payload.appointment_time)
+
+    next_status = appt.status or "confirmed"
+    if payload.status is not None:
+        cand_st = str(payload.status).strip().lower()
+        if cand_st in ("confirmed", "pending", "completed", "cancelled"):
+            next_status = cand_st
+
+    if payload.appointment_time is not None and not payload.allow_conflict and next_status != "cancelled":
+        conflicts = await _find_appointment_conflicts(db, appt_tid, next_dt, exclude_id=appointment_id)
+        if conflicts:
+            c0 = conflicts[0]
+            c_time = c0.appointment_time.strftime("%H:%M") if c0.appointment_time else ""
+            raise HTTPException(
+                status_code=409,
+                detail=f"Bu saat diliminde ({c_time}) '{c0.customer_name}' adına başka bir randevu bulunuyor. Çakışmayı onaylayarak yine de kaydedebilirsiniz.",
+            )
+
+    if payload.customer_name is not None:
+        nm = str(payload.customer_name).strip()
+        if not nm:
+            raise HTTPException(status_code=400, detail="Müşteri adı boş bırakılamaz.")
+        appt.customer_name = nm
+    if payload.customer_phone is not None:
+        ph = str(payload.customer_phone).strip()
+        if not ph:
+            raise HTTPException(status_code=400, detail="Telefon numarası boş bırakılamaz.")
+        appt.customer_phone = ph
+    if payload.customer_email is not None:
+        appt.customer_email = str(payload.customer_email).strip() or None
+    if payload.notes is not None:
+        appt.notes = str(payload.notes).strip() or None
+    appt.appointment_time = next_dt
+    appt.status = next_status
+
+    await db.commit()
+    await db.refresh(appt)
+    return {"status": "success", "appointment": _serialize_appointment(appt)}
+
+
+@app.delete("/api/appointments/{appointment_id}")
+async def delete_appointment(
+    appointment_id: int,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    appt = await db.get(Appointment, appointment_id)
+    if not appt:
+        raise HTTPException(status_code=404, detail="Randevu bulunamadı.")
+    appt_tid = appt.tenant_id or "tenant-default"
+    if target_tenant not in ("all", "global") and not (is_default_tenant(target_tenant) and is_default_tenant(appt_tid)) and appt_tid != target_tenant:
+        raise HTTPException(status_code=403, detail="Bu randevuyu silme yetkiniz yok.")
+
+    await db.delete(appt)
+    await db.commit()
+    return {"status": "success", "deleted_id": appointment_id}
 
 # ----------------------------------------------------
 # WebSockets: Real-time Transcript Stream
