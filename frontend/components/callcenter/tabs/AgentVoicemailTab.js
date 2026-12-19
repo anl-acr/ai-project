@@ -398,57 +398,64 @@ export default function AgentVoicemailTab({
               return (
                 <div
                   key={vm.id}
-                  className={`p-4 md:p-5 rounded-2xl bg-white dark:bg-slate-900 border transition-all shadow-sm ${
+                  className={`px-4 py-3.5 rounded-2xl bg-white dark:bg-slate-900 border transition-all shadow-sm ${
                     !vm.is_read
                       ? `${border} ring-1 ${ring}`
                       : "border-slate-200/80 dark:border-slate-800"
                   }`}
                 >
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    {/* Caller Info */}
-                    <div className="flex items-start gap-3.5 min-w-0">
+                  <div className="flex flex-col md:flex-row md:items-center gap-3">
+                    {/* Caller Info (Fixed-width on desktop so middle studio bar maximizes space) */}
+                    <div className="flex items-center gap-3 md:w-[235px] shrink-0 min-w-0">
                       <div
-                        className={`p-2.5 rounded-xl shrink-0 ${
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                           !vm.is_read
                             ? `${bg} text-white shadow-sm`
-                            : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                            : `${lightBg} ${text} border ${borderLight}`
                         }`}
                       >
-                        <Headphones size={18} />
+                        <Headphones size={17} />
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="text-sm font-extrabold text-slate-900 dark:text-white truncate"
+                            title={resolvedCallerName ? `${resolvedCallerName} (${displayCaller})` : displayCaller}
+                          >
                             {resolvedCallerName ? `${resolvedCallerName} (${displayCaller})` : displayCaller}
                           </span>
                           {!vm.is_read ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white leading-none shrink-0">
                               YENİ
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                              <CheckCircle2 size={11} />
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 leading-none shrink-0">
+                              <CheckCircle2 size={10} />
                               Dinlendi
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-3 mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 flex-wrap">
+                        <div className="flex items-center gap-2 mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
                           <span className="inline-flex items-center gap-1">
-                            <Calendar size={12} />
+                            <Calendar size={11} />
                             {formatTimestamp(vm.created_at)}
                           </span>
-                          <span className="inline-flex items-center gap-1 font-mono">
-                            <Clock size={12} />
-                            Süre: {formatDuration(resolvedDuration)}
+                          <span>•</span>
+                          <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                            <Clock size={11} />
+                            {formatDuration(resolvedDuration)}
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    {/* Audio Player & Action Buttons */}
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 lg:justify-end flex-1 max-w-2xl">
+                    {/* Expanded Inline Studio Waveform Player */}
+                    <div className="flex-1 min-w-0">
                       {canListenRecords ? (
                         <WaveformAudioPlayer
+                          variant="studio"
+                          barCount={72}
+                          showDownload={false}
                           src={audioSrc}
                           initialDuration={resolvedDuration}
                           onDurationLoaded={(sec) => {
@@ -460,56 +467,60 @@ export default function AgentVoicemailTab({
                           onPlay={() => {
                             if (!vm.is_read) handleToggleRead(vm, true);
                           }}
-                          className="w-full sm:w-80 md:w-96 flex-1"
+                          className="w-full"
                         />
                       ) : (
                         <span className="text-[11px] font-semibold text-slate-400 italic">
                           Ses kaydı dinleme yetkisi kapalı
                         </span>
                       )}
+                    </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {isDialableCaller(rawCaller) && (
-                          <button
-                            type="button"
-                            onClick={() => handleCallback(rawCaller)}
-                            title="Geri Ara"
-                            className={`h-9 px-3 rounded-xl ${bg} ${hover} text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all`}
-                          >
-                            <PhoneCall size={14} />
-                            <span>Geri Ara</span>
-                          </button>
-                        )}
-
+                    {/* Compact Icon-Only Action Group (Geri Ara icon-only -> max width for waveform) */}
+                    <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap justify-end">
+                      {isDialableCaller(rawCaller) && (
                         <button
                           type="button"
-                          onClick={() => handleToggleRead(vm, !vm.is_read)}
-                          title={vm.is_read ? "Okunmadı Olarak İşaretle" : "Okundu Olarak İşaretle"}
-                          className="h-9 w-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all"
+                          onClick={() => handleCallback(rawCaller)}
+                          title="Geri Ara"
+                          aria-label="Geri Ara"
+                          className={`h-9 w-9 rounded-xl ${bg} ${hover} text-white flex items-center justify-center shadow-sm transition-all shrink-0 cursor-pointer`}
                         >
-                          {vm.is_read ? <Mail size={15} /> : <MailOpen size={15} />}
+                          <PhoneCall size={15} />
                         </button>
+                      )}
 
-                        {canListenRecords && (
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadVoicemail(vm)}
-                            title="Ses Dosyasını (.wav) İndir"
-                            className="h-9 w-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all"
-                          >
-                            <Download size={15} />
-                          </button>
-                        )}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleRead(vm, !vm.is_read)}
+                        title={vm.is_read ? "Okunmadı Olarak İşaretle" : "Okundu Olarak İşaretle"}
+                        aria-label={vm.is_read ? "Okunmadı Olarak İşaretle" : "Okundu Olarak İşaretle"}
+                        className="h-9 w-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0 cursor-pointer"
+                      >
+                        {vm.is_read ? <Mail size={15} /> : <MailOpen size={15} />}
+                      </button>
 
+                      {canListenRecords && (
                         <button
                           type="button"
-                          onClick={() => setDeleteTarget(vm)}
-                          title="Sesli Mesajı Sil"
-                          className="h-9 w-9 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex items-center justify-center transition-all"
+                          onClick={() => handleDownloadVoicemail(vm)}
+                          title="Ses Dosyasını (.wav) İndir"
+                          aria-label="Ses Dosyasını İndir"
+                          className="h-9 w-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0 cursor-pointer"
                         >
-                          <Trash2 size={15} />
+                          <Download size={15} />
                         </button>
-                      </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(vm)}
+                        title="Sesli Mesajı Sil"
+                        aria-label="Sesli Mesajı Sil"
+                        className="h-9 w-9 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex items-center justify-center transition-all shrink-0 cursor-pointer"
+                      >
+                        <Trash2 size={15} />
+                      </button>
                     </div>
                   </div>
                 </div>
