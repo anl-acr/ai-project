@@ -38,15 +38,34 @@ export default function AcdQueuesPanel({ backendHost }) {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState(null);
   const [isColumnSelectOpen, setIsColumnSelectOpen] = useState(false);
+  const columnSelectRef = useRef(null);
+  const columnLabels = {
+    extension: "Kuyruk Adı / No",
+    strategy: "Strateji",
+    members: "Üyeler & Yöneticiler"
+  };
   const [visibleColumns, setVisibleColumns] = useState({
-    name: true,
     extension: true,
     strategy: true,
-    members: true,
-    supervisors: true,
-    timeout: true,
-    actions: true
+    members: true
   });
+
+  const handleToggleColumn = (key) => {
+    setVisibleColumns((prev) => ({
+      ...prev,
+      [key]: !prev[key]
+    }));
+  };
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (columnSelectRef.current && !columnSelectRef.current.contains(e.target)) {
+        setIsColumnSelectOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const enrichQueuesList = (queuesList, usersList, groupsList) => {
     return (queuesList || []).map(q => {
@@ -393,7 +412,7 @@ export default function AcdQueuesPanel({ backendHost }) {
             <Download size={16} />
           </button>
 
-          <div className="relative">
+          <div className="relative" ref={columnSelectRef}>
             <button
               onClick={() => setIsColumnSelectOpen(!isColumnSelectOpen)}
               className={`p-2 rounded-xl transition-all h-8 w-8 flex items-center justify-center shrink-0 border ${isColumnSelectOpen ? 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border-transparent hover:border-slate-200 dark:hover:border-slate-700'}`}
