@@ -3059,7 +3059,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
     };
 
     return (
-      <div className="flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <div className="flex flex-col flex-1 min-h-0 h-full animate-in fade-in slide-in-from-bottom-2 duration-300">
         
         {/* Sub-Tabs */}
         <div className="flex flex-wrap items-center p-4 px-6 gap-2 bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800/60 shrink-0 sticky top-0 z-10 backdrop-blur-sm">
@@ -3092,10 +3092,10 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-5 flex-1 min-h-0 overflow-y-auto md:overflow-hidden">
           {/* Sol: Tüm Kullanıcılar, Abone Grupları ve AI Temsilcileri / Yönetici Adayları */}
-          <div className="flex flex-col h-[450px] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50 shadow-xs">
-            <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 flex flex-col gap-2">
+          <div className="flex flex-col h-[360px] md:h-full min-h-0 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50 shadow-xs">
+            <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 flex flex-col gap-2 shrink-0">
               <div className="flex justify-between items-center gap-2">
                 <h4 className="text-xs font-bold text-slate-800 dark:text-white">
                   {memberView === "agents" ? "Kullanıcılar, Abone Grupları & AI Temsilcileri" : "Yönetici Adayları"}
@@ -3132,7 +3132,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+            <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1 custom-scrollbar">
               {(memberView === "agents" ? filteredUnassigned : filteredEligibleSupervisors).map(u => (
                 <div 
                   key={u.id} 
@@ -3201,8 +3201,8 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           </div>
 
           {/* Sağ: Seçili Kullanıcılar / Seçili Yöneticiler */}
-          <div className="flex flex-col h-[450px] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50 shadow-xs">
-            <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 flex flex-col gap-2">
+          <div className="flex flex-col h-[360px] md:h-full min-h-0 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50 shadow-xs">
+            <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 flex flex-col gap-2 shrink-0">
               <div className="flex justify-between items-center gap-2">
                 <h4 className="text-xs font-bold text-slate-800 dark:text-white">
                   {memberView === "agents" ? "Kuyruk Üyeleri & Öncelikler" : "Kuyruk Yöneticileri"}
@@ -3239,7 +3239,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
+            <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
               {memberView === "agents" && filteredSelectedMembers.map(qm => {
                 const isSubGroup = !!qm.is_subscriber_group || String(qm.user_id || "").startsWith("group_");
                 const grpId = isSubGroup ? String(qm.user_id).replace("group_", "") : null;
@@ -5402,12 +5402,12 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
         )}
 
         {/* Main Body with Left Sidebar Navigation */}
-        <div className="flex flex-1 overflow-hidden">
+        <div className="flex flex-1 min-h-0 overflow-hidden">
           {/* Left Sidebar Tabs */}
           {renderSidebarTabs()}
 
           {/* Right Content Area */}
-          <div className="flex-1 overflow-y-auto bg-white dark:bg-slate-900">
+          <div className={`flex-1 min-h-0 bg-white dark:bg-slate-900 ${activeTab === "members" ? "flex flex-col overflow-hidden" : "overflow-y-auto"}`}>
             {activeTab === "general" && renderGeneralTab()}
             {activeTab === "disposition" && renderDispositionTab()}
             {activeTab === "auto_pause" && renderAutoPauseTab()}
