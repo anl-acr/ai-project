@@ -65,7 +65,9 @@ Webhook Fields: messages`
     readMinutes: 9,
     summary:
       "Yazılı kanallardaki sohbetler kapatıldığında müşteriye otomatik memnuniyet anketi gönderir; düşük puanlarda süpervizöre uyarı düşürür ve bot ile temsilci puanlarını karşılaştırır.",
-    screenshots: [],
+    screenshots: [
+      { src: "/screenshots/omnichannel-csat.jpg", caption: "Omnichannel Memnuniyet Anketi (CSAT) — Kanal bazlı skorlar, katılım oranı, temsilci karnesi ve son değerlendirmeler", routeHint: "Yönetim & Ayarlar → Sistem Ayarları → Kanallar & Entegrasyon → Omnichannel CSAT" }
+    ],
     fieldTable: [
       { field: "Omnichannel CSAT Motoru & Kapanışta Tetikleme", type: "Toggle (enabled / trigger_on_close)", defaultVal: "Aktif", required: false, description: "Ortak Gelen Kutusu'nda bir sohbet 'Çözüldü / Kapat' yapıldığında anketi otomatik gönderir." },
       { field: "Aktif Anket Kanalları", type: "Çoklu Seçim", defaultVal: "WhatsApp, Telegram, Instagram, Facebook, E-Posta", required: false, description: "WhatsApp'ta Interactive Quick Reply butonları, Telegram'da InlineKeyboard, Meta'da Quick Reply ve E-Posta'da tek tık puanlama bağlantısı (/api/omnichannel/csat/rate/{id}) kullanılır." },
@@ -109,7 +111,9 @@ GET  /api/omnichannel/csat/rate/{survey_id}?score=5  # E-posta tek tık puanlama
     readMinutes: 14,
     summary:
       "Otel ve hastaneler için Check-In/Check-Out hat açma-kapama, *78 kat hizmetleri, çok dilli uyandırma (*55), oda arası kısıtlama ve PMS (ElektraWeb, OPERA, Fidelio) entegrasyonunu yönetir.",
-    screenshots: [],
+    screenshots: [
+      { src: "/screenshots/otel-pms.jpg", caption: "Otel & PMS Yönetim Merkezi — Oda panosu, Check-In/Out, VIP & dil eşleştirme, kat hizmetleri (*71-*74) ve AI uyandırma", routeHint: "Yönetim & Ayarlar → Sistem Ayarları → Kanallar & Entegrasyon → Otel & PMS" }
+    ],
     fieldTable: [
       { field: "Sekme 1: Oda Panosu (Check-In / Check-Out)", type: "Oda Kartları + Tek Tık İşlem", defaultVal: "Boş Oda = Dış Arama Kilitli", required: true, description: "Check-In ile odanın dış araması açılır ve misafir adı CallerID'ye yazılır. Check-Out ile dış arama kilitlenir (112 ve Resepsiyon hariç), uyandırmalar ve sesli mesajlar (voicemail) silinir, DND sıfırlanır, oda Kirli işaretlenir ve Folio hesabı çıkarılır." },
       { field: "Kat Hizmetleri (Housekeeping) Telefon Kodları", type: "Asterisk Dialplan (*71–*74)", defaultVal: "*71 Temiz, *72 Kirli, *73 Arıza, *74 Onaylı", required: false, description: "Kat görevlisi oda telefonundan kodu tuşladığında onay bip sesi alır; resepsiyon panosu ve bağlı PMS (ElektraWeb / FIAS) anlık güncellenir." },
@@ -307,11 +311,12 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
     summary:
       "SSH açmadan web arayüzünden Ping, Traceroute, ham SIP paket yakalama (.pcap), Web sngrep akış diyagramı, otomatik SIP ALG / Çift NAT denetimi ve Dahili 360° Teşhis ('Dahili Neden Çalmıyor?' + Zil/Yankı Testi) araçlarıyla tüm ses ve bağlantı sorunlarını tek yerden incelemenizi sağlar.",
     screenshots: [
-      {
-        src: "/screenshots/tabs/troubleshooting/04-sngrep.jpg",
-        caption: "Sorun İnceleme — Web sngrep canlı SIP diyalogları, 3 sütunlu merdiven (ladder) akış diyagramı, ham SIP/SDP başlıkları ve tek tık .PCAP indirme",
-        routeHint: "Yönetim & Ayarlar → Sorun İnceleme"
-      }
+      { src: "/screenshots/tabs/troubleshooting/01-ping.jpg", caption: "Sekme 1: Ping — SIP Trunk ve uzak hedeflere ICMP gecikme (RTT), jitter (mdev) ve paket kaybı testi", routeHint: "Yönetim & Ayarlar → Sorun İnceleme → Ping" },
+      { src: "/screenshots/tabs/troubleshooting/02-traceroute.jpg", caption: "Sekme 2: Traceroute — Operatör SBC veya uzak şubeye giden ağ yönlendirici (hop) rotası ve gecikme analizi", routeHint: "Yönetim & Ayarlar → Sorun İnceleme → Traceroute" },
+      { src: "/screenshots/tabs/troubleshooting/03-sip-capture.jpg", caption: "Sekme 3: SIP Capture Yakalama — Canlı ham SIP paket tamponu, anlık görüntü ve Wireshark (.pcap) dışa aktarım", routeHint: "Yönetim & Ayarlar → Sorun İnceleme → SIP Capture Yakalama" },
+      { src: "/screenshots/tabs/troubleshooting/04-sngrep.jpg", caption: "Sekme 4: Web sngrep — Canlı SIP diyalogları, çağrı akış diyagramı ve tek tık .PCAP indirme", routeHint: "Yönetim & Ayarlar → Sorun İnceleme → sngrep" },
+      { src: "/screenshots/tabs/troubleshooting/05-alg-nat.jpg", caption: "Sekme 5: SIP ALG & NAT — Otomatik SIP ALG, çift NAT (Double-NAT) ve RTP port sağlığı denetimi", routeHint: "Yönetim & Ayarlar → Sorun İnceleme → SIP ALG & NAT" },
+      { src: "/screenshots/tabs/troubleshooting/06-ext-diag.jpg", caption: "Sekme 6: Dahili 360° Teşhis — 'Dahili Neden Çalmıyor?' canlı cihaz/kuyruk/DND kontrolü ve Zil/Yankı testi", routeHint: "Yönetim & Ayarlar → Sorun İnceleme → Dahili Teşhis" }
     ],
     fieldTable: [
       { field: "Sekme 1: Ping (RTT, Jitter & Paket Kaybı)", type: "ICMP Kalite Testi", defaultVal: "Kayıtlı Trunklar Hazır", required: false, description: "Tanımlı SIP Trunk SBC'lerine, Nornia Connect Hub'a veya özel IP/alan adlarına 4/6/10 paketlik ping atar; paket kaybı, ortalama RTT, VoIP jitter (mdev) ve ham konsol çıktısını sunar." },

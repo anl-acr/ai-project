@@ -15,7 +15,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Yanlış çevrilen numaraları, yetkisiz çıkış denemelerini, kuralı eşleşmeyen gelen aramaları ve operatör kaynaklı red hatalarını anlaşılır nedenleriyle listeler.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-hatali-cagri.jpg", caption: "Hatalı & Eşleşmeyen Çağrı — Başarısız arama denemeleri ve Türkçe kök neden teşhisi", routeHint: "Çağrı Raporları & Analiz → Hatalı & Eşleşmeyen Çağrı" }
+      { src: "/screenshots/reports/rapor-hatali-cagri.jpg", caption: "Hatalı & Eşleşmeyen Çağrı — Başarısız arama denemeleri ve Türkçe kök neden teşhisi", routeHint: "Çağrı Raporları & Analiz → Hatalı & Eşleşmeyen Çağrı" },
+      { src: "/screenshots/reports/charts/rapor-hatali-cagri-grafik.jpg", caption: "Hatalı & Eşleşmeyen Çağrı — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Hatalı & Eşleşmeyen Çağrı → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Arayan, Çevrilen Numara & Hata Kategorisi", type: "Kural Yok / Yetkisiz / Operatör Reddi / Karantina", defaultVal: "Otomatik Teşhis", required: false, description: "Bir kullanıcı 'dışarıyı arayamıyorum' dediğinde saniyeler içinde eksik giden kuralı veya operatör hatasını gösterir." },
@@ -52,7 +53,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Arayanların IVR menüsünde hangi tuşları seçtiğini ve menüyü tamamlamadan tam hangi adımda veya saniyede telefonu kapattığını gösterir.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-ivr-terk.jpg", caption: "IVR Terk Oranı — CallFlow düğüm bazlı terk yüzdeleri ve DTMF tuşlama dağılımı", routeHint: "Çağrı Raporları & Analiz → IVR Terk Oranı" }
+      { src: "/screenshots/reports/rapor-ivr-terk.jpg", caption: "IVR Terk Oranı — CallFlow düğüm bazlı terk yüzdeleri ve DTMF tuşlama dağılımı", routeHint: "Çağrı Raporları & Analiz → IVR Terk Oranı" },
+      { src: "/screenshots/reports/charts/rapor-ivr-terk-grafik.jpg", caption: "IVR Terk Oranı — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → IVR Terk Oranı → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "IVR Düğüm Bazlı Giriş & Terk Oranı (%)", type: "Huni (Funnel) Analizi", defaultVal: "CallFlow Senkron", required: false, description: "Çok uzun veya karmaşık anons nedeniyle müşterilerin yarıda kapattığı düğümleri tespit eder." },
@@ -89,7 +91,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Hangi temsilcilerin çağrıları daha sık aktardığını ve müşteriyi bekleme müziğinde ortalama ne kadar beklettiğini raporlar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-aktarma-bekletme.jpg", caption: "Aktarma & Bekletme — Temsilci bazlı transfer adedi, aktarım matrisi ve ortalama Hold süresi", routeHint: "Çağrı Raporları & Analiz → Aktarma & Bekletme" }
+      { src: "/screenshots/reports/rapor-aktarma-bekletme.jpg", caption: "Aktarma & Bekletme — Temsilci bazlı transfer adedi, aktarım matrisi ve ortalama Hold süresi", routeHint: "Çağrı Raporları & Analiz → Aktarma & Bekletme" },
+      { src: "/screenshots/reports/charts/rapor-aktarma-bekletme-grafik.jpg", caption: "Aktarma & Bekletme — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Aktarma & Bekletme → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Transfer Adedi & Oranı (Kör / Danışmalı)", type: "Temsilci & Hedef Kırılımı", defaultVal: "call_legs Kaynaklı", required: false, description: "Gereksiz 'topu başkasına atma' davranışlarını ve yanlış IVR yönlendirmelerini ortaya çıkarır." },
@@ -163,7 +166,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Olumsuz duygu, uzun görüşme ve tekrar aramalardan yola çıkarak müşterilerin en çok takıldığı sorun başlıklarını öncelik sırasıyla listeler.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-musteri-cile-noktalari.jpg", caption: "Müşteri Çile Noktaları — Tekrarlayan şikayet kümeleri, etki skoru ve iyileştirme önerileri", routeHint: "Çağrı Raporları & Analiz → Müşteri Çile Noktaları" }
+      { src: "/screenshots/reports/rapor-musteri-cile-noktalari.jpg", caption: "Müşteri Çile Noktaları — Tekrarlayan şikayet kümeleri, etki skoru ve iyileştirme önerileri", routeHint: "Çağrı Raporları & Analiz → Müşteri Çile Noktaları" },
+      { src: "/screenshots/reports/charts/rapor-musteri-cile-noktalari-grafik.jpg", caption: "Müşteri Çile Noktaları — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Müşteri Çile Noktaları → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Çile Noktası Kümesi & Etkilenen Müşteri Sayısı", type: "AI Kümeleme", defaultVal: "Şiddet Sıralı", required: false, description: "Yüzlerce ayrı şikayeti 5–10 somut iş problemine indirger." },
@@ -200,7 +204,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Görüşmelerde kullanılması gereken karşılama, KVKK metni, kimlik doğrulama veya yasal bilgilendirme adımlarına ne oranda uyulduğunu ölçer.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-senaryo-sadakati.jpg", caption: "Senaryo Sadakati — Zorunlu ifade uyum yüzdesi ve eksik bırakılan çağrıların denetim listesi", routeHint: "Çağrı Raporları & Analiz → Senaryo Sadakati Raporu" }
+      { src: "/screenshots/reports/rapor-senaryo-sadakati.jpg", caption: "Senaryo Sadakati — Zorunlu ifade uyum yüzdesi ve eksik bırakılan çağrıların denetim listesi", routeHint: "Çağrı Raporları & Analiz → Senaryo Sadakati Raporu" },
+      { src: "/screenshots/reports/charts/rapor-senaryo-sadakati-grafik.jpg", caption: "Senaryo Sadakati — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Senaryo Sadakati Raporu → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Genel & Temsilci Bazlı Uyum Yüzdesi (%)", type: "0–100% Compliance", defaultVal: "Zorunlu Maddeler", required: false, description: "Finans, sigorta, sağlık ve telekom gibi regüle sektörlerde yasal ceza riskini sıfırlar." },
@@ -237,7 +242,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Ses kayıtlarını analiz ederek görüşmelerdeki uzun sessizlik sürelerini ve temsilcinin müşterinin sözünü kesme oranını raporlar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-sessizlik-soz-kesme.jpg", caption: "Sessizlik & Söz Kesme — Ortalama Dead-Air süresi, Talk-Over oranı ve temsilci iletişim kalitesi", routeHint: "Çağrı Raporları & Analiz → Sessizlik & Söz Kesme" }
+      { src: "/screenshots/reports/rapor-sessizlik-soz-kesme.jpg", caption: "Sessizlik & Söz Kesme — Ortalama Dead-Air süresi, Talk-Over oranı ve temsilci iletişim kalitesi", routeHint: "Çağrı Raporları & Analiz → Sessizlik & Söz Kesme" },
+      { src: "/screenshots/reports/charts/rapor-sessizlik-soz-kesme-grafik.jpg", caption: "Sessizlik & Söz Kesme — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Sessizlik & Söz Kesme → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Ortalama & Maksimum Sessizlik (Dead-Air sn)", type: "Saniye / %", defaultVal: "Akustik Analiz", required: false, description: "Yüksek sessizlik, temsilcinin bilgi ararken müşteriyi hatta sessizce beklettiğini veya CRM ekranının yavaş kaldığını gösterir." },
@@ -311,7 +317,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Temsilcilerin ilk giriş, son çıkış, net çalışma süresi, mola dağılımı ve vardiya planına göre geç kalma/erken çıkma sapmalarını çıkarır.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-mola-puantaj.jpg", caption: "Mola & Puantaj Raporu — Giriş/Çıkış saatleri, mola türleri kırılımı, WFM vardiya uyumu ve Excel dışa aktarım", routeHint: "Çağrı Raporları & Analiz → Mola & Puantaj Raporu" }
+      { src: "/screenshots/reports/rapor-mola-puantaj.jpg", caption: "Mola & Puantaj Raporu — Giriş/Çıkış saatleri, mola türleri kırılımı, WFM vardiya uyumu ve Excel dışa aktarım", routeHint: "Çağrı Raporları & Analiz → Mola & Puantaj Raporu" },
+      { src: "/screenshots/reports/charts/rapor-mola-puantaj-grafik.jpg", caption: "Mola & Puantaj — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Mola & Puantaj Raporu → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "İlk Giriş / Son Çıkış / Toplam Oturum / Net Çalışma", type: "HH:MM + Dakika", defaultVal: "UTC+3 Günlük", required: false, description: "Bordro ve puantaj takibi için temsilcinin fiili çalışma süresini kuruşu kuruşuna çıkarır." },
@@ -349,7 +356,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "WhatsApp, Telegram, Instagram, Facebook ve e-posta yazışmalarının sayısını, ilk yanıt ve çözüm sürelerini, bot kapatma oranını ve ekip yükünü ölçer.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-omnichannel-sla.jpg", caption: "Omnichannel Kanal & SLA — Kanal kırılımlı sohbet hacmi, İlk Yanıt Süresi (FRT), AI vs. İnsan çözümü", routeHint: "Çağrı Raporları & Analiz → Omnichannel Kanal & SLA" }
+      { src: "/screenshots/reports/rapor-omnichannel-sla.jpg", caption: "Omnichannel Kanal & SLA — Kanal kırılımlı sohbet hacmi, İlk Yanıt Süresi (FRT), AI vs. İnsan çözümü", routeHint: "Çağrı Raporları & Analiz → Omnichannel Kanal & SLA" },
+      { src: "/screenshots/reports/charts/rapor-omnichannel-sla-grafik.jpg", caption: "Omnichannel Kanal & SLA — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Omnichannel Kanal & SLA → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Kanal Bazlı Oturum & Mesaj Hacmi", type: "WhatsApp / Telegram / Instagram / Facebook / E-Posta", defaultVal: "Çoklu Hat Destekli", required: false, description: "Müşterilerin hangi yazılı kanalı en yoğun kullandığını ve çoklu WhatsApp hatlarının dağılımını gösterir." },
@@ -387,7 +395,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Görüşme sonlarında seçilen veya yapay zekanın atadığı sonuç kodlarının (satış, teklif, şikayet, geri aranacak vb.) kuyruk ve temsilci dağılımını gösterir.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-sonuc-kodlari.jpg", caption: "Çağrı Sonuç Kodları — Sonuç etiketi dağılımı, satış dönüşüm oranları ve temsilci kırılımı", routeHint: "Çağrı Raporları & Analiz → Çağrı Sonuç Kodları" }
+      { src: "/screenshots/reports/rapor-sonuc-kodlari.jpg", caption: "Çağrı Sonuç Kodları — Sonuç etiketi dağılımı, satış dönüşüm oranları ve temsilci kırılımı", routeHint: "Çağrı Raporları & Analiz → Çağrı Sonuç Kodları" },
+      { src: "/screenshots/reports/charts/rapor-sonuc-kodlari-grafik.jpg", caption: "Çağrı Sonuç Kodları — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Çağrı Sonuç Kodları → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Sonuç Kodu Adedi & Yüzdesi", type: "Kuyruk / Temsilci Bazlı", defaultVal: "ACD Kuyruk → Sekme 2", required: false, description: "Örn. Satış kuyruğunda gelen 100 çağrıdan kaçının 'Satış Tamamlandı' ile sonuçlandığını gösterir." },
@@ -424,7 +433,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Otomatik dış arama kampanyalarının ulaşma ve dönüşüm oranlarını, kuyruk bazlı akıllı geri arama sonuçlarıyla birlikte raporlar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-kampanya-geri-arama.jpg", caption: "Kampanya & Geri Arama — Dialer ilerleme/ulaşma oranları ve Smart Callback geri dönüş performansı", routeHint: "Çağrı Raporları & Analiz → Kampanya & Geri Arama" }
+      { src: "/screenshots/reports/rapor-kampanya-geri-arama.jpg", caption: "Kampanya & Geri Arama — Dialer ilerleme/ulaşma oranları ve Smart Callback geri dönüş performansı", routeHint: "Çağrı Raporları & Analiz → Kampanya & Geri Arama" },
+      { src: "/screenshots/reports/charts/rapor-kampanya-geri-arama-grafik.jpg", caption: "Kampanya & Geri Arama — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Kampanya & Geri Arama → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Kampanya İlerleme & Ulaşma Oranı (%)", type: "Toplam / Aranan / Cevaplanan / Meşgul / Cevapsız", defaultVal: "Kampanya Bazlı", required: false, description: "Yüklenen numara listesinin yüzde kaçına başarıyla ulaşıldığını ve ortalama görüşme süresini ölçer." },
@@ -461,7 +471,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Çağrıların belirlenen saniye hedefi içinde ne oranda yanıtlandığını 0–10s, 10–20s, 20–30s, 30–60s ve 60s+ dilimlerine ayırarak ölçer.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-kuyruk-sla.jpg", caption: "Kuyruk SLA & Hız Dilimleri — Saniye kovalarına göre cevaplanma/terk dağılımı ve SLA % uyumu", routeHint: "Çağrı Raporları & Analiz → Kuyruk SLA & Hız Dilimleri" }
+      { src: "/screenshots/reports/rapor-kuyruk-sla.jpg", caption: "Kuyruk SLA & Hız Dilimleri — Saniye kovalarına göre cevaplanma/terk dağılımı ve SLA % uyumu", routeHint: "Çağrı Raporları & Analiz → Kuyruk SLA & Hız Dilimleri" },
+      { src: "/screenshots/reports/charts/rapor-kuyruk-sla-grafik.jpg", caption: "Kuyruk SLA & Hız Dilimleri — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Kuyruk SLA & Hız Dilimleri → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "SLA Eşik Hedefi (sn) & Gerçekleşen SLA (%)", type: "10s / 15s / 20s / 30s Eşik", defaultVal: "20 sn (%80 Hedef)", required: false, description: "Kurumsal hizmet sözleşmesi (SLA) taahhütlerinizin gerçekleşme oranını kesin rakamla verir." },
@@ -498,7 +509,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Seçilen dönemde birden fazla kez arayan numaraları arama sayısı ve son görüştüğü temsilciyle listeler; çözülemeyen sorunları görmenizi kolaylaştırır.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-tekrar-arayanlar.jpg", caption: "Tekrar Eden Arayanlar — En sık arayan numaralar, tekrar sayısı ve son görüşme detayları", routeHint: "Çağrı Raporları & Analiz → Tekrar Eden Arayanlar" }
+      { src: "/screenshots/reports/rapor-tekrar-arayanlar.jpg", caption: "Tekrar Eden Arayanlar — En sık arayan numaralar, tekrar sayısı ve son görüşme detayları", routeHint: "Çağrı Raporları & Analiz → Tekrar Eden Arayanlar" },
+      { src: "/screenshots/reports/charts/rapor-tekrar-arayanlar-grafik.jpg", caption: "Tekrar Eden Arayanlar — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Tekrar Eden Arayanlar → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Arayan Numara / Rehber Adı & Tekrar Sayısı", type: "Minimum Eşik (2+ / 3+ / 5+)", defaultVal: "En Çok Arayandan Aza", required: false, description: "Aynı gün içinde 5 kez arayan bir müşterinin acil çözümsüzlük yaşadığını veya hattı meşgul ettiğini anında gösterir." },
@@ -535,7 +547,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Departman, Abone Grubu ve Lokasyon bazlı gelen/giden/dahili çağrı performansını (cevaplanan/cevapsız kırılımıyla) ve Çağrı Toplama (*8 / **Dahili) liderlik ile detay kayıtlarını tek ekranda sunar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-departman-toplama.jpg", caption: "Departman & Abone Grubu Raporu — Departmanlar, Abone Grupları, Lokasyonlar ve Çağrı Toplama (*8) liderlik ile detay tablosu", routeHint: "Raporlar & Analiz → Santral Raporları → Departman & Abone Grubu Raporu" }
+      { src: "/screenshots/reports/rapor-departman-toplama.jpg", caption: "Departman & Abone Grubu Raporu — Departmanlar, Abone Grupları, Lokasyonlar ve Çağrı Toplama (*8) liderlik ile detay tablosu", routeHint: "Raporlar & Analiz → Santral Raporları → Departman & Abone Grubu Raporu" },
+      { src: "/screenshots/reports/charts/rapor-departman-toplama-grafik.jpg", caption: "Departman & Abone Grubu — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Raporlar & Analiz → Santral Raporları → Departman & Abone Grubu Raporu → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "4 Görünüm Sekmesi", type: "Departmanlar • Abone Grupları • Lokasyonlar • Çağrı Toplama (*8)", defaultVal: "Tam Genişlik KPI + Tablo", required: false, description: "Kurum içi tüm organizasyon birimlerini ve abone gruplarını gelen/giden/dahili cevaplanan-cevapsız adetleri ve toplam konuşma süresiyle kıyaslar." },
@@ -574,7 +587,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Görüşmelerin MOS ses kalitesi puanını, çift yönlü (İndirme / Yükleme) jitter ve paket kaybını, çağrının geçtiği ağ arayüzünü (NIC / wg0), tünel ayrımını ve tek yönlü/sıfır RTP kesintilerini raporlar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-voip-kalite-mos.jpg", caption: "VoIP & Ses Kalitesi (MOS) — Ortalama MOS puanı, Jitter, RTT, paket kaybı ve sorunlu çağrı listesi", routeHint: "Çağrı Raporları & Analiz → VoIP & Ses Kalitesi (MOS)" }
+      { src: "/screenshots/reports/rapor-voip-kalite-mos.jpg", caption: "VoIP & Ses Kalitesi (MOS) — Ortalama MOS puanı, Jitter, RTT, paket kaybı ve sorunlu çağrı listesi", routeHint: "Çağrı Raporları & Analiz → VoIP & Ses Kalitesi (MOS)" },
+      { src: "/screenshots/reports/charts/rapor-voip-kalite-mos-grafik.jpg", caption: "VoIP & Ses Kalitesi (MOS) — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → VoIP & Ses Kalitesi (MOS) → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "MOS Puanı (1.0–4.5)", type: "4.0+ Mükemmel / 3.5–4.0 İyi / <3.5 Sorunlu", defaultVal: "ITU-T E-Model", required: false, description: "Ses kalitesinin uluslararası standarttaki objektif puanı; Gelen (Download) ve Giden (Upload) yönlerin en kötü değerine göre hesaplanır." },
@@ -615,7 +629,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Cep telefonlarına ve dış numaralara yönlendirilen çağrıların kullanıcı bazlı adet ve dakika toplamlarını çıkararak yönlendirme maliyetini takip etmenizi sağlar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-yonlendirme-gsm.jpg", caption: "Yönlendirme (Follow-Me / GSM) — Abone bazlı cep telefonuna yönlenen çağrı adedi ve toplam GSM dakikası", routeHint: "Çağrı Raporları & Analiz → Yönlendirme (Follow-Me / GSM)" }
+      { src: "/screenshots/reports/rapor-yonlendirme-gsm.jpg", caption: "Yönlendirme (Follow-Me / GSM) — Abone bazlı cep telefonuna yönlenen çağrı adedi ve toplam GSM dakikası", routeHint: "Çağrı Raporları & Analiz → Yönlendirme (Follow-Me / GSM)" },
+      { src: "/screenshots/reports/charts/rapor-yonlendirme-gsm-grafik.jpg", caption: "Yönlendirme (Follow-Me / GSM) — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Yönlendirme (Follow-Me / GSM) → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Abone Dahilisi, Yönlendirme Türü & Hedef GSM Numarası", type: "Her Zaman / Meşgul / Cevapsız / Follow-Me", defaultVal: "Operatör Çıkışlı", required: false, description: "Hangi personelin sürekli cep telefonuna yönlendirme açık unuttuğunu anında tespit eder." },
@@ -652,7 +667,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Hangi süpervizörün ne zaman, hangi görüşmeye dinleme, fısıldama, araya girme veya mola müdahalesi yaptığını kayıt altına alır.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-supervizor-denetim.jpg", caption: "Süpervizör Dinleme & Müdahale — ChanSpy Listen/Whisper/Barge ve canlı durum müdahale denetim tablosu", routeHint: "Çağrı Raporları & Analiz → Süpervizör Dinleme & Müdahale" }
+      { src: "/screenshots/reports/rapor-supervizor-denetim.jpg", caption: "Süpervizör Dinleme & Müdahale — ChanSpy Listen/Whisper/Barge ve canlı durum müdahale denetim tablosu", routeHint: "Çağrı Raporları & Analiz → Süpervizör Dinleme & Müdahale" },
+      { src: "/screenshots/reports/charts/rapor-supervizor-denetim-grafik.jpg", caption: "Süpervizör Denetim — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Süpervizör Dinleme & Müdahale → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Süpervizör, Hedef Temsilci & Müdahale Tipi", type: "Listen / Whisper / Barge / Force Logout / Break Action", defaultVal: "Değiştirilemez Audit", required: false, description: "Yetki suistimalini önler ve tüm canlı dinlemeleri tam şeffaflıkla kayıt altına alır." },
@@ -689,7 +705,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Kara listeyle engellenen aramaları, konuşmalardaki yasaklı kelime ihlallerini ve güvenlik kalkanının durdurduğu saldırı denemelerini tek listede toplar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-engellenen-ihlal.jpg", caption: "Engellenen Çağrı & İhlal — Kara liste redleri, yasaklı kelime tespitleri ve güvenlik ihlal kayıtları", routeHint: "Çağrı Raporları & Analiz → Engellenen Çağrı & İhlal" }
+      { src: "/screenshots/reports/rapor-engellenen-ihlal.jpg", caption: "Engellenen Çağrı & İhlal — Kara liste redleri, yasaklı kelime tespitleri ve güvenlik ihlal kayıtları", routeHint: "Çağrı Raporları & Analiz → Engellenen Çağrı & İhlal" },
+      { src: "/screenshots/reports/charts/rapor-engellenen-ihlal-grafik.jpg", caption: "Engellenen Çağrı & İhlal — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Engellenen Çağrı & İhlal → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "İhlal Türü & Kaynak (Numara / IP / Dahili)", type: "Kara Liste / Yasaklı Kelime / Toll-Fraud / SIP Brute-Force", defaultVal: "Otomatik Kayıt", required: false, description: "Santral güvenlik katmanlarının kaç adet spam ve saldırı girişimini önlediğini gösterir." },
@@ -726,7 +743,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Asistanların aldığı randevuların tamamlanma oranlarını ve bilgi bankasında karşılığı bulunamadığı için yanıtlanamayan müşteri sorularını listeler.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-ai-randevu-rag.jpg", caption: "AI Randevu & Bilgi Bankası — AI randevu dönüşüm metrikleri ve RAG dokümanlarında eksik kalan müşteri soruları", routeHint: "Çağrı Raporları & Analiz → AI Randevu & Bilgi Bankası" }
+      { src: "/screenshots/reports/rapor-ai-randevu-rag.jpg", caption: "AI Randevu & Bilgi Bankası — AI randevu dönüşüm metrikleri ve RAG dokümanlarında eksik kalan müşteri soruları", routeHint: "Çağrı Raporları & Analiz → AI Randevu & Bilgi Bankası" },
+      { src: "/screenshots/reports/charts/rapor-ai-randevu-rag-grafik.jpg", caption: "AI Randevu & RAG — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → AI Randevu & Bilgi Bankası → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "AI Tarafından Oluşturulan Randevular & Durum Dağılımı", type: "Bekliyor / Onaylandı / Tamamlandı / İptal", defaultVal: "Randevu Takvimi Senkron", required: false, description: "AI asistanın gerçek iş/satış randevusuna dönüşüm başarısını ölçer." },
@@ -763,7 +781,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Dahililere ve kuyruklara bırakılan tüm sesli mesajları dinlenmiş/dinlenmemiş durumuyla gösterir; tarayıcıdan dinleyip geri dönüşleri takip edebilirsiniz.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-sesli-posta.jpg", caption: "Sesli Posta Raporu — Tüm dahililere bırakılan sesli mesajlar, okunma durumu ve merkezi WAV oynatıcı", routeHint: "Çağrı Raporları & Analiz → Sesli Posta" }
+      { src: "/screenshots/reports/rapor-sesli-posta.jpg", caption: "Sesli Posta Raporu — Tüm dahililere bırakılan sesli mesajlar, okunma durumu ve merkezi WAV oynatıcı", routeHint: "Çağrı Raporları & Analiz → Sesli Posta" },
+      { src: "/screenshots/reports/charts/rapor-sesli-posta-grafik.jpg", caption: "Sesli Posta Raporu — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Sesli Posta (Voicemail) → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Hedef Dahili, Arayan Numara, Tarih & Mesaj Süresi", type: "Merkezi Voicemail Tablosu", defaultVal: "Okunmamış Öncelikli", required: false, description: "Temsilcilerin gözden kaçırdığı veya dinlemeyi unuttuğu müşteri sesli mesajlarını yöneticiye anında bildirir." },
@@ -800,7 +819,8 @@ export const CHAPTERS_RAPORLAR_B = [
     summary:
       "Konferans odalarında yapılan toplantı sayılarını, sürelerini, katılımcı listelerini ve varsa ses kayıtlarını raporlar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-konferans-kullanim.jpg", caption: "Konferans Odası Kullanımı — Oda bazlı toplantı sayısı, katılımcı detayı, süre ve ses kaydı", routeHint: "Çağrı Raporları & Analiz → Konferans Odası Kullanımı" }
+      { src: "/screenshots/reports/rapor-konferans-kullanim.jpg", caption: "Konferans Odası Kullanımı — Oda bazlı toplantı sayısı, katılımcı detayı, süre ve ses kaydı", routeHint: "Çağrı Raporları & Analiz → Konferans Odası Kullanımı" },
+      { src: "/screenshots/reports/charts/rapor-konferans-kullanim-grafik.jpg", caption: "Konferans Odası Kullanımı — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Konferans Odası Kullanımı → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Konferans Oda Numarası, Toplantı Adedi & Toplam Süre", type: "Oda Bazlı Özet", defaultVal: "3000+ Odalar", required: false, description: "Hangi toplantı odalarının aktif kullanıldığını ve aylık toplam toplantı dakikasını gösterir." },
@@ -836,11 +856,14 @@ export const CHAPTERS_RAPORLAR_B = [
     readMinutes: 6,
     summary:
       "Çalma gruplarına gelen çağrıların cevaplanan/cevapsız sayılarını, ortalama çalma sürelerini ve grup üyeleri arasındaki yanıt dağılımını gösterir.",
-    screenshots: [],
+    screenshots: [
+      { src: "/screenshots/reports/rapor-calma-grubu.jpg", caption: "Çalma Grubu Performans Raporu — Grup bazlı cevaplama oranı, saatlik yoğunluk ve üye kırılımı", routeHint: "Raporlar & Analiz → Santral Raporları → Çalma Grubu Raporu" }
+    ],
     fieldTable: [
       { field: "Grup KPI Kartları (Toplam, Cevaplanan, Cevapsız, Cevaplama Oranı)", type: "Özet Kartlar", defaultVal: "Dönem Bazlı", required: false, description: "Seçilen tarih aralığı ve çalma grubundaki genel karşılama performansını tek bakışta verir." },
       { field: "Üye Dağılımı & Ortalama Çalma Süresi", type: "Tablo + Oran", defaultVal: "Grup Bazlı", required: false, description: "Eş Zamanlı, Sıralı veya Dairesel (Round-Robin) gruplarda hangi abonenin kaç çağrı yanıtladığını netleştirir." },
-      { field: "Sağ Üst 'Detaylı Filtreleme' Penceresi & Excel/CSV Dışa Aktarım", type: "Standart Rapor Filtresi", defaultVal: "Hızlı Tarih + Grup", required: false, description: "Bugün, Dün, Son 7/30/90 Gün, Bu Ay, özel tarih aralığı ve belirli çalma grubu filtresi uygular." }
+      { field: "Sağ Üst 'Detaylı Filtreleme' Penceresi & Excel/CSV Dışa Aktarım", type: "Standart Rapor Filtresi", defaultVal: "Hızlı Tarih + Grup", required: false, description: "Bugün, Dün, Son 7/30/90 Gün, Bu Ay, özel tarih aralığı ve belirli çalma grubu filtresi uygular." },
+      { src: "/screenshots/reports/charts/rapor-calma-grubu-grafik.jpg", caption: "Çalma Grubu Performansı — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → IP Santral Raporları → Çalma Grubu Performansı → Grafik Görünümü" }
     ],
     sections: [
       {
@@ -872,7 +895,9 @@ export const CHAPTERS_RAPORLAR_B = [
     readMinutes: 7,
     summary:
       "Her dahilinin gelen, giden ve dahili çağrı toplamlarını özetler; ayrıca seçilen dönemde hiç kayıt olmamış veya hiç arama almamış pasif dahilileri ayırır.",
-    screenshots: [],
+    screenshots: [
+      { src: "/screenshots/reports/rapor-abone-ozeti.jpg", caption: "Abone Çağrı Özeti & Pasif Dahililer — Dahili bazlı gelen/giden/dahili çağrı adetleri, cevaplama oranı ve pasif abone tespiti", routeHint: "Raporlar & Analiz → Santral Raporları → Abone Çağrı Özeti" }
+    ],
     fieldTable: [
       { field: "Sekme 1: Abone Çağrı Adetleri (Dahili Cevaplanan/Cevapsız Dahil)", type: "Gelen (Cvp/Cvpsız) • Giden (Cvp/Cvpsız) • Dahili (Cvp/Cvpsız) • Toplam Süre", defaultVal: "Admin Hariç", required: false, description: "Her sayısal abone için gelen, giden ve dahili çağrıların cevaplanan/cevapsız kırılımını, cevaplama oranını ve toplam konuşma dakikasını listeler; Abone Grubu filtresiyle grup bazlı süzme destekler." },
       { field: "Ortalanmış 'Çağrı Detayları' Popup Modalı & Tek Tık Excel İndirme", type: "4 Mini KPI + Yön Filtresi + Arama + Sayfalama + Excel", defaultVal: "Sayılara Tıklayınca", required: false, description: "Herhangi bir abonenin çağrı sayısına tıklandığında ilgili filtrelenmiş çağrı listesi şık cam efektli popup içinde açılır; sağ üstteki Kapat (X) butonunun solundaki İndir ikonuyla o filtrelenmiş liste doğrudan Excel olarak indirilir." },
@@ -910,11 +935,14 @@ export const CHAPTERS_RAPORLAR_B = [
     readMinutes: 6,
     summary:
       "Kuyruk kullanmadan doğrudan dahililere veya çalma gruplarına düşüp cevapsız kalan aramaları listeler ve 48 saat içinde geri dönüş yapılıp yapılmadığını eşleştirir.",
-    screenshots: [],
+    screenshots: [
+      { src: "/screenshots/reports/rapor-direkt-cevapsiz.jpg", caption: "Doğrudan Cevapsız Çağrılar & Geri Dönüş Takibi — 48 saatlik otomatik geri arama eşleştirmesi ve bekleyen çağrılar", routeHint: "Raporlar & Analiz → Santral Raporları → Doğrudan Cevapsız" }
+    ],
     fieldTable: [
       { field: "Toplam Direkt Cevapsız / Geri Dönülen / Bekleyen", type: "KPI Kartları & %", defaultVal: "48 Saat Penceresi", required: false, description: "Kuyruk dışı cevapsız aramalarda müşteriye dönüş oranını ve henüz aranmamış kritik kayıtları gösterir." },
       { field: "Otomatik 48 Saat Geri Dönüş Tespiti", type: "Geri Arandı (Saat & Yapan Dahili) / Bekliyor", defaultVal: "Otomatik CDR Eşleşme", required: false, description: "Cevapsız çağrıdan sonraki 48 saat içinde herhangi bir abone o numarayı arayıp görüştüyse veya müşteri tekrar bağlandıysa satır otomatik yeşil 'Geri Arandı' olur." },
-      { field: "Sağ Üst 'Detaylı Filtreleme' Penceresi & Zamanlanmış Rapor Desteği", type: "Tarih + Durum + Dahili + Arama + Excel/CSV", defaultVal: "Standart Filtre Modalı", required: false, description: "Yalnızca 'Bekliyor' durumundaki dönülmemiş aramaları süzüp ofis ekibine dağıtabilirsiniz." }
+      { field: "Sağ Üst 'Detaylı Filtreleme' Penceresi & Zamanlanmış Rapor Desteği", type: "Tarih + Durum + Dahili + Arama + Excel/CSV", defaultVal: "Standart Filtre Modalı", required: false, description: "Yalnızca 'Bekliyor' durumundaki dönülmemiş aramaları süzüp ofis ekibine dağıtabilirsiniz." },
+      { src: "/screenshots/reports/charts/rapor-direkt-cevapsiz-grafik.jpg", caption: "Direkt Cevapsız & Geri Dönüş — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → IP Santral Raporları → Direkt Cevapsız Çağrılar → Grafik Görünümü" }
     ],
     sections: [
       {

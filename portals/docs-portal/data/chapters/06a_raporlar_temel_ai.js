@@ -99,7 +99,8 @@ export const CHAPTERS_RAPORLAR_A = [
       { src: "/screenshots/reports/rapor-cdr-sip.jpg", caption: "CDR Detay → Teknik İz → SIP Sinyalleşmesi — Sabit 5 sütunlu IP akışı (RTP hariç), ham SIP/SDP inceleyici ve tek tık .pcap indirme", routeHint: "CDR → Büyüteç → Teknik İz → SIP Sinyalleşmesi" },
       { src: "/screenshots/reports/rapor-cdr-core-log.jpg", caption: "CDR Detay → Teknik İz → Core Logu — Gerçek asterisk -rvvvv sözdizimi renklendirmeli konsol logu, arama, kopyalama, .log indirme ve Tam Ekran", routeHint: "CDR → Büyüteç → Teknik İz → Core Logu" },
       { src: "/screenshots/reports/rapor-cdr-chronology.jpg", caption: "CDR Detay → Arama Akışı → Kronoloji Listesi — Saniye saniye Tarih / İşlem / Bilgi tablosu, Kopyala ve Excel indirme", routeHint: "CDR → Büyüteç → Arama Akışı → Kronoloji Listesi" },
-      { src: "/screenshots/reports/rapor-cdr-visual-flow.jpg", caption: "CDR Detay → Arama Akışı → Görsel Akış Şeması — Tam yükseklik geçmiş çağrı izi (CallFlow Trace)", routeHint: "CDR → Büyüteç → Arama Akışı → Görsel Akış Şeması" }
+      { src: "/screenshots/reports/rapor-cdr-visual-flow.jpg", caption: "CDR Detay → Arama Akışı → Görsel Akış Şeması — Tam yükseklik geçmiş çağrı izi (CallFlow Trace)", routeHint: "CDR → Büyüteç → Arama Akışı → Görsel Akış Şeması" },
+      { src: "/screenshots/reports/charts/rapor-cdr-grafik.jpg", caption: "CDR Çağrı Kayıtları — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → CDR → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Giriş Rotası & Çalma Süresi Sütunları", type: "Direkt Dahili / Kuyruk / Çalma Grubu / IVR / AI • Ring sn", defaultVal: "Otomatik İşlenir", required: false, description: "Gelen bir çağrının doğrudan dahiliye mi yoksa kuyruk/çalma grubu/IVR/AI üzerinden mi ulaştığını tek bakışta gösterir. Çalma Süresi sütunu ise giden çağrılarda karşı tarafın kaç saniyede açtığını, gelen çağrılarda dahili veya kuyruk sonrası temsilci çalma süresini saniye cinsinden verir." },
@@ -188,7 +189,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Metne dökülen telefon görüşmeleri içinde kelime veya cümle arayabilir, konuşmayı sohbet düzeninde okuyabilir ve ilgili saniyeden ses kaydını başlatabilirsiniz.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-cagri-transkripti.jpg", caption: "Çağrı Transkripti — Konuşmacı ayrımlı tam metin dökümü, anahtar kelime arama ve ses senkronizasyonu", routeHint: "Çağrı Raporları & Analiz → Çağrı Transkripti" }
+      { src: "/screenshots/reports/rapor-cagri-transkripti.jpg", caption: "Çağrı Transkripti — Konuşmacı ayrımlı tam metin dökümü, anahtar kelime arama ve ses senkronizasyonu", routeHint: "Çağrı Raporları & Analiz → Çağrı Transkripti" },
+      { src: "/screenshots/reports/charts/rapor-cagri-transkripti-grafik.jpg", caption: "Çağrı Transkripti — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Çağrı Transkripti → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Tam Metin Arama (Full-Text Search)", type: "Kelime / İfade Filtresi", defaultVal: "Anlık Vurgulama", required: false, description: "Örn. 'iptal', 'avukat', 'garanti' veya ürün adı yazarak o kelimenin geçtiği tüm görüşmeleri saniyeler içinde bulur." },
@@ -226,7 +228,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Görüşmelerin olumlu, nötr ve olumsuz duygu dağılımını temsilci, kuyruk ve zamana göre gösterir; memnuniyetsiz kalan müşterileri hızla ayıklamanıza yardımcı olur.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-duygu-analizi.jpg", caption: "Duygu Analizi — Pozitif/Nötr/Negatif yüzdelik dağılım, temsilci kırılımı ve negatif çağrı inceleme listesi", routeHint: "Çağrı Raporları & Analiz → Duygu Analizi" }
+      { src: "/screenshots/reports/rapor-duygu-analizi.jpg", caption: "Duygu Analizi — Pozitif/Nötr/Negatif yüzdelik dağılım, temsilci kırılımı ve negatif çağrı inceleme listesi", routeHint: "Çağrı Raporları & Analiz → Duygu Analizi" },
+      { src: "/screenshots/reports/charts/rapor-duygu-analizi-grafik.jpg", caption: "Duygu Analizi — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Duygu Analizi → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Duygu Dağılım KPI'ları", type: "Pozitif % / Nötr % / Negatif %", defaultVal: "Seçili Dönem", required: false, description: "Müşteri memnuniyet atmosferinin genel nabzını gösterir." },
@@ -264,7 +267,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Müşterilerin hangi konularda daha sık aradığını (fiyat, arıza, kargo, iade, randevu vb.) otomatik sınıflandırarak çağrı nedenlerinin dağılımını çıkarır.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-niyet-raporu.jpg", caption: "Niyet Raporu — Müşteri arama nedenlerinin yüzdesel dağılımı ve özel niyet kuralı yönetimi", routeHint: "Çağrı Raporları & Analiz → Niyet Raporu" }
+      { src: "/screenshots/reports/rapor-niyet-raporu.jpg", caption: "Niyet Raporu — Müşteri arama nedenlerinin yüzdesel dağılımı ve özel niyet kuralı yönetimi", routeHint: "Çağrı Raporları & Analiz → Niyet Raporu" },
+      { src: "/screenshots/reports/charts/rapor-niyet-raporu-grafik.jpg", caption: "Niyet Raporu — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Niyet Raporu → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Niyet Dağılım Grafiği & Yüzdeleri", type: "Pasta / Bar Grafik", defaultVal: "Otomatik Sınıflandırma", required: false, description: "Çağrı merkezine gelen toplam hacmin hangi iş biriminden kaynaklandığını kanıtlar." },
@@ -301,7 +305,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Tüm görüşmeleri belirlediğiniz kriterlere göre otomatik puanlar; eksik kalan adımları ve temsilci bazlı gelişim önerilerini listeler.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-kalite-degerlendirmeleri.jpg", caption: "Kalite Değerlendirmeleri (QA) — Ortalama kalite puanı, temsilci sıralaması ve kriter bazlı puan kartları", routeHint: "Çağrı Raporları & Analiz → Kalite Değerlendirmeleri" }
+      { src: "/screenshots/reports/rapor-kalite-degerlendirmeleri.jpg", caption: "Kalite Değerlendirmeleri (QA) — Ortalama kalite puanı, temsilci sıralaması ve kriter bazlı puan kartları", routeHint: "Çağrı Raporları & Analiz → Kalite Değerlendirmeleri" },
+      { src: "/screenshots/reports/charts/rapor-kalite-degerlendirmeleri-grafik.jpg", caption: "Kalite Değerlendirmeleri — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Kalite Değerlendirmeleri → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Genel & Temsilci Bazlı QA Ortalaması", type: "0–100 Puan", defaultVal: "Ağırlıklı Kriter", required: false, description: "Her temsilcinin selamlama, KVKK, doğru bilgilendirme ve kapanış standartlarına uyumunu objektif puanlar." },
@@ -339,7 +344,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Temsilcilerin görüşme sırasında veya sonrasında aldığı notlar ile yapay zekanın çıkardığı çağrı özetlerini ve sonuç kodlarını tek listede aramanızı sağlar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-temsilci-notlari.jpg", caption: "Temsilci Notları — Görüşme notları, sonuç kodu, müşteri numarası ve dışa aktarım", routeHint: "Çağrı Raporları & Analiz → Temsilci Notları" }
+      { src: "/screenshots/reports/rapor-temsilci-notlari.jpg", caption: "Temsilci Notları — Görüşme notları, sonuç kodu, müşteri numarası ve dışa aktarım", routeHint: "Çağrı Raporları & Analiz → Temsilci Notları" },
+      { src: "/screenshots/reports/charts/rapor-temsilci-notlari-grafik.jpg", caption: "Temsilci Notları — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Temsilci Notları → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Temsilci, Tarih & Metin Arama Filtresi", type: "Tam Metin", defaultVal: "Kronolojik", required: false, description: "Örn. 'teklif gönderildi' veya belirli bir sipariş numarasının geçtiği tüm temsilci notlarını anında bulur." },
@@ -376,7 +382,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Temsilcilerin çağrı adetlerini, hizmet seviyesi uyumunu, cevaplama hızını, ortalama konuşma ve mola/ACW sürelerini ve kalite puanlarını yan yana karşılaştırır.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-temsilci-performans.jpg", caption: "Temsilci Performans & KPI — Temsilci bazlı gelen/giden/kaçan çağrı, SL uyumu, ASA, AHT, QA ve karşılaştırma tablosu", routeHint: "Çağrı Raporları & Analiz → Temsilci Performans & KPI" }
+      { src: "/screenshots/reports/rapor-temsilci-performans.jpg", caption: "Temsilci Performans & KPI — Temsilci bazlı gelen/giden/kaçan çağrı, SL uyumu, ASA, AHT, QA ve karşılaştırma tablosu", routeHint: "Çağrı Raporları & Analiz → Temsilci Performans & KPI" },
+      { src: "/screenshots/reports/charts/rapor-temsilci-performans-grafik.jpg", caption: "Temsilci Performans & KPI — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Temsilci Performans & KPI → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Gelen / Giden / Cevapsız / Toplam Çağrı", type: "Adet", defaultVal: "Dönem Bazlı", required: false, description: "Temsilcinin iş yükünü ve çağrı karşılama disiplinini ölçer." },
@@ -417,7 +424,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Her kuyruğa gelen toplam çağrı sayısını, cevaplanan ve terk edilen oranlarını, ortalama bekleme süresini ve en uzun bekleme anlarını raporlar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-kuyruk-bekleme.jpg", caption: "Kuyruk / Bekleme Analitiği — Kuyruk bazlı giren, cevaplanan, terk oranı ve ortalama bekleme süreleri", routeHint: "Çağrı Raporları & Analiz → Kuyruk / Bekleme Analitiği" }
+      { src: "/screenshots/reports/rapor-kuyruk-bekleme.jpg", caption: "Kuyruk / Bekleme Analitiği — Kuyruk bazlı giren, cevaplanan, terk oranı ve ortalama bekleme süreleri", routeHint: "Çağrı Raporları & Analiz → Kuyruk / Bekleme Analitiği" },
+      { src: "/screenshots/reports/charts/rapor-kuyruk-bekleme-grafik.jpg", caption: "Kuyruk / Bekleme Analitiği — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Kuyruk / Bekleme Analitiği → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Kuyruğa Giren / Cevaplanan / Terk Edilen (Abandoned)", type: "Adet & %", defaultVal: "Kuyruk Bazlı", required: false, description: "Müşterilerin temsilciye bağlanamadan kapatma oranını gösterir." },
@@ -454,7 +462,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Çağrı sonunda telefon tuşları veya WhatsApp üzerinden alınan müşteri memnuniyet puanlarını kuyruk, temsilci ve soru bazında listeler.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-anket-csat.jpg", caption: "Anket Raporları (CSAT) — 1–5 puan dağılımı, soru bazlı ortalama ve temsilci memnuniyet sıralaması", routeHint: "Çağrı Raporları & Analiz → Anket Raporları" }
+      { src: "/screenshots/reports/rapor-anket-csat.jpg", caption: "Anket Raporları (CSAT) — 1–5 puan dağılımı, soru bazlı ortalama ve temsilci memnuniyet sıralaması", routeHint: "Çağrı Raporları & Analiz → Anket Raporları" },
+      { src: "/screenshots/reports/charts/rapor-anket-csat-grafik.jpg", caption: "Anket Raporları — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Anket Raporları → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Genel CSAT Ortalaması & Katılım Oranı", type: "5.00 Üzerinden Puan + %", defaultVal: "Anket Katılımcıları", required: false, description: "Müşteri memnuniyet skorunun zaman içindeki trendini ölçer." },
@@ -566,7 +575,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Aynı müşterinin belirli bir süre içinde tekrar arayıp aramadığını inceleyerek ilk aramada çözüm (FCR) oranını temsilci ve kuyruk bazında hesaplar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-fcr.jpg", caption: "İlk Aramada Çözüm (FCR) — FCR yüzdesi, tekrar arama penceresi ve ekip karşılaştırması", routeHint: "Çağrı Raporları & Analiz → İlk Aramada Çözüm (FCR)" }
+      { src: "/screenshots/reports/rapor-fcr.jpg", caption: "İlk Aramada Çözüm (FCR) — FCR yüzdesi, tekrar arama penceresi ve ekip karşılaştırması", routeHint: "Çağrı Raporları & Analiz → İlk Aramada Çözüm (FCR)" },
+      { src: "/screenshots/reports/charts/rapor-fcr-grafik.jpg", caption: "İlk Aramada Çözüm (FCR) — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → İlk Aramada Çözüm (FCR) → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "FCR Oranı (%) Formülü", type: "(İlk Aramada Çözülen / Toplam Tekil Müşteri) × 100", defaultVal: "Hedef > %80", required: false, description: "Yüksek FCR hem müşteri memnuniyetini artırır hem tekrar eden gereksiz çağrı maliyetini düşürür." },
@@ -640,7 +650,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Kuyrukta terk edilen veya cevapsız kalan çağrıları, kimin geri dönüş yaptığını ve hangi aramaların hâlâ beklediğini takip etmenizi sağlar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-kacan-cagri.jpg", caption: "Kaçan Çağrı Analizi — Cevapsız çağrılar, geri dönüş durumu, sahiplenen temsilci ve bekleyen liste", routeHint: "Çağrı Raporları & Analiz → Kaçan Çağrı Analizi" }
+      { src: "/screenshots/reports/rapor-kacan-cagri.jpg", caption: "Kaçan Çağrı Analizi — Cevapsız çağrılar, geri dönüş durumu, sahiplenen temsilci ve bekleyen liste", routeHint: "Çağrı Raporları & Analiz → Kaçan Çağrı Analizi" },
+      { src: "/screenshots/reports/charts/rapor-kacan-cagri-grafik.jpg", caption: "Kaçan Çağrı Analizi — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Kaçan Çağrı Analizi → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Toplam Kaçan / Geri Aranan / Henüz Dönülmeyen", type: "Adet & %", defaultVal: "Otomatik Eşleşme", required: false, description: "Bir numara sonradan dış aramayla arandıysa veya müşteri tekrar bağlandıysa otomatik 'Geri Arandı' işaretlenir." },
@@ -677,7 +688,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Temsilcilerin gün içinde saat kaçta giriş yaptığını, ne kadar süre görüşmede, müsait veya molada kaldığını renkli zaman çizelgesinde gösterir.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-temsilci-kronolojisi.jpg", caption: "Temsilci Kronolojisi — Renkli gün içi Gantt zaman çizelgesi ve saniye bazlı durum değişimi takibi", routeHint: "Çağrı Raporları & Analiz → Temsilci Kronolojisi" }
+      { src: "/screenshots/reports/rapor-temsilci-kronolojisi.jpg", caption: "Temsilci Kronolojisi — Renkli gün içi Gantt zaman çizelgesi ve saniye bazlı durum değişimi takibi", routeHint: "Çağrı Raporları & Analiz → Temsilci Kronolojisi" },
+      { src: "/screenshots/reports/charts/rapor-temsilci-kronolojisi-grafik.jpg", caption: "Temsilci Kronolojisi — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Temsilci Kronolojisi → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Renkli Gün İçi Gantt Şeridi", type: "Yeşil (Müsait) / Mavi (Görüşme) / Turuncu (Mola) / Gri (Çevrimdışı)", defaultVal: "Tarih Seçimli", required: false, description: "Tüm ekibin çalışma disiplinini ve vardiya boşluklarını tek bakışta görmenizi sağlar." },
@@ -751,7 +763,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Dış hatlarınızda gün içinde ulaşılan en yüksek eş zamanlı çağrı sayısını, ortalama doluluğu ve kanal yetersizliği riskini izler.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-hat-kapasite.jpg", caption: "Hat Kapasite Raporu — Trunk bazlı eşzamanlı kanal zirvesi ve kapasite kullanım grafiği", routeHint: "Çağrı Raporları & Analiz → Hat Kapasite Raporu" }
+      { src: "/screenshots/reports/rapor-hat-kapasite.jpg", caption: "Hat Kapasite Raporu — Trunk bazlı eşzamanlı kanal zirvesi ve kapasite kullanım grafiği", routeHint: "Çağrı Raporları & Analiz → Hat Kapasite Raporu" },
+      { src: "/screenshots/reports/charts/rapor-hat-kapasite-grafik.jpg", caption: "Hat Kapasite Raporu — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Hat Kapasite Raporu → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Maksimum Eşzamanlı Kanal (Peak) & Tanımlı Kapasite", type: "Kanal Adedi & %", defaultVal: "Trunk Bazlı", required: false, description: "30 kanallı bir SIP Trunk'ta zirve 28'e ulaştıysa yeni kanal paketi veya yedek Trunk gereksinimini erken bildirir." },
@@ -788,7 +801,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Sahip olduğunuz her bir dış telefon numarasına (0850, 0212, kampanya hatları vb.) gelen çağrı sayısını, cevaplama oranını ve konuşma süresini karşılaştırır.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-did.jpg", caption: "DID Raporu — Her şirket hattının gelen çağrı adedi, cevaplama oranı ve kaçan çağrı kıyaslaması", routeHint: "Çağrı Raporları & Analiz → DID Raporu" }
+      { src: "/screenshots/reports/rapor-did.jpg", caption: "DID Raporu — Her şirket hattının gelen çağrı adedi, cevaplama oranı ve kaçan çağrı kıyaslaması", routeHint: "Çağrı Raporları & Analiz → DID Raporu" },
+      { src: "/screenshots/reports/charts/rapor-did-grafik.jpg", caption: "DID Raporu — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → DID Raporu → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Aranan DID Numarası & Kural Açıklaması", type: "E.164 / 0850 / Coğrafi", defaultVal: "Gelen Kural Eşleşmeli", required: false, description: "Farklı şubeler, markalar veya reklam kampanyaları için ayrılan numaraları ayrı satırlarda ölçer." },
@@ -825,7 +839,8 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Dış hatlarda tanımlı aylık dakika paketlerinizin fatura dönemine ve ücretlendirme periyoduna göre ne kadar kullanıldığını ve kalan dakikanızı takip eder.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-operator-dakika.jpg", caption: "Operatör Dakika & Paket — Aylık dakika kotası, kullanılan/kalan dakika yüzdesi ve fatura yenilenme günü", routeHint: "Çağrı Raporları & Analiz → Operatör Dakika & Paket" }
+      { src: "/screenshots/reports/rapor-operator-dakika.jpg", caption: "Operatör Dakika & Paket — Aylık dakika kotası, kullanılan/kalan dakika yüzdesi ve fatura yenilenme günü", routeHint: "Çağrı Raporları & Analiz → Operatör Dakika & Paket" },
+      { src: "/screenshots/reports/charts/rapor-operator-dakika-grafik.jpg", caption: "Operatör Dakika & Paket — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Operatör Dakika & Paket → Grafik Görünümü" }
     ],
     fieldTable: [
       { field: "Tanımlı Aylık Paket / Kullanılan / Kalan Dakika (%)", type: "İlerleme Çubuğu", defaultVal: "Dış Hat → Dakika Paketi", required: false, description: "Paket %85'e yaklaştığında sürpriz aşım faturası gelmeden önce yedek ekonomik hatta geçiş yapmanızı sağlar." },

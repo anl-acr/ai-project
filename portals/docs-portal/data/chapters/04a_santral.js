@@ -240,7 +240,9 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     readMinutes: 9,
     summary:
       "Çağrı merkezi kuyruğu kurmadan Satış, Muhasebe veya Resepsiyon gibi ofis gruplarını tek numara altında toplamanızı ve belirlediğiniz sırada çaldırmanızı sağlar.",
-    screenshots: [],
+    screenshots: [
+      { src: "/screenshots/calma-gruplari.jpg", caption: "Çalma Grupları — Eş zamanlı (Hepsi Birlikte), sıralı (Hunt) ve dairesel dağıtım stratejili grup listesi", routeHint: "IP Santral (PBX) → Çalma Grupları" }
+    ],
     fieldTable: [
       { field: "Grup Adı & Grup Numarası", type: "Metin + Dahili (600+)", defaultVal: "600, 601...", required: true, description: "İç dahililerden aranabilen veya dış hat / IVR yönlendirmesi yapılabilen benzersiz çalma grubu numarası." },
       { field: "Çalma Stratejisi", type: "Hepsi Birlikte (ringall) / Dairesel (roundrobin) / Sıralı (hunt) / Hafızalı Sıralı (memoryhunt)", defaultVal: "ringall", required: true, description: "Hepsi Birlikte (ringall): Gruptaki tüm dahililer aynı anda çalar. Dairesel (roundrobin): Bir önceki çağrıda kaldığı aboneden devam ederek tek tek adil dağıtır. Sıralı (hunt): Her çağrıda 1. sıradan başlayarak tek tek sırayla çaldırır. Hafızalı Sıralı (memoryhunt): Önce 1. üyeyi, açılmazsa 1+2'yi, sonra 1+2+3'ü kümülatif ekleyerek çaldırır." },
