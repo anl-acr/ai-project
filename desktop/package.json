@@ -1,6 +1,6 @@
 {
   "name": "runa-desktop",
-  "version": "2.9.4",
+  "version": "2.9.5",
   "description": "Runa — macOS & Windows Çağrı Merkezi Temsilci Masaüstü Uygulaması",
   "main": "src/main.js",
   "author": "Runa Communication Systems",

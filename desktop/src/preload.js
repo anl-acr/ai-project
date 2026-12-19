@@ -342,7 +342,7 @@ contextBridge.exposeInMainWorld("aidaDesktop", {
   isDesktop: true,
   platform: process.platform,
   appName: (bootState && bootState.appName) || "Runa",
-  version: (bootState && bootState.version) || "2.9.4",
+  version: (bootState && bootState.version) || "2.9.5",
 
   getConfigSync: () => {
     try {
