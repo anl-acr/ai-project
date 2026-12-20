@@ -448,12 +448,15 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
     const rawMaxLicensed =
       licenseStatus?.limits?.max_users ??
       licenseStatus?.limits?.users ??
-      systemInfo?.license?.max_users ??
       systemInfo?.device?.max_extensions ??
+      systemInfo?.license?.max_users ??
       0;
     const maxLicensed = Number(rawMaxLicensed) || 0;
+    // Note: license.is_unlimited indicates perpetual license duration (no expiry date), NOT unlimited subscriber quota.
+    // Subscriber quota is unlimited only when maxLicensed >= 9999 (or unset while license is unlimited).
     const isUnlimited =
-      Boolean(systemInfo?.license?.is_unlimited || licenseStatus?.is_unlimited) || maxLicensed >= 9999;
+      maxLicensed >= 9999 ||
+      (maxLicensed <= 0 && Boolean(systemInfo?.license?.is_unlimited || licenseStatus?.is_unlimited));
     const remainingLicensed = !isUnlimited && maxLicensed > 0 ? Math.max(0, maxLicensed - total) : 0;
     const quotaPct = !isUnlimited && maxLicensed > 0 ? Math.min(100, Math.round((total / maxLicensed) * 100)) : activePct;
 
