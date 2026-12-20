@@ -223,6 +223,12 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
   const wan = net?.wan || {};
   const nat = net?.nat || {};
   const lic = data?.license || {};
+  const ssl = data?.ssl || {};
+  const sslPrimary = ssl?.primary || null;
+  const sslDaysLeft = sslPrimary?.days_left;
+  const isSslExpired = Boolean(sslPrimary && (sslPrimary.status === "expired" || (sslDaysLeft !== null && sslDaysLeft !== undefined && Number(sslDaysLeft) < 0)));
+  const isSslCritical = Boolean(sslPrimary && !isSslExpired && (sslPrimary.status === "critical" || (sslDaysLeft !== null && sslDaysLeft !== undefined && Number(sslDaysLeft) <= 14)));
+  const isSslWarning = Boolean(sslPrimary && !isSslExpired && !isSslCritical && (sslPrimary.status === "warning" || ssl?.needs_asterisk_sync || (sslDaysLeft !== null && sslDaysLeft !== undefined && Number(sslDaysLeft) <= 30)));
 
   const liveUptime = data ? formatUptime((dev.uptime_seconds || 0) + liveTickSec) : "-";
   const liveTime = data
@@ -456,6 +462,100 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
                     <Key size={13} />
                     <span>Lisans Yönetimi & Anahtar Yenile</span>
                   </button>
+                )}
+              </div>
+
+              {/* 1.5 SSL SERTİFİKASI & GEÇERLİLİK KARTI */}
+              <div
+                className={`p-4 rounded-2xl border space-y-2.5 ${
+                  isSslExpired || isSslCritical
+                    ? "bg-rose-50/70 dark:bg-rose-950/25 border-rose-200 dark:border-rose-900/50"
+                    : isSslWarning
+                    ? "bg-amber-50/70 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/50"
+                    : "bg-slate-50/80 dark:bg-slate-950/50 border-slate-200/80 dark:border-slate-800"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    {isSslExpired || isSslCritical ? (
+                      <ShieldAlert size={16} className="text-rose-600 dark:text-rose-400 shrink-0" />
+                    ) : isSslWarning ? (
+                      <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                    ) : sslPrimary ? (
+                      <ShieldCheck size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    ) : (
+                      <Shield size={16} className="text-slate-400 shrink-0" />
+                    )}
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      SSL Sertifikası (HTTPS / WebPhone)
+                    </span>
+                  </div>
+
+                  <span
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border shrink-0 ${
+                      !sslPrimary
+                        ? "bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700"
+                        : isSslExpired || isSslCritical
+                        ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                        : isSslWarning
+                        ? "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30"
+                        : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                    }`}
+                  >
+                    {!sslPrimary
+                      ? "Bulunamadı"
+                      : isSslExpired
+                      ? "Süresi Doldu"
+                      : `${sslDaysLeft ?? "-"} gün kaldı`}
+                  </span>
+                </div>
+
+                {sslPrimary ? (
+                  <div>
+                    <Row label="Alan Adı (CN)" value={sslPrimary.common_name} mono copyKey="ssl_cn" />
+                    <Row label="Veren Kurum" value={sslPrimary.issuer} />
+                    <Row
+                      label="Geçerlilik Bitiş Tarihi"
+                      value={sslPrimary.not_after_tr}
+                      mono
+                      valueClass={
+                        isSslExpired || isSslCritical
+                          ? "text-rose-600 dark:text-rose-400 font-extrabold"
+                          : isSslWarning
+                          ? "text-amber-700 dark:text-amber-400 font-extrabold"
+                          : undefined
+                      }
+                    />
+                    <Row
+                      label="Kalan Süre"
+                      value={
+                        isSslExpired
+                          ? `${Math.abs(Number(sslDaysLeft || 0))} gün önce doldu`
+                          : `${sslDaysLeft ?? "-"} gün${ssl?.auto_renew_enabled ? " (Otomatik Yenileme Aktif)" : ""}`
+                      }
+                      valueClass={
+                        isSslExpired || isSslCritical
+                          ? "text-rose-600 dark:text-rose-400 font-extrabold"
+                          : isSslWarning
+                          ? "text-amber-700 dark:text-amber-400 font-extrabold"
+                          : "text-emerald-700 dark:text-emerald-400 font-extrabold"
+                      }
+                    />
+                    {ssl?.needs_asterisk_sync && (
+                      <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 pt-2">
+                        ⚠️ {ssl.sync_warning}
+                      </p>
+                    )}
+                    {(isSslExpired || isSslCritical) && (
+                      <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 pt-2">
+                        ⚠️ Sertifika süresi dolduğunda Web Telefon (WSS), masaüstü ve mobil uygulamalar bağlanamaz.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Sunucuda aktif SSL sertifikası tespit edilemedi. Ayarlar &gt; SSL Sertifikaları bölümünden yükleyebilirsiniz.
+                  </p>
                 )}
               </div>
 

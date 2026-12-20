@@ -4673,7 +4673,357 @@ async def get_system_overview(request: Request):
             "allowed_features_is_all": "*" in allowed_features,
             "allowed_features_count": len(allowed_features),
         },
+        "ssl": _inspect_system_ssl_certificates(),
     }
+
+
+def _parse_x509_pem_cert(cert_path: str, source_key: str = "system", source_label: str = "Sistem Sertifikası") -> Optional[dict]:
+    """Parses a PEM/CRT X.509 certificate file using OpenSSL CLI (zero external Python deps)."""
+    if not cert_path or not os.path.isfile(cert_path):
+        return None
+    try:
+        real_path = os.path.realpath(cert_path)
+        res = subprocess.run(
+            [
+                "openssl", "x509", "-in", real_path, "-noout",
+                "-subject", "-issuer", "-dates", "-serial", "-fingerprint", "-sha256",
+                "-ext", "subjectAltName",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=3.0,
+        )
+        if res.returncode != 0:
+            # Retry without -ext subjectAltName (older OpenSSL or certs without SAN)
+            res = subprocess.run(
+                ["openssl", "x509", "-in", real_path, "-noout", "-subject", "-issuer", "-dates", "-serial", "-fingerprint", "-sha256"],
+                capture_output=True,
+                text=True,
+                timeout=3.0,
+            )
+            if res.returncode != 0:
+                return None
+
+        out = res.stdout or ""
+        common_name = ""
+        issuer_cn = ""
+        issuer_org = ""
+        subject_raw = ""
+        issuer_raw = ""
+        not_before_str = ""
+        not_after_str = ""
+        serial_num = ""
+        fingerprint = ""
+        san_domains: list[str] = []
+
+        for line in out.splitlines():
+            s = line.strip()
+            if s.startswith("subject="):
+                subject_raw = s[len("subject="):].strip()
+                m_cn = re.search(r"CN\s*=\s*([^,/\n]+)", subject_raw)
+                if m_cn:
+                    common_name = m_cn.group(1).strip()
+            elif s.startswith("issuer="):
+                issuer_raw = s[len("issuer="):].strip()
+                m_o = re.search(r"(?:^|[,/\s])O\s*=\s*([^,/\n]+)", issuer_raw)
+                m_cn = re.search(r"(?:^|[,/\s])CN\s*=\s*([^,/\n]+)", issuer_raw)
+                if m_o:
+                    issuer_org = m_o.group(1).strip()
+                if m_cn:
+                    issuer_cn = m_cn.group(1).strip()
+            elif s.startswith("notBefore="):
+                not_before_str = s[len("notBefore="):].strip()
+            elif s.startswith("notAfter="):
+                not_after_str = s[len("notAfter="):].strip()
+            elif s.startswith("serial="):
+                serial_num = s[len("serial="):].strip()
+            elif "Fingerprint=" in s:
+                fingerprint = s.split("Fingerprint=", 1)[1].strip()
+            elif "DNS:" in s:
+                for m_dns in re.findall(r"DNS:([^,\s]+)", s):
+                    if m_dns not in san_domains:
+                        san_domains.append(m_dns)
+
+        def _parse_openssl_dt(val: str):
+            if not val:
+                return None
+            clean_v = re.sub(r"\s+", " ", val.replace("GMT", "").strip())
+            for fmt in ("%b %d %H:%M:%S %Y", "%Y-%m-%d %H:%M:%S"):
+                try:
+                    return datetime.datetime.strptime(clean_v, fmt)
+                except Exception:
+                    continue
+            return None
+
+        nb_dt = _parse_openssl_dt(not_before_str)
+        na_dt = _parse_openssl_dt(not_after_str)
+        now_utc = datetime.datetime.utcnow()
+
+        days_left = None
+        hours_left = None
+        if na_dt is not None:
+            delta_sec = (na_dt - now_utc).total_seconds()
+            days_left = int(delta_sec // 86400)
+            hours_left = int(delta_sec // 3600)
+
+        is_self_signed = bool(subject_raw and issuer_raw and subject_raw == issuer_raw)
+        if issuer_org and issuer_cn and issuer_org.lower() not in issuer_cn.lower():
+            issuer_display = f"{issuer_org} ({issuer_cn})"
+        else:
+            issuer_display = issuer_org or issuer_cn or ("Self-Signed" if is_self_signed else "Bilinmiyor")
+
+        is_letsencrypt = "let's encrypt" in issuer_display.lower() or "letsencrypt" in cert_path.lower() or "isrg" in issuer_display.lower()
+
+        if days_left is None:
+            cert_status = "unknown"
+        elif days_left < 0:
+            cert_status = "expired"
+        elif days_left <= 14:
+            cert_status = "critical"
+        elif days_left <= 30:
+            cert_status = "warning"
+        else:
+            cert_status = "valid"
+
+        total_validity_days = None
+        if nb_dt and na_dt:
+            total_validity_days = max(1, int((na_dt - nb_dt).total_seconds() // 86400))
+
+        return {
+            "source_key": source_key,
+            "source_label": source_label,
+            "file_path": cert_path,
+            "real_path": real_path,
+            "common_name": common_name or (san_domains[0] if san_domains else "-"),
+            "san_domains": san_domains,
+            "issuer": issuer_display,
+            "is_self_signed": is_self_signed,
+            "is_letsencrypt": is_letsencrypt,
+            "not_before": nb_dt.strftime("%Y-%m-%dT%H:%M:%SZ") if nb_dt else "",
+            "not_after": na_dt.strftime("%Y-%m-%dT%H:%M:%SZ") if na_dt else "",
+            "not_before_tr": (nb_dt + datetime.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M") if nb_dt else "-",
+            "not_after_tr": (na_dt + datetime.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M") if na_dt else "-",
+            "days_left": days_left,
+            "hours_left": hours_left,
+            "total_validity_days": total_validity_days,
+            "status": cert_status,
+            "serial_number": serial_num,
+            "sha256_fingerprint": fingerprint,
+        }
+    except Exception:
+        return None
+
+
+def _find_best_letsencrypt_pair() -> tuple[Optional[str], Optional[str], Optional[str]]:
+    """Returns (domain_dir_name, fullchain_path, privkey_path) from /etc/letsencrypt/live if present."""
+    le_base = "/etc/letsencrypt/live"
+    if not os.path.isdir(le_base):
+        return (None, None, None)
+    candidates = []
+    try:
+        for entry in sorted(os.listdir(le_base)):
+            full_dir = os.path.join(le_base, entry)
+            if not os.path.isdir(full_dir):
+                continue
+            fc = os.path.join(full_dir, "fullchain.pem")
+            pk = os.path.join(full_dir, "privkey.pem")
+            if os.path.isfile(fc) and os.path.isfile(pk):
+                low = entry.lower()
+                score = 3 if ("nornia" in low or "aida" in low or "saphira" in low) else 1
+                mtime = os.path.getmtime(os.path.realpath(fc)) if os.path.exists(fc) else 0
+                candidates.append((score, mtime, entry, fc, pk))
+    except Exception:
+        pass
+    if not candidates:
+        return (None, None, None)
+    candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    _, _, dom, fc, pk = candidates[0]
+    return (dom, fc, pk)
+
+
+def _check_certbot_auto_renew() -> bool:
+    try:
+        r = subprocess.run(["systemctl", "is-active", "certbot.timer"], capture_output=True, text=True, timeout=1.5)
+        if r.returncode == 0 and "active" in (r.stdout or "").lower():
+            return True
+    except Exception:
+        pass
+    if os.path.isfile("/etc/cron.d/certbot"):
+        return True
+    return False
+
+
+def _inspect_system_ssl_certificates() -> dict:
+    """Inspects all active SSL certificates across Asterisk WSS/TLS, Let's Encrypt, Nginx, and custom uploads."""
+    settings_cur = load_settings()
+    ssl_mode = str((settings_cur.get("ssl") or {}).get("mode") or "auto").strip().lower()
+
+    certificates = []
+    asterisk_cert = None
+    web_cert = None
+    custom_cert = None
+    letsencrypt_cert = None
+
+    # 1. Asterisk Active Combined Cert (/etc/asterisk/keys/asterisk.pem)
+    ast_pem = "/etc/asterisk/keys/asterisk.pem"
+    if os.path.isfile(ast_pem):
+        parsed_ast = _parse_x509_pem_cert(ast_pem, "asterisk", "Asterisk WebRTC (WSS 8089) & SIP TLS")
+        if parsed_ast:
+            asterisk_cert = parsed_ast
+            certificates.append(parsed_ast)
+
+    # 2. Let's Encrypt Live Certs
+    le_dom, le_fc, _ = _find_best_letsencrypt_pair()
+    if le_fc:
+        parsed_le = _parse_x509_pem_cert(le_fc, "letsencrypt", f"Let's Encrypt (Otomatik • {le_dom})")
+        if parsed_le:
+            letsencrypt_cert = parsed_le
+            web_cert = parsed_le
+            certificates.append(parsed_le)
+
+    # 3. Custom Uploaded Cert in project asterisk_config/keys/asterisk.crt
+    custom_crt_path = os.path.join(os.getcwd(), "asterisk_config", "keys", "asterisk.crt")
+    if os.path.isfile(custom_crt_path):
+        parsed_cust = _parse_x509_pem_cert(custom_crt_path, "custom", "Özel Yüklenen Sertifika (Arayüz)")
+        if parsed_cust:
+            custom_cert = parsed_cust
+            certificates.append(parsed_cust)
+
+    # 4. Nginx active SSL cert (if not already matching Let's Encrypt real_path)
+    if web_cert is None:
+        for nginx_dir in ("/etc/nginx/sites-enabled", "/etc/nginx/conf.d"):
+            if not os.path.isdir(nginx_dir):
+                continue
+            try:
+                for fn in sorted(os.listdir(nginx_dir)):
+                    fp = os.path.join(nginx_dir, fn)
+                    if not os.path.isfile(fp):
+                        continue
+                    with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+                        txt = f.read()
+                    for m in re.findall(r"^\s*ssl_certificate\s+([^;\s]+)\s*;", txt, flags=re.MULTILINE):
+                        if os.path.isfile(m):
+                            parsed_ng = _parse_x509_pem_cert(m, "nginx", f"Nginx Web HTTPS ({fn})")
+                            if parsed_ng:
+                                web_cert = parsed_ng
+                                certificates.append(parsed_ng)
+                                break
+                    if web_cert:
+                        break
+            except Exception:
+                pass
+            if web_cert:
+                break
+
+    # Primary cert shown in summary & Info button: prefer Asterisk active cert (since it drives WebPhone), fallback to Web/LE, then Custom
+    primary = asterisk_cert or web_cert or custom_cert
+
+    # Check if Asterisk WSS cert is out-of-sync with newer Let's Encrypt cert
+    needs_asterisk_sync = False
+    sync_warning = ""
+    if letsencrypt_cert and ssl_mode != "custom":
+        if not asterisk_cert:
+            needs_asterisk_sync = True
+            sync_warning = "Let's Encrypt sertifikası mevcut ancak Asterisk (/etc/asterisk/keys/asterisk.pem) dosyası henüz oluşturulmamış."
+        elif (
+            letsencrypt_cert.get("serial_number")
+            and asterisk_cert.get("serial_number")
+            and letsencrypt_cert["serial_number"] != asterisk_cert["serial_number"]
+            and (letsencrypt_cert.get("days_left") or -999) > (asterisk_cert.get("days_left") or -999)
+        ):
+            needs_asterisk_sync = True
+            sync_warning = (
+                f"Web (Let's Encrypt) sertifikası yenilenmiş ({letsencrypt_cert.get('days_left')} gün kaldı), "
+                f"ancak Asterisk WebPhone sertifikası eski sürümde kalmış ({asterisk_cert.get('days_left')} gün kaldı). Senkronize etmeniz önerilir."
+            )
+
+    auto_renew = _check_certbot_auto_renew() if letsencrypt_cert else False
+
+    return {
+        "has_certificate": primary is not None,
+        "ssl_mode": ssl_mode,
+        "auto_renew_enabled": auto_renew,
+        "needs_asterisk_sync": needs_asterisk_sync,
+        "sync_warning": sync_warning,
+        "primary": primary,
+        "asterisk_cert": asterisk_cert,
+        "web_cert": web_cert,
+        "letsencrypt_cert": letsencrypt_cert,
+        "custom_cert": custom_cert,
+        "certificates": certificates,
+    }
+
+
+def _install_cert_pair_into_asterisk(cert_bytes: bytes, key_bytes: bytes, ca_bytes: Optional[bytes] = None) -> None:
+    """Writes combined PEM into /etc/asterisk/keys/asterisk.pem with proper permissions and reloads Asterisk HTTP/PJSIP."""
+    ast_keys_dir = "/etc/asterisk/keys"
+    if not os.path.exists("/etc/asterisk"):
+        return
+    os.makedirs(ast_keys_dir, exist_ok=True)
+    try:
+        os.chmod(ast_keys_dir, 0o755)
+    except Exception:
+        pass
+
+    cert_txt = cert_bytes.decode("utf-8", errors="ignore").strip()
+    key_txt = key_bytes.decode("utf-8", errors="ignore").strip()
+    ca_txt = ca_bytes.decode("utf-8", errors="ignore").strip() if ca_bytes else ""
+
+    fullchain_txt = (cert_txt + "\n" + ca_txt).strip() if ca_txt else cert_txt
+    combined_txt = fullchain_txt + "\n" + key_txt + "\n"
+
+    ast_fc = os.path.join(ast_keys_dir, "webphone_fullchain.pem")
+    ast_pk = os.path.join(ast_keys_dir, "webphone_privkey.pem")
+    ast_combined = os.path.join(ast_keys_dir, "asterisk.pem")
+
+    with open(ast_fc, "w", encoding="utf-8") as f:
+        f.write(fullchain_txt + "\n")
+    with open(ast_pk, "w", encoding="utf-8") as f:
+        f.write(key_txt + "\n")
+    with open(ast_combined, "w", encoding="utf-8") as f:
+        f.write(combined_txt)
+
+    for p in (ast_fc, ast_pk, ast_combined):
+        try:
+            os.chmod(p, 0o644)
+        except Exception:
+            pass
+    try:
+        subprocess.run(["chown", "-R", "asterisk:asterisk", ast_keys_dir], check=False, capture_output=True, timeout=2.0)
+    except Exception:
+        pass
+
+
+@app.get("/api/settings/ssl")
+async def get_ssl_certificates_status():
+    """Returns active SSL certificates on the host (Asterisk WSS/TLS, Let's Encrypt, Nginx, Custom) with expiry details."""
+    return _inspect_system_ssl_certificates()
+
+
+@app.post("/api/settings/ssl/sync-letsencrypt")
+async def sync_letsencrypt_to_asterisk():
+    """Copies the active Let's Encrypt certificate into /etc/asterisk/keys/asterisk.pem and reloads Asterisk HTTP/WSS + PJSIP."""
+    dom, le_fc, le_pk = _find_best_letsencrypt_pair()
+    if not le_fc or not le_pk:
+        raise HTTPException(status_code=404, detail="Sunucuda /etc/letsencrypt/live altında aktif Let's Encrypt sertifikası bulunamadı.")
+    try:
+        with open(os.path.realpath(le_fc), "rb") as f1, open(os.path.realpath(le_pk), "rb") as f2:
+            fc_bytes = f1.read()
+            pk_bytes = f2.read()
+        _install_cert_pair_into_asterisk(fc_bytes, pk_bytes, None)
+        s = load_settings()
+        s["ssl"] = {**(s.get("ssl") or {}), "mode": "letsencrypt", "domain": dom, "synced_at": datetime.datetime.utcnow().isoformat() + "Z"}
+        save_settings(s)
+        run_pjsip_reload()
+        return {
+            "status": "success",
+            "message": f"Let's Encrypt sertifikası ({dom}) Asterisk WebPhone/TLS servisine senkronize edildi ve yeniden yüklendi.",
+            "ssl": _inspect_system_ssl_certificates(),
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Let's Encrypt senkronizasyonu başarısız: {str(e)}")
 
 
 @app.post("/api/settings/ssl")
@@ -4682,7 +5032,37 @@ async def upload_ssl_certificates(
     key: UploadFile = File(...),
     ca: Optional[UploadFile] = File(None)
 ):
+    import tempfile
     try:
+        cert_bytes = await cert.read()
+        key_bytes = await key.read()
+        ca_bytes = await ca.read() if ca else None
+
+        cert_str = cert_bytes.decode("utf-8", errors="ignore")
+        key_str = key_bytes.decode("utf-8", errors="ignore")
+
+        if "BEGIN CERTIFICATE" not in cert_str:
+            raise HTTPException(status_code=400, detail="Yüklenen sertifika dosyası geçerli bir PEM/CRT sertifikası değil ('BEGIN CERTIFICATE' bulunamadı).")
+        if "PRIVATE KEY" not in key_str:
+            raise HTTPException(status_code=400, detail="Yüklenen özel anahtar dosyası geçerli bir PEM Private Key değil ('PRIVATE KEY' bulunamadı).")
+
+        # Validate certificate & private key match using OpenSSL before touching production files
+        with tempfile.TemporaryDirectory() as tmpd:
+            tmp_c = os.path.join(tmpd, "c.pem")
+            tmp_k = os.path.join(tmpd, "k.pem")
+            with open(tmp_c, "wb") as f:
+                f.write(cert_bytes)
+            with open(tmp_k, "wb") as f:
+                f.write(key_bytes)
+            r_c = subprocess.run(["openssl", "x509", "-in", tmp_c, "-pubkey", "-noout"], capture_output=True, text=True, timeout=3.0)
+            if r_c.returncode != 0:
+                raise HTTPException(status_code=400, detail="Sertifika dosyası OpenSSL tarafından doğrulanamadı. Bozuk veya desteklenmeyen format.")
+            r_k = subprocess.run(["openssl", "pkey", "-in", tmp_k, "-pubout"], capture_output=True, text=True, timeout=3.0)
+            if r_k.returncode != 0:
+                raise HTTPException(status_code=400, detail="Özel anahtar (Private Key) dosyası OpenSSL tarafından doğrulanamadı veya şifreli.")
+            if (r_c.stdout or "").strip() != (r_k.stdout or "").strip():
+                raise HTTPException(status_code=400, detail="Yüklenen sertifika (.crt) ile özel anahtar (.key) birbirleriyle eşleşmiyor!")
+
         keys_dir = os.path.join(os.getcwd(), "asterisk_config", "keys")
         os.makedirs(keys_dir, exist_ok=True)
         
@@ -4691,16 +5071,36 @@ async def upload_ssl_certificates(
         ca_path = os.path.join(keys_dir, "ca.crt")
         
         with open(cert_path, "wb") as f:
-            f.write(await cert.read())
+            f.write(cert_bytes)
             
         with open(key_path, "wb") as f:
-            f.write(await key.read())
+            f.write(key_bytes)
             
-        if ca:
+        if ca_bytes:
             with open(ca_path, "wb") as f:
-                f.write(await ca.read())
-                
-        return {"status": "success", "message": "SSL sertifikaları başarıyla yüklendi."}
+                f.write(ca_bytes)
+        elif os.path.isfile(ca_path):
+            try:
+                os.remove(ca_path)
+            except Exception:
+                pass
+
+        # Deploy combined PEM into /etc/asterisk/keys/asterisk.pem & reload Asterisk HTTP/WSS + PJSIP
+        _install_cert_pair_into_asterisk(cert_bytes, key_bytes, ca_bytes)
+
+        s = load_settings()
+        s["ssl"] = {**(s.get("ssl") or {}), "mode": "custom", "uploaded_at": datetime.datetime.utcnow().isoformat() + "Z"}
+        save_settings(s)
+
+        run_pjsip_reload()
+
+        return {
+            "status": "success",
+            "message": "SSL sertifikaları doğrulandı, Asterisk WebRTC/TLS servisine uygulandı ve yeniden yüklendi.",
+            "ssl": _inspect_system_ssl_certificates(),
+        }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Sertifikalar yüklenirken hata oluştu: {str(e)}")
 
@@ -5547,37 +5947,25 @@ def regenerate_pjsip_custom_conf(background_tasks: Optional[BackgroundTasks] = N
                 pass
             target_cert = None
             target_key = None
-            letsencrypt_base = "/etc/letsencrypt/live"
-            if os.path.exists(letsencrypt_base):
+            ssl_mode_cur = str((settings.get("ssl") or {}).get("mode") or "auto").strip().lower()
+            custom_c = os.path.join(os.getcwd(), "asterisk_config", "keys", "asterisk.crt")
+            custom_k = os.path.join(os.getcwd(), "asterisk_config", "keys", "asterisk.key")
+            custom_ca = os.path.join(os.getcwd(), "asterisk_config", "keys", "ca.crt")
+            if ssl_mode_cur == "custom" and os.path.isfile(custom_c) and os.path.isfile(custom_k):
                 try:
-                    candidates = []
-                    for root, dirs, files in os.walk(letsencrypt_base):
-                        if "fullchain.pem" in files and "privkey.pem" in files:
-                            fc_p = os.path.join(root, "fullchain.pem")
-                            pk_p = os.path.join(root, "privkey.pem")
-                            score = 2 if ("aida" in root.lower() or "saphira" in root.lower()) else 1
-                            candidates.append((score, fc_p, pk_p))
-                    if candidates:
-                        candidates.sort(key=lambda x: x[0], reverse=True)
-                        target_cert = candidates[0][1]
-                        target_key = candidates[0][2]
-                except Exception:
-                    pass
-            if target_cert and target_key:
-                try:
-                    ast_fc = os.path.join(ast_keys_dir, "webphone_fullchain.pem")
-                    ast_pk = os.path.join(ast_keys_dir, "webphone_privkey.pem")
-                    ast_combined = os.path.join(ast_keys_dir, "asterisk.pem")
-                    shutil.copy2(os.path.realpath(target_cert), ast_fc)
-                    shutil.copy2(os.path.realpath(target_key), ast_pk)
-                    with open(ast_fc, "r") as f1, open(ast_pk, "r") as f2, open(ast_combined, "w") as fout:
-                        fout.write(f1.read().strip() + "\n" + f2.read().strip() + "\n")
-                    os.chmod(ast_fc, 0o644)
-                    os.chmod(ast_pk, 0o644)
-                    os.chmod(ast_combined, 0o644)
-                    subprocess.run(["chown", "-R", "asterisk:asterisk", ast_keys_dir], check=False, capture_output=True, timeout=2.0)
-                except Exception as e_ssl_pre:
-                    print(f"[Asterisk Config] SSL birleştirme uyarısı: {e_ssl_pre}")
+                    with open(custom_c, "rb") as f1, open(custom_k, "rb") as f2:
+                        ca_b = open(custom_ca, "rb").read() if os.path.isfile(custom_ca) else None
+                        _install_cert_pair_into_asterisk(f1.read(), f2.read(), ca_b)
+                except Exception as e_ssl_cust:
+                    print(f"[Asterisk Config] Özel SSL birleştirme uyarısı: {e_ssl_cust}")
+            else:
+                _, target_cert, target_key = _find_best_letsencrypt_pair()
+                if target_cert and target_key:
+                    try:
+                        with open(os.path.realpath(target_cert), "rb") as f1, open(os.path.realpath(target_key), "rb") as f2:
+                            _install_cert_pair_into_asterisk(f1.read(), f2.read(), None)
+                    except Exception as e_ssl_pre:
+                        print(f"[Asterisk Config] SSL birleştirme uyarısı: {e_ssl_pre}")
         except Exception:
             pass
 
