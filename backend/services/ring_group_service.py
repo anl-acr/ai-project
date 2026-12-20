@@ -39,10 +39,41 @@ STRATEGY_LABELS_TR = {
 _ROUND_ROBIN_POINTERS: Dict[str, int] = {}
 
 
-def normalize_ring_group_members(raw_members: Any, users_list: Optional[List[dict]] = None) -> List[Dict[str, Any]]:
+def _resolve_subscriber_group_extensions(
+    grp_obj: Optional[dict],
+    users_list: Optional[List[dict]] = None,
+) -> List[str]:
+    """Resolves ordered numeric extensions belonging to a subscriber group."""
+    if not isinstance(grp_obj, dict):
+        return []
+    users = [u for u in (users_list or []) if isinstance(u, dict)]
+    by_id = {str(u.get("id") or "").strip(): u for u in users if u.get("id") is not None}
+    by_ext = {str(u.get("extension") or "").strip(): u for u in users if u.get("extension")}
+    raw_items = grp_obj.get("extensions") or grp_obj.get("members") or []
+    if not isinstance(raw_items, list):
+        return []
+    resolved: List[str] = []
+    for tok in raw_items:
+        s = str(tok or "").strip()
+        if not s:
+            continue
+        u_obj = by_ext.get(s) or by_id.get(s)
+        ext_val = str(u_obj.get("extension") or "").strip() if u_obj else s
+        ext_clean = re.sub(r"[^0-9]", "", ext_val)
+        if ext_clean and ext_clean not in resolved:
+            resolved.append(ext_clean)
+    return resolved
+
+
+def normalize_ring_group_members(
+    raw_members: Any,
+    users_list: Optional[List[dict]] = None,
+    subscriber_groups_list: Optional[List[dict]] = None,
+) -> List[Dict[str, Any]]:
     """
     Normalizes members list into ordered objects:
       [{"user_id": ..., "extension": "1001", "full_name": "...", "order": 1}, ...]
+    Also preserves linked Subscriber Group items (`user_id: "group_<id>"`, `is_subscriber_group: True`).
     Accepts either list of dicts (`queueMembers`/`members`) or list of extension/user_id strings.
     """
     if not isinstance(raw_members, list):
@@ -50,18 +81,30 @@ def normalize_ring_group_members(raw_members: Any, users_list: Optional[List[dic
     users = [u for u in (users_list or []) if isinstance(u, dict)]
     by_id = {str(u.get("id") or "").strip(): u for u in users if u.get("id") is not None}
     by_ext = {str(u.get("extension") or "").strip(): u for u in users if u.get("extension")}
+    sub_groups = [g for g in (subscriber_groups_list or []) if isinstance(g, dict)]
+    grp_by_id = {str(g.get("id") or "").strip(): g for g in sub_groups if g.get("id") is not None}
 
     out: List[Dict[str, Any]] = []
     seen_exts = set()
+    seen_groups = set()
     for idx, item in enumerate(raw_members):
         uid = ""
         ext = ""
         fname = ""
+        is_sub_grp = False
+        grp_id_raw = ""
         priority = idx + 1
         if isinstance(item, dict):
             uid = str(item.get("user_id") or item.get("id") or "").strip()
             ext = str(item.get("extension") or "").strip()
             fname = str(item.get("full_name") or item.get("name") or "").strip()
+            is_sub_grp = bool(item.get("is_subscriber_group")) or uid.startswith("group_") or ext.startswith("group_")
+            if is_sub_grp:
+                grp_id_raw = str(
+                    item.get("group_id")
+                    or (uid[len("group_"):] if uid.startswith("group_") else "")
+                    or (ext[len("group_"):] if ext.startswith("group_") else "")
+                ).strip()
             try:
                 priority = int(item.get("order") or item.get("priority") or (idx + 1))
             except Exception:
@@ -70,7 +113,12 @@ def normalize_ring_group_members(raw_members: Any, users_list: Optional[List[dic
             tok = str(item or "").strip()
             if not tok:
                 continue
-            if tok in by_ext:
+            if tok.startswith("group_"):
+                is_sub_grp = True
+                grp_id_raw = tok[len("group_"):].strip()
+                uid = tok
+                ext = tok
+            elif tok in by_ext:
                 ext = tok
             elif tok in by_id:
                 uid = tok
@@ -78,6 +126,28 @@ def normalize_ring_group_members(raw_members: Any, users_list: Optional[List[dic
                 ext = tok
             else:
                 uid = tok
+
+        if is_sub_grp and grp_id_raw:
+            grp_key = f"group_{grp_id_raw}"
+            if grp_key in seen_groups:
+                continue
+            seen_groups.add(grp_key)
+            grp_obj = grp_by_id.get(grp_id_raw)
+            grp_name = (
+                str(grp_obj.get("name") or "").strip()
+                if grp_obj
+                else (fname or f"Abone Grubu #{grp_id_raw}")
+            )
+            out.append({
+                "user_id": grp_key,
+                "group_id": grp_obj.get("id") if grp_obj else (int(grp_id_raw) if grp_id_raw.isdigit() else grp_id_raw),
+                "extension": grp_key,
+                "full_name": grp_name,
+                "is_subscriber_group": True,
+                "order": priority,
+                "priority": priority,
+            })
+            continue
 
         u_obj = by_ext.get(ext) or by_id.get(uid)
         if u_obj:
@@ -102,7 +172,11 @@ def normalize_ring_group_members(raw_members: Any, users_list: Optional[List[dic
     return out
 
 
-def normalize_ring_group_dict(raw: dict, users_list: Optional[List[dict]] = None) -> Dict[str, Any]:
+def normalize_ring_group_dict(
+    raw: dict,
+    users_list: Optional[List[dict]] = None,
+    subscriber_groups_list: Optional[List[dict]] = None,
+) -> Dict[str, Any]:
     if not isinstance(raw, dict):
         return {}
     strat = str(raw.get("strategy") or "ringall").strip().lower()
@@ -124,7 +198,11 @@ def normalize_ring_group_dict(raw: dict, users_list: Optional[List[dict]] = None
     raw_m = raw.get("members")
     if raw_m is None:
         raw_m = raw.get("ringGroupMembers") or raw.get("queueMembers") or []
-    members_norm = normalize_ring_group_members(raw_m, users_list=users_list)
+    members_norm = normalize_ring_group_members(
+        raw_m,
+        users_list=users_list,
+        subscriber_groups_list=subscriber_groups_list,
+    )
 
     sups_raw = raw.get("supervisors") if isinstance(raw.get("supervisors"), list) else []
     supervisors = [str(s).strip() for s in sups_raw if str(s or "").strip()]
@@ -163,6 +241,8 @@ def normalize_ring_group_dict(raw: dict, users_list: Optional[List[dict]] = None
 def compute_ordered_member_sequence(
     rg: Dict[str, Any],
     advance_pointer: bool = True,
+    subscriber_groups_list: Optional[List[dict]] = None,
+    users_list: Optional[List[dict]] = None,
 ) -> List[str]:
     """
     Computes the ordered extension sequence for an incoming call to a Ring Group:
@@ -174,11 +254,44 @@ def compute_ordered_member_sequence(
       - random     : shuffled copy of configured extensions
     """
     members = rg.get("members") or []
+    sub_groups = [g for g in (subscriber_groups_list or []) if isinstance(g, dict)]
+    grp_by_id = {str(g.get("id") or "").strip(): g for g in sub_groups if g.get("id") is not None}
+
     exts: List[str] = []
+    # First add explicit numeric members in configured order, and expand any linked subscriber groups
+    deferred_group_ids: List[str] = []
     for m in members:
-        e = str(m.get("extension") if isinstance(m, dict) else m or "").strip()
-        if e and e not in exts:
+        if isinstance(m, dict):
+            uid = str(m.get("user_id") or m.get("id") or "").strip()
+            e = str(m.get("extension") or "").strip()
+            is_grp = bool(m.get("is_subscriber_group")) or uid.startswith("group_") or e.startswith("group_")
+            if is_grp:
+                gid = str(
+                    m.get("group_id")
+                    or (uid[len("group_"):] if uid.startswith("group_") else "")
+                    or (e[len("group_"):] if e.startswith("group_") else "")
+                ).strip()
+                if gid and gid not in deferred_group_ids:
+                    deferred_group_ids.append(gid)
+                continue
+        else:
+            e = str(m or "").strip()
+            if e.startswith("group_"):
+                gid = e[len("group_"):].strip()
+                if gid and gid not in deferred_group_ids:
+                    deferred_group_ids.append(gid)
+                continue
+        if e and e.isdigit() and e not in exts:
             exts.append(e)
+
+    # Dynamically expand any new members that belong to linked subscriber groups
+    for gid in deferred_group_ids:
+        grp_obj = grp_by_id.get(gid)
+        if grp_obj:
+            for g_ext in _resolve_subscriber_group_extensions(grp_obj, users_list=users_list):
+                if g_ext not in exts:
+                    exts.append(g_ext)
+
     if not exts:
         return []
 
@@ -294,7 +407,10 @@ def build_ring_group_report_payload(
             "name": str(rg.get("name") or f"Çalma Grubu {r_ext}"),
             "strategy": str(rg.get("strategy") or "ringall"),
             "strategy_label": STRATEGY_LABELS_TR.get(str(rg.get("strategy") or "ringall"), str(rg.get("strategy") or "ringall")),
-            "member_count": len(rg.get("members") or []),
+            "member_count": len([
+                m for m in (rg.get("members") or [])
+                if not (isinstance(m, dict) and (m.get("is_subscriber_group") or str(m.get("user_id") or m.get("extension") or "").startswith("group_")))
+            ]),
             "total_calls": 0,
             "answered_calls": 0,
             "missed_calls": 0,
@@ -352,7 +468,10 @@ def build_ring_group_report_payload(
                 "name": str(rg_meta.get("name") or f"Çalma Grubu {rg_ext}"),
                 "strategy": str(rg_meta.get("strategy") or "ringall"),
                 "strategy_label": STRATEGY_LABELS_TR.get(str(rg_meta.get("strategy") or "ringall"), "Çalma Grubu"),
-                "member_count": len(rg_meta.get("members") or []),
+                "member_count": len([
+                    m for m in (rg_meta.get("members") or [])
+                    if not (isinstance(m, dict) and (m.get("is_subscriber_group") or str(m.get("user_id") or m.get("extension") or "").startswith("group_")))
+                ]),
                 "total_calls": 0,
                 "answered_calls": 0,
                 "missed_calls": 0,

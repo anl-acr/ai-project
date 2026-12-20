@@ -181,6 +181,12 @@ export default function RingGroupsPanel({ userPermissions = [], hasQueuesLicense
               ) : (
                 paged.map((rg) => {
                   const mList = Array.isArray(rg.members) ? rg.members : [];
+                  const isGrpEntry = (m) =>
+                    Boolean(m?.is_subscriber_group) ||
+                    String(m?.user_id || "").startsWith("group_") ||
+                    String(m?.extension || "").startsWith("group_");
+                  const groupEntries = mList.filter(isGrpEntry);
+                  const humanEntries = mList.filter((m) => !isGrpEntry(m));
                   return (
                     <tr key={rg.id || rg.extension} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
                       <td className="py-3 px-4 font-mono font-extrabold text-slate-900 dark:text-white">
@@ -198,9 +204,18 @@ export default function RingGroupsPanel({ userPermissions = [], hasQueuesLicense
                       <td className="py-3 px-4">
                         <div className="flex flex-wrap items-center gap-1">
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                            <Users size={12} /> {mList.length} üye
+                            <Users size={12} /> {humanEntries.length} üye
                           </span>
-                          {mList.slice(0, 4).map((m) => (
+                          {groupEntries.map((g) => (
+                            <span
+                              key={g.user_id || g.extension}
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${lightBg} ${text} border ${border}`}
+                              title={`Abone Grubu: ${g.full_name}`}
+                            >
+                              {g.full_name}
+                            </span>
+                          ))}
+                          {humanEntries.slice(0, 4).map((m) => (
                             <span
                               key={m.extension}
                               className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px] text-slate-600 dark:text-slate-300"
@@ -208,8 +223,8 @@ export default function RingGroupsPanel({ userPermissions = [], hasQueuesLicense
                               {m.extension}
                             </span>
                           ))}
-                          {mList.length > 4 && (
-                            <span className="text-[10px] text-slate-400">+{mList.length - 4}</span>
+                          {humanEntries.length > 4 && (
+                            <span className="text-[10px] text-slate-400">+{humanEntries.length - 4}</span>
                           )}
                         </div>
                       </td>

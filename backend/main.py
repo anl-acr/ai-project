@@ -3364,7 +3364,13 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     rg_list = []
                     for rg_row in db_rgs:
                         rg_raw = {col.name: getattr(rg_row, col.name) for col in RingGroup.__table__.columns}
-                        rg_list.append(normalize_ring_group_dict(rg_raw, users_list=db.get("users", [])))
+                        rg_list.append(
+                            normalize_ring_group_dict(
+                                rg_raw,
+                                users_list=db.get("users", []),
+                                subscriber_groups_list=db.get("subscriber_groups", []),
+                            )
+                        )
                     db["ring_groups"] = rg_list
                 elif "ring_groups" not in db or not isinstance(db.get("ring_groups"), list):
                     db["ring_groups"] = []
@@ -80208,6 +80214,7 @@ async def save_agent_shifts_settings(
 async def _load_ring_groups_for_tenant(target_tenant: str, db: Optional[AsyncSession] = None) -> List[Dict[str, Any]]:
     from backend.services.ring_group_service import normalize_ring_group_dict
     users_list = settings_db.get("users", []) or []
+    sub_groups_list = settings_db.get("subscriber_groups", []) or []
     if db is not None:
         try:
             if target_tenant in ["all", "global"]:
@@ -80220,7 +80227,11 @@ async def _load_ring_groups_for_tenant(target_tenant: str, db: Optional[AsyncSes
             rows = res.scalars().all()
             if rows:
                 return [
-                    normalize_ring_group_dict({c.name: getattr(r, c.name) for c in r.__table__.columns}, users_list=users_list)
+                    normalize_ring_group_dict(
+                        {c.name: getattr(r, c.name) for c in r.__table__.columns},
+                        users_list=users_list,
+                        subscriber_groups_list=sub_groups_list,
+                    )
                     for r in rows
                 ]
         except Exception as e_rg:
@@ -80233,7 +80244,7 @@ async def _load_ring_groups_for_tenant(target_tenant: str, db: Optional[AsyncSes
             continue
         it_t = item.get("tenant_id")
         if target_tenant in ["all", "global"] or _tenant_owns_record(it_t, target_tenant):
-            out.append(normalize_ring_group_dict(item, users_list=users_list))
+            out.append(normalize_ring_group_dict(item, users_list=users_list, subscriber_groups_list=sub_groups_list))
     return out
 
 
@@ -80243,8 +80254,13 @@ async def _sync_ring_groups_cache_from_db(db: AsyncSession):
         res = await db.execute(select(RingGroup).order_by(RingGroup.id))
         rows = res.scalars().all()
         users_list = settings_db.get("users", []) or []
+        sub_groups_list = settings_db.get("subscriber_groups", []) or []
         settings_db["ring_groups"] = [
-            normalize_ring_group_dict({c.name: getattr(r, c.name) for c in r.__table__.columns}, users_list=users_list)
+            normalize_ring_group_dict(
+                {c.name: getattr(r, c.name) for c in r.__table__.columns},
+                users_list=users_list,
+                subscriber_groups_list=sub_groups_list,
+            )
             for r in rows
         ]
         save_settings(settings_db)
@@ -80277,7 +80293,12 @@ async def create_or_save_ring_group_endpoint(
         target_tenant = "tenant-default"
 
     users_list = settings_db.get("users", []) or []
-    norm = normalize_ring_group_dict({**payload, "tenant_id": target_tenant}, users_list=users_list)
+    sub_groups_list = settings_db.get("subscriber_groups", []) or []
+    norm = normalize_ring_group_dict(
+        {**payload, "tenant_id": target_tenant},
+        users_list=users_list,
+        subscriber_groups_list=sub_groups_list,
+    )
     if not norm["name"]:
         raise HTTPException(status_code=400, detail="Lütfen çalma grubu adını giriniz.")
     if not norm["extension"] or not norm["extension"].isdigit():
@@ -80329,7 +80350,11 @@ async def create_or_save_ring_group_endpoint(
                     setattr(db_row, k, norm[k])
         await db.commit()
         await db.refresh(db_row)
-        saved_obj = normalize_ring_group_dict({c.name: getattr(db_row, c.name) for c in db_row.__table__.columns}, users_list=users_list)
+        saved_obj = normalize_ring_group_dict(
+            {c.name: getattr(db_row, c.name) for c in db_row.__table__.columns},
+            users_list=users_list,
+            subscriber_groups_list=sub_groups_list,
+        )
         await _sync_ring_groups_cache_from_db(db)
     except HTTPException:
         raise
@@ -80453,7 +80478,8 @@ async def resolve_ring_group_dialplan(
         return "NONE"
 
     users_list = settings_db.get("users", []) or []
-    rg = normalize_ring_group_dict(matched_rg, users_list=users_list)
+    sub_groups_list = settings_db.get("subscriber_groups", []) or []
+    rg = normalize_ring_group_dict(matched_rg, users_list=users_list, subscriber_groups_list=sub_groups_list)
     rg_ext = rg["extension"]
     users_by_ext = {str(u.get("extension") or "").strip(): u for u in users_list if isinstance(u, dict) and u.get("extension")}
 
@@ -80474,7 +80500,12 @@ async def resolve_ring_group_dialplan(
             except Exception:
                 pass
 
-    ordered_exts = compute_ordered_member_sequence(rg, advance_pointer=True)
+    ordered_exts = compute_ordered_member_sequence(
+        rg,
+        advance_pointer=True,
+        subscriber_groups_list=sub_groups_list,
+        users_list=users_list,
+    )
     eligible_exts = filter_eligible_ring_group_members(
         ordered_exts=ordered_exts,
         skip_busy=bool(rg.get("skip_busy", True)),

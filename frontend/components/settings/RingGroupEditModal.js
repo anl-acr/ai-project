@@ -58,13 +58,15 @@ export default function RingGroupEditModal({
   hasQueuesLicense = true,
   hasAiLicense = true,
 }) {
-  const { bg, hover, text, border, ring, lightBg } = useTheme();
+  const { bg, hover, text, border, ring, lightBg, borderLight } = useTheme();
   const [activeTab, setActiveTab] = useState("general");
   const [memberView, setMemberView] = useState("members"); // 'members' | 'supervisors'
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const [allUsers, setAllUsers] = useState([]);
+  const [subscriberGroupsList, setSubscriberGroupsList] = useState([]);
+  const [systemRoles, setSystemRoles] = useState([]);
   const [allQueues, setAllQueues] = useState([]);
   const [announcementsList, setAnnouncementsList] = useState([]);
   const [callFlowsList, setCallFlowsList] = useState([]);
@@ -120,8 +122,10 @@ export default function RingGroupEditModal({
 
     const loadDeps = async () => {
       try {
-        const [uRes, aRes, cfRes, aiRes, qRes] = await Promise.all([
+        const [uRes, sgRes, rRes, aRes, cfRes, aiRes, qRes] = await Promise.all([
           tenantFetch(`${API_BASE}/api/settings/users`),
+          tenantFetch(`${API_BASE}/api/settings/subscriber_groups`),
+          tenantFetch(`${API_BASE}/api/settings/roles`),
           tenantFetch(`${API_BASE}/api/settings/announcements`),
           tenantFetch(`${API_BASE}/api/settings/call-flow/workflows`),
           tenantFetch(`${API_BASE}/api/settings/ai-agents`),
@@ -136,6 +140,14 @@ export default function RingGroupEditModal({
             return /^\d+$/.test(ext) && ext !== "9999" && uid !== "admin" && uid !== "9999" && uname !== "admin";
           });
           setAllUsers(list);
+        }
+        if (sgRes && sgRes.ok) {
+          const sgd = await sgRes.json();
+          setSubscriberGroupsList(Array.isArray(sgd) ? sgd : sgd?.subscriber_groups || sgd?.groups || []);
+        }
+        if (rRes && rRes.ok) {
+          const rd = await rRes.json();
+          setSystemRoles(Array.isArray(rd) ? rd : rd?.roles || []);
         }
         if (aRes && aRes.ok) {
           const ad = await aRes.json();
@@ -235,37 +247,137 @@ export default function RingGroupEditModal({
     }));
   };
 
-  const addMember = (u) => {
-    const ext = String(u.extension || "").trim();
-    if (!ext || members.some((m) => String(m.extension) === ext)) return;
-    setMembers((prev) => [
-      ...prev,
-      {
-        user_id: String(u.id || ext),
-        extension: ext,
-        full_name: u.full_name || u.username || `Dahili ${ext}`,
-        order: prev.length + 1,
-        priority: prev.length + 1,
-      },
-    ]);
+  const getRoleLabel = (roleCode) => {
+    const r = (systemRoles || []).find((x) => x.role_code === roleCode);
+    return r ? (r.name || r.role_name || roleCode) : (roleCode || "Kullanıcı");
   };
 
-  const removeMember = (ext) => {
+  const getGroupMemberUsers = (group, usersList = allUsers) => {
+    const rawExts = group?.extensions || group?.members || [];
+    const matched = [];
+    const seen = new Set();
+    (Array.isArray(rawExts) ? rawExts : []).forEach((val) => {
+      const u = (usersList || []).find(
+        (usr) => usr.id === val || String(usr.id) === String(val) || String(usr.extension) === String(val)
+      );
+      if (u && u.extension && !seen.has(String(u.extension))) {
+        seen.add(String(u.extension));
+        matched.push(u);
+      }
+    });
+    return matched;
+  };
+
+  const isSubGroupMember = (m) =>
+    Boolean(m?.is_subscriber_group) ||
+    String(m?.user_id || "").startsWith("group_") ||
+    String(m?.extension || "").startsWith("group_");
+
+  const getAvatarUrl = (avatar, displayName) =>
+    avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName || "U")}&background=random`;
+
+  const reindexMembers = (list) => list.map((m, i) => ({ ...m, order: i + 1, priority: i + 1 }));
+
+  const addMember = (item) => {
+    if (item?.is_subscriber_group) {
+      const grpKey = String(item.id || `group_${item.group_id}`);
+      const grpId = item.group_id ?? grpKey.replace("group_", "");
+      const grpObj = (subscriberGroupsList || []).find((g) => String(g.id) === String(grpId));
+      const groupUsers = item.memberUsers || (grpObj ? getGroupMemberUsers(grpObj, allUsers) : []);
+      setMembers((prev) => {
+        const next = [...prev];
+        if (!next.some((m) => isSubGroupMember(m) && (String(m.user_id) === grpKey || String(m.extension) === grpKey))) {
+          next.unshift({
+            user_id: grpKey,
+            group_id: grpId,
+            extension: grpKey,
+            full_name: item.full_name || grpObj?.name || `Abone Grubu #${grpId}`,
+            is_subscriber_group: true,
+          });
+        }
+        groupUsers.forEach((gu) => {
+          const gExt = String(gu.extension || "").trim();
+          if (gExt && !next.some((m) => !isSubGroupMember(m) && String(m.extension) === gExt)) {
+            next.push({
+              user_id: String(gu.id || gExt),
+              extension: gExt,
+              full_name: gu.full_name || gu.username || `Dahili ${gExt}`,
+            });
+          }
+        });
+        return reindexMembers(next);
+      });
+      return;
+    }
+
+    const ext = String(item?.extension || "").trim();
+    if (!ext || members.some((m) => !isSubGroupMember(m) && String(m.extension) === ext)) return;
     setMembers((prev) =>
-      prev
-        .filter((m) => String(m.extension) !== String(ext))
-        .map((m, i) => ({ ...m, order: i + 1, priority: i + 1 }))
+      reindexMembers([
+        ...prev,
+        {
+          user_id: String(item.id || ext),
+          extension: ext,
+          full_name: item.full_name || item.username || `Dahili ${ext}`,
+        },
+      ])
+    );
+  };
+
+  const removeMember = (memberItemOrExt) => {
+    const isObj = memberItemOrExt && typeof memberItemOrExt === "object";
+    const isGrp = isObj ? isSubGroupMember(memberItemOrExt) : String(memberItemOrExt || "").startsWith("group_");
+
+    if (isGrp) {
+      const grpKey = String(isObj ? (memberItemOrExt.user_id || memberItemOrExt.extension) : memberItemOrExt);
+      const grpId = grpKey.replace("group_", "");
+      const grpObj = (subscriberGroupsList || []).find((g) => String(g.id) === grpId);
+      const grpExts = new Set((grpObj ? getGroupMemberUsers(grpObj, allUsers) : []).map((u) => String(u.extension)));
+
+      setMembers((prev) => {
+        const remainingGroupKeys = prev
+          .filter((m) => isSubGroupMember(m))
+          .map((m) => String(m.user_id || m.extension))
+          .filter((k) => k !== grpKey);
+        const protectedExts = new Set();
+        remainingGroupKeys.forEach((rk) => {
+          const otherGid = rk.replace("group_", "");
+          const otherGrp = (subscriberGroupsList || []).find((g) => String(g.id) === otherGid);
+          if (otherGrp) {
+            getGroupMemberUsers(otherGrp, allUsers).forEach((u) => protectedExts.add(String(u.extension)));
+          }
+        });
+
+        const filtered = prev.filter((m) => {
+          if (isSubGroupMember(m)) {
+            return String(m.user_id || m.extension) !== grpKey;
+          }
+          const mExt = String(m.extension);
+          if (grpExts.has(mExt) && !protectedExts.has(mExt)) return false;
+          return true;
+        });
+        return reindexMembers(filtered);
+      });
+      return;
+    }
+
+    const extTarget = String(isObj ? memberItemOrExt.extension : memberItemOrExt);
+    setMembers((prev) =>
+      reindexMembers(prev.filter((m) => isSubGroupMember(m) || String(m.extension) !== extTarget))
     );
   };
 
   const moveMember = (index, delta) => {
     setMembers((prev) => {
-      const nextIdx = index + delta;
-      if (nextIdx < 0 || nextIdx >= prev.length) return prev;
+      let targetIdx = index + delta;
+      while (targetIdx >= 0 && targetIdx < prev.length && isSubGroupMember(prev[targetIdx])) {
+        targetIdx += delta;
+      }
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
       const copy = [...prev];
       const [moved] = copy.splice(index, 1);
-      copy.splice(nextIdx, 0, moved);
-      return copy.map((m, i) => ({ ...m, order: i + 1, priority: i + 1 }));
+      copy.splice(targetIdx, 0, moved);
+      return reindexMembers(copy);
     });
   };
 
@@ -345,33 +457,81 @@ export default function RingGroupEditModal({
     }
   };
 
-  const selectedExtSet = new Set(members.map((m) => String(m.extension)));
-  const availableMembers = allUsers.filter((u) => {
-    if (selectedExtSet.has(String(u.extension))) return false;
+  const selectedExtSet = new Set(members.filter((m) => !isSubGroupMember(m)).map((m) => String(m.extension)));
+  const selectedGroupKeySet = new Set(members.filter((m) => isSubGroupMember(m)).map((m) => String(m.user_id || m.extension)));
+  const humanMembersCount = members.filter((m) => !isSubGroupMember(m)).length;
+
+  const combinedAvailableMembers = [
+    ...(subscriberGroupsList || []).map((g) => {
+      const memberUsers = getGroupMemberUsers(g, allUsers);
+      return {
+        id: `group_${g.id}`,
+        group_id: g.id,
+        full_name: g.name,
+        extension: `Abone Grubu (${memberUsers.length} Abone)`,
+        role: "subscriber_group",
+        is_subscriber_group: true,
+        memberUsers,
+      };
+    }),
+    ...allUsers.map((u) => ({ ...u, is_subscriber_group: false })),
+  ];
+
+  const unassignedMembers = combinedAvailableMembers.filter((item) =>
+    item.is_subscriber_group
+      ? !selectedGroupKeySet.has(String(item.id))
+      : !selectedExtSet.has(String(item.extension))
+  );
+
+  const availableMembers = unassignedMembers.filter((u) => {
     if (!memberSearch.trim()) return true;
     const q = memberSearch.toLowerCase();
-    return String(u.full_name || "").toLowerCase().includes(q) || String(u.extension || "").includes(q);
+    return (
+      String(u.full_name || "").toLowerCase().includes(q) ||
+      String(u.extension || "").toLowerCase().includes(q) ||
+      (u.is_subscriber_group && "abone grubu".includes(q)) ||
+      (!u.is_subscriber_group && String(getRoleLabel(u.role) || "").toLowerCase().includes(q))
+    );
   });
+
   const filteredSelectedMembers = members.filter((m) => {
     if (!selectedMemberSearch.trim()) return true;
     const q = selectedMemberSearch.toLowerCase();
+    if (isSubGroupMember(m)) {
+      const gid = String(m.user_id || m.extension).replace("group_", "");
+      const gObj = (subscriberGroupsList || []).find((g) => String(g.id) === gid);
+      const gName = gObj ? String(gObj.name || "") : String(m.full_name || `Abone Grubu #${gid}`);
+      return gName.toLowerCase().includes(q) || "abone grubu".includes(q);
+    }
     return String(m.full_name || "").toLowerCase().includes(q) || String(m.extension || "").includes(q);
   });
 
   const supSet = new Set(supervisors.map(String));
-  const availableSups = allUsers.filter((u) => {
+  const eligibleSupsAll = allUsers.filter((u) => {
     const k = String(u.id || u.extension);
-    if (supSet.has(k) || supSet.has(String(u.extension))) return false;
+    return !supSet.has(k) && !supSet.has(String(u.extension));
+  });
+  const availableSups = eligibleSupsAll.filter((u) => {
     if (!supSearch.trim()) return true;
     const q = supSearch.toLowerCase();
-    return String(u.full_name || "").toLowerCase().includes(q) || String(u.extension || "").includes(q);
+    return (
+      String(u.full_name || "").toLowerCase().includes(q) ||
+      String(u.extension || "").includes(q) ||
+      String(getRoleLabel(u.role) || "").toLowerCase().includes(q)
+    );
   });
-  const selectedSups = allUsers.filter((u) => {
+  const selectedSupsAll = allUsers.filter((u) => {
     const k = String(u.id || u.extension);
-    if (!supSet.has(k) && !supSet.has(String(u.extension))) return false;
+    return supSet.has(k) || supSet.has(String(u.extension));
+  });
+  const selectedSups = selectedSupsAll.filter((u) => {
     if (!selectedSupSearch.trim()) return true;
     const q = selectedSupSearch.toLowerCase();
-    return String(u.full_name || "").toLowerCase().includes(q) || String(u.extension || "").includes(q);
+    return (
+      String(u.full_name || "").toLowerCase().includes(q) ||
+      String(u.extension || "").includes(q) ||
+      String(getRoleLabel(u.role) || "").toLowerCase().includes(q)
+    );
   });
 
   const activeStrategyInfo = RING_STRATEGIES.find((s) => s.value === formData.strategy) || RING_STRATEGIES[0];
@@ -432,9 +592,9 @@ export default function RingGroupEditModal({
               </button>
               <button type="button" onClick={() => setActiveTab("members")} className={tabBtnCls("members")}>
                 <Users size={16} /> Üyeler & Yöneticiler
-                {members.length > 0 && (
+                {humanMembersCount > 0 && (
                   <span className={`ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold ${lightBg} ${text}`}>
-                    {members.length}
+                    {humanMembersCount}
                   </span>
                 )}
               </button>
@@ -442,7 +602,13 @@ export default function RingGroupEditModal({
           </div>
 
           {/* Active Tab Content */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-5">
+          <div
+            className={
+              activeTab === "members"
+                ? "flex-1 flex flex-col min-h-0 overflow-hidden"
+                : "flex-1 overflow-y-auto p-6 space-y-5"
+            }
+          >
             {/* TAB 1: GENEL */}
             {activeTab === "general" && (
               <>
@@ -907,210 +1073,362 @@ export default function RingGroupEditModal({
               </div>
             )}
 
-            {/* TAB 4: ÜYELER & YÖNETİCİLER */}
+            {/* TAB 4: ÜYELER & YÖNETİCİLER (Kuyruk Üyeleri & Yöneticileri ile Birebir Tasarım) */}
             {activeTab === "members" && (
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div className="flex flex-col flex-1 min-h-0 h-full animate-in fade-in slide-in-from-bottom-2 duration-300">
+                {/* Sub-Tabs */}
+                <div className="flex flex-wrap items-center p-4 px-6 gap-2 bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800/60 shrink-0 sticky top-0 z-10 backdrop-blur-sm">
                   <button
                     type="button"
                     onClick={() => setMemberView("members")}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                    className={`px-4 py-1.5 text-xs font-bold rounded-full transition-all cursor-pointer ${
                       memberView === "members"
                         ? `${bg} text-white shadow-sm`
-                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                        : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-300 dark:hover:bg-slate-700"
                     }`}
                   >
-                    Grup Üyeleri ({members.length})
+                    Çalma Grubu Üyeleri (İnsan & Abone Grubu)
                   </button>
                   <button
                     type="button"
                     onClick={() => setMemberView("supervisors")}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    className={`px-4 py-1.5 text-xs font-bold rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
                       memberView === "supervisors"
                         ? `${bg} text-white shadow-sm`
-                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                        : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-300 dark:hover:bg-slate-700"
                     }`}
                   >
-                    <Shield size={13} /> Yöneticiler ({supervisors.length})
+                    <Shield size={13} /> Grup Yöneticileri
                   </button>
                 </div>
 
-                {memberView === "members" ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Available Users */}
-                    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3 bg-slate-50/40 dark:bg-slate-950/30 flex flex-col h-[360px]">
-                      <div className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 mb-2">
-                        Mevcut Dahililer ({availableMembers.length})
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-5 flex-1 min-h-0 overflow-y-auto md:overflow-hidden">
+                  {/* Sol: Kullanıcılar & Abone Grupları / Yönetici Adayları */}
+                  <div className="flex flex-col h-[360px] md:h-full min-h-0 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50 shadow-xs">
+                    <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 flex flex-col gap-2 shrink-0">
+                      <div className="flex justify-between items-center gap-2">
+                        <h4 className="text-xs font-bold text-slate-800 dark:text-white">
+                          {memberView === "members" ? "Kullanıcılar & Abone Grupları" : "Yönetici Adayları"}
+                        </h4>
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold">
+                          {memberView === "members" ? unassignedMembers.length : eligibleSupsAll.length} Uygun
+                        </span>
                       </div>
-                      <div className="relative mb-2">
-                        <Search size={13} className="absolute left-3 top-2.5 text-slate-400" />
+
+                      <div className="relative">
+                        <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400 pointer-events-none" />
                         <input
                           type="text"
-                          value={memberSearch}
-                          onChange={(e) => setMemberSearch(e.target.value)}
-                          placeholder="Ad veya dahili ara..."
-                          className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
+                          autoComplete="off"
+                          autoCorrect="off"
+                          autoCapitalize="off"
+                          spellCheck={false}
+                          placeholder={
+                            memberView === "members"
+                              ? "Temsilci, dahili veya abone grubu ara..."
+                              : "Yönetici adayı veya dahili ara..."
+                          }
+                          value={memberView === "members" ? memberSearch : supSearch}
+                          onChange={(e) =>
+                            memberView === "members" ? setMemberSearch(e.target.value) : setSupSearch(e.target.value)
+                          }
+                          className={`w-full pl-8 pr-7 py-1.5 text-[11px] bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 ${ring} transition-all`}
                         />
-                      </div>
-                      <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
-                        {availableMembers.map((u) => (
+                        {(memberView === "members" ? memberSearch : supSearch) && (
                           <button
-                            key={u.id || u.extension}
                             type="button"
-                            onClick={() => addMember(u)}
-                            className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 hover:border-slate-400 text-left transition-all"
+                            aria-label="Aramayı temizle"
+                            onClick={() => (memberView === "members" ? setMemberSearch("") : setSupSearch(""))}
+                            className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                           >
-                            <div>
-                              <div className="text-xs font-bold text-slate-800 dark:text-white">{u.full_name}</div>
-                              <div className="text-[10px] font-mono text-slate-500">Dahili: {u.extension}</div>
-                            </div>
-                            <ChevronRight size={15} className={text} />
+                            <X size={13} />
                           </button>
-                        ))}
-                        {availableMembers.length === 0 && (
-                          <div className="text-center text-[11px] text-slate-400 py-8">Eklenebilecek abone yok.</div>
                         )}
                       </div>
                     </div>
 
-                    {/* Selected Ordered Members */}
-                    <div className={`border ${border} rounded-2xl p-3 bg-white dark:bg-slate-950/40 flex flex-col h-[360px]`}>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className={`text-[11px] font-extrabold ${text}`}>
-                          Seçili Üyeler & Çalma Sırası ({members.length})
+                    <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+                      {(memberView === "members" ? availableMembers : availableSups).map((u) => (
+                        <div
+                          key={u.id || u.extension}
+                          onClick={() => (memberView === "members" ? addMember(u) : toggleSupervisor(u))}
+                          className={`flex items-center gap-3 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-all border border-transparent hover:border-slate-200 dark:hover:border-slate-700 ${
+                            u.is_subscriber_group ? `${lightBg} border ${borderLight}` : ""
+                          }`}
+                        >
+                          {u.is_subscriber_group ? (
+                            <div
+                              className={`w-8 h-8 rounded-lg ${lightBg} ${text} flex items-center justify-center shrink-0 border ${borderLight}`}
+                            >
+                              <Users size={16} />
+                            </div>
+                          ) : (
+                            <img
+                              src={getAvatarUrl(u.avatar, u.full_name || u.extension)}
+                              alt=""
+                              className="w-8 h-8 rounded-lg bg-slate-200 object-cover shrink-0"
+                            />
+                          )}
+
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">
+                                {u.full_name}
+                              </p>
+                              {u.is_subscriber_group && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lightBg} ${text} border ${borderLight} shrink-0`}
+                                >
+                                  Abone Grubu
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] text-slate-400 truncate">
+                              {u.is_subscriber_group
+                                ? `${(u.memberUsers || []).length} Abone`
+                                : `${getRoleLabel(u.role)} • Dahili: ${u.extension}`}
+                            </p>
+                          </div>
+                          <ChevronRight size={14} className="text-slate-300 shrink-0" />
+                        </div>
+                      ))}
+                      {(memberView === "members" ? availableMembers : availableSups).length === 0 && (
+                        <div className="p-4 text-center text-xs text-slate-400">
+                          {(memberView === "members" ? memberSearch : supSearch)
+                            ? "Aramayla eşleşen kayıt bulunamadı."
+                            : memberView === "members"
+                              ? "Atanabilecek üye bulunamadı."
+                              : "Atanabilecek yönetici adayı bulunamadı."}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Sağ: Seçili Üyeler & Çalma Sırası / Seçili Yöneticiler */}
+                  <div className="flex flex-col h-[360px] md:h-full min-h-0 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50 shadow-xs">
+                    <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 flex flex-col gap-2 shrink-0">
+                      <div className="flex justify-between items-center gap-2">
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-bold text-slate-800 dark:text-white truncate">
+                            {memberView === "members" ? "Seçili Üyeler & Çalma Sırası" : "Grup Yöneticileri"}
+                          </h4>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-lg ${lightBg} ${text} text-[10px] font-bold shrink-0`}>
+                          {memberView === "members" ? `${humanMembersCount} Seçili` : `${selectedSupsAll.length} Seçili`}
                         </span>
-                        <span className="text-[10px] text-slate-400">Dairesel / Sıralı öncelik sırası</span>
                       </div>
-                      <div className="relative mb-2">
-                        <Search size={13} className="absolute left-3 top-2.5 text-slate-400" />
+
+                      <div className="relative">
+                        <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400 pointer-events-none" />
                         <input
                           type="text"
-                          value={selectedMemberSearch}
-                          onChange={(e) => setSelectedMemberSearch(e.target.value)}
-                          placeholder="Seçili üyelerde ara..."
-                          className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
+                          autoComplete="off"
+                          autoCorrect="off"
+                          autoCapitalize="off"
+                          spellCheck={false}
+                          placeholder={
+                            memberView === "members"
+                              ? "Seçili üyelerde veya dahilide ara..."
+                              : "Seçili yöneticilerde ara..."
+                          }
+                          value={memberView === "members" ? selectedMemberSearch : selectedSupSearch}
+                          onChange={(e) =>
+                            memberView === "members"
+                              ? setSelectedMemberSearch(e.target.value)
+                              : setSelectedSupSearch(e.target.value)
+                          }
+                          className={`w-full pl-8 pr-7 py-1.5 text-[11px] bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 ${ring} transition-all`}
                         />
+                        {(memberView === "members" ? selectedMemberSearch : selectedSupSearch) && (
+                          <button
+                            type="button"
+                            aria-label="Seçili liste aramasını temizle"
+                            onClick={() =>
+                              memberView === "members" ? setSelectedMemberSearch("") : setSelectedSupSearch("")
+                            }
+                            className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
                       </div>
-                      <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
-                        {filteredSelectedMembers.map((m) => {
-                          const realIdx = members.findIndex((x) => String(x.extension) === String(m.extension));
+                    </div>
+
+                    <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
+                      {memberView === "members" &&
+                        filteredSelectedMembers.map((m) => {
+                          const isGrp = isSubGroupMember(m);
+                          if (isGrp) {
+                            const grpId = String(m.user_id || m.extension).replace("group_", "");
+                            const grpObj = (subscriberGroupsList || []).find((g) => String(g.id) === grpId);
+                            const grpUsers = grpObj ? getGroupMemberUsers(grpObj, allUsers) : [];
+                            const grpName = grpObj ? grpObj.name : m.full_name || `Abone Grubu #${grpId}`;
+                            return (
+                              <div
+                                key={m.user_id || m.extension}
+                                className={`flex items-center justify-between gap-2 p-2.5 rounded-xl ${lightBg} border ${borderLight} shadow-sm transition-all`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div
+                                    className={`w-8 h-8 rounded-lg ${lightBg} ${text} border ${borderLight} flex items-center justify-center shrink-0`}
+                                  >
+                                    <Users size={15} />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <p className="text-xs font-bold text-slate-800 dark:text-white truncate">
+                                        {grpName}
+                                      </p>
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${lightBg} ${text} border ${borderLight} shrink-0`}
+                                      >
+                                        Abone Grubu
+                                      </span>
+                                    </div>
+                                    <span className="text-[10px] text-slate-400 block truncate">
+                                      {grpUsers.length} Abone (Grup çıkarıldığında üyeleri de çıkarılır)
+                                    </span>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => removeMember(m)}
+                                  title="Abone Grubunu ve Üyelerini Çıkar"
+                                  className="w-6 h-6 rounded-md hover:bg-rose-50 hover:text-rose-500 text-slate-400 flex items-center justify-center transition-all shrink-0 cursor-pointer"
+                                >
+                                  <X size={13} />
+                                </button>
+                              </div>
+                            );
+                          }
+
+                          const realIdx = members.findIndex(
+                            (x) => !isSubGroupMember(x) && String(x.extension) === String(m.extension)
+                          );
+                          const humanMembersOnly = members.filter((x) => !isSubGroupMember(x));
+                          const humanIdx = humanMembersOnly.findIndex(
+                            (x) => String(x.extension) === String(m.extension)
+                          );
+                          const matchedUser = allUsers.find(
+                            (u) => String(u.extension) === String(m.extension) || String(u.id) === String(m.user_id)
+                          );
+                          const displayName = matchedUser?.full_name || m.full_name || `Dahili ${m.extension}`;
+
                           return (
                             <div
                               key={m.extension}
-                              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800"
+                              className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-sm transition-all"
                             >
                               <div className="flex items-center gap-2.5 min-w-0">
-                                <span className={`w-6 h-6 rounded-lg ${lightBg} ${text} text-[11px] font-extrabold flex items-center justify-center shrink-0`}>
-                                  {realIdx + 1}
+                                <span
+                                  className={`w-6 h-6 rounded-lg ${lightBg} ${text} border ${borderLight} text-[11px] font-extrabold flex items-center justify-center shrink-0`}
+                                  title="Çalma Sırası"
+                                >
+                                  {humanIdx + 1}
                                 </span>
+                                <img
+                                  src={getAvatarUrl(matchedUser?.avatar, displayName)}
+                                  alt=""
+                                  className="w-8 h-8 rounded-lg bg-slate-200 object-cover shrink-0"
+                                />
                                 <div className="min-w-0">
-                                  <div className="text-xs font-bold text-slate-800 dark:text-white truncate">{m.full_name}</div>
-                                  <div className="text-[10px] font-mono text-slate-500">Dahili: {m.extension}</div>
+                                  <div className="text-xs font-bold text-slate-800 dark:text-white truncate">
+                                    {displayName}
+                                  </div>
+                                  <div className="text-[10px] text-slate-400 truncate">
+                                    {matchedUser
+                                      ? `${getRoleLabel(matchedUser.role)} • Dahili: ${m.extension}`
+                                      : `Dahili: ${m.extension}`}
+                                  </div>
                                 </div>
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => moveMember(realIdx, -1)}
-                                  disabled={realIdx <= 0}
+                                  disabled={humanIdx <= 0}
                                   title="Yukarı Taşı"
-                                  className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30"
+                                  className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
                                 >
                                   <ArrowUp size={13} />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => moveMember(realIdx, 1)}
-                                  disabled={realIdx >= members.length - 1}
+                                  disabled={humanIdx >= humanMembersOnly.length - 1}
                                   title="Aşağı Taşı"
-                                  className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30"
+                                  className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
                                 >
                                   <ArrowDown size={13} />
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => removeMember(m.extension)}
+                                  onClick={() => removeMember(m)}
                                   title="Çıkar"
-                                  className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                                  className="w-6 h-6 rounded-md hover:bg-rose-50 hover:text-rose-500 text-slate-300 flex items-center justify-center transition-all cursor-pointer"
                                 >
-                                  <ChevronLeft size={14} />
+                                  <X size={13} />
                                 </button>
                               </div>
                             </div>
                           );
                         })}
-                        {members.length === 0 && (
-                          <div className="text-center text-[11px] text-slate-400 py-8">
-                            Soldaki listeden üye ekleyiniz.
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3 bg-slate-50/40 dark:bg-slate-950/30 flex flex-col h-[340px]">
-                      <div className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 mb-2">
-                        Kullanıcılar ({availableSups.length})
-                      </div>
-                      <input
-                        type="text"
-                        value={supSearch}
-                        onChange={(e) => setSupSearch(e.target.value)}
-                        placeholder="Yönetici ara..."
-                        className="w-full px-3 py-1.5 mb-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
-                      />
-                      <div className="flex-1 overflow-y-auto space-y-1.5">
-                        {availableSups.map((u) => (
-                          <button
-                            key={u.id || u.extension}
-                            type="button"
-                            onClick={() => toggleSupervisor(u)}
-                            className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-left"
-                          >
-                            <div>
-                              <div className="text-xs font-bold text-slate-800 dark:text-white">{u.full_name}</div>
-                              <div className="text-[10px] font-mono text-slate-500">Dahili: {u.extension}</div>
-                            </div>
-                            <ChevronRight size={15} className={text} />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
 
-                    <div className={`border ${border} rounded-2xl p-3 bg-white dark:bg-slate-950/40 flex flex-col h-[340px]`}>
-                      <div className={`text-[11px] font-extrabold ${text} mb-2`}>
-                        Atanan Yöneticiler ({selectedSups.length})
-                      </div>
-                      <input
-                        type="text"
-                        value={selectedSupSearch}
-                        onChange={(e) => setSelectedSupSearch(e.target.value)}
-                        placeholder="Atananlarda ara..."
-                        className="w-full px-3 py-1.5 mb-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
-                      />
-                      <div className="flex-1 overflow-y-auto space-y-1.5">
-                        {selectedSups.map((u) => (
-                          <button
+                      {memberView === "supervisors" &&
+                        selectedSups.map((u) => (
+                          <div
                             key={u.id || u.extension}
-                            type="button"
-                            onClick={() => toggleSupervisor(u)}
-                            className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-left"
+                            className="flex items-center gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-sm transition-all group"
                           >
-                            <div>
-                              <div className="text-xs font-bold text-slate-800 dark:text-white">{u.full_name}</div>
-                              <div className="text-[10px] font-mono text-slate-500">Dahili: {u.extension}</div>
+                            <img
+                              src={getAvatarUrl(u.avatar, u.full_name || u.extension)}
+                              alt=""
+                              className="w-8 h-8 rounded-lg bg-slate-200 object-cover shrink-0 cursor-pointer"
+                              onClick={() => toggleSupervisor(u)}
+                              title="Çıkar"
+                            />
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">
+                                {u.full_name}
+                              </p>
+                              <p className="text-[10px] text-slate-400 truncate">
+                                {getRoleLabel(u.role)} • Dahili: {u.extension}
+                              </p>
                             </div>
-                            <ChevronLeft size={15} className="text-rose-500" />
-                          </button>
+                            <button
+                              type="button"
+                              aria-label={`${u.full_name} yöneticisini çıkar`}
+                              onClick={() => toggleSupervisor(u)}
+                              className="w-6 h-6 rounded-md hover:bg-rose-50 hover:text-rose-500 text-slate-300 flex items-center justify-center transition-all shrink-0 cursor-pointer"
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
                         ))}
-                        {selectedSups.length === 0 && (
-                          <div className="text-center text-[11px] text-slate-400 py-8">Henüz yönetici atanmadı.</div>
-                        )}
-                      </div>
+
+                      {memberView === "members" && members.length === 0 && (
+                        <div className="p-4 text-center text-xs text-slate-400">
+                          Çalma grubuna henüz üye eklenmedi.
+                        </div>
+                      )}
+                      {memberView === "members" && members.length > 0 && filteredSelectedMembers.length === 0 && (
+                        <div className="p-4 text-center text-xs text-slate-400">
+                          Aramayla eşleşen seçili üye bulunamadı.
+                        </div>
+                      )}
+                      {memberView === "supervisors" && selectedSupsAll.length === 0 && (
+                        <div className="p-4 text-center text-xs text-slate-400">
+                          Çalma grubuna henüz yönetici atanmadı.
+                        </div>
+                      )}
+                      {memberView === "supervisors" && selectedSupsAll.length > 0 && selectedSups.length === 0 && (
+                        <div className="p-4 text-center text-xs text-slate-400">
+                          Aramayla eşleşen seçili yönetici bulunamadı.
+                        </div>
+                      )}
                     </div>
                   </div>
-                )}
+                </div>
               </div>
             )}
           </div>
