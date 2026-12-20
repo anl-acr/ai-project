@@ -1024,8 +1024,9 @@ def normalize_user_sip_devices(
             continue
         if u_tid not in ("tenant-default", "default") and d_tid != u_tid:
             continue
-        assigned = str(d.get("assigned_user") or d.get("extension") or "").strip()
-        if assigned and assigned in match_keys:
+        ap_assigned = str(d.get("assigned_user") or "").strip()
+        ap_ext = str(d.get("extension") or "").strip()
+        if (ap_assigned and ap_assigned in match_keys) or (ap_ext and ext_s and ap_ext == ext_s):
             bound_ap_devices.append(d)
 
     def _clean_pwd(raw_p: Any) -> str:
@@ -1421,6 +1422,163 @@ def normalize_user_sip_devices(
         if client_access_norm is not None:
             dev_out["client_access"] = client_access_norm
         normalized.append(dev_out)
+
+    # Auto-reattach any Auto-Provisioned physical devices assigned to this user/extension
+    # that are not yet present in `normalized` (e.g. after deleting & recreating an extension).
+    if bound_ap_devices and not is_system_admin_no_ext and not explicitly_empty:
+        present_macs = set()
+        for nd in normalized:
+            if str(nd.get("device_type") or "").strip().lower() in ("web_phone", "virtual_subscriber"):
+                continue
+            m_norm_ex, _ = normalize_mac_address(nd.get("mac") or "")
+            if m_norm_ex:
+                present_macs.add(m_norm_ex)
+
+        # Deterministic SIP username helper so re-attached AP devices keep stable credentials across reloads
+        _ap_alpha = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+
+        def _stable_ap_sip_username(mac_hex_val: str, salt: int = 0) -> str:
+            dg = hashlib.sha256(f"AIDA_AP_SIP:{u_tid}:{ext_s}:{mac_hex_val}:{salt}".encode("utf-8")).digest()
+            chars = "".join(_ap_alpha[b % len(_ap_alpha)] for b in dg[:6])
+            return f"AP{chars}"
+
+        for ap_d in bound_ap_devices:
+            ap_mac, ap_hex = normalize_mac_address(ap_d.get("mac") or "")
+            if not ap_mac or ap_mac in present_macs:
+                continue
+
+            ap_raw_brand = str(ap_d.get("brand") or "").strip()
+            ap_brand = detect_brand_from_mac(ap_mac, "") if not ap_raw_brand else ap_raw_brand
+            ap_model = str(ap_d.get("model") or "").strip()
+            ap_ip = str(ap_d.get("ip") or "").strip()
+
+            ap_raw_drv = str(ap_d.get("sip_driver") or "pjsip").strip().lower()
+            ap_br_l = ap_brand.lower()
+            ap_mod_l = ap_model.lower()
+            if "cisco" in ap_br_l and any(w in ap_mod_l for w in ("7925", "7921", "7926")):
+                ap_driver = "sccp"
+            elif ap_raw_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+                ap_driver = "sccp"
+            elif ap_raw_drv in ("chan_sip", "sip", "cisco_sip"):
+                ap_driver = "chan_sip"
+            elif "cisco" in ap_br_l and not any(tok in ap_mod_l for tok in ("mpp", "3pcc", "spa")):
+                ap_driver = "chan_sip"
+            else:
+                ap_driver = "pjsip"
+
+            ap_cm = str(ap_d.get("connection_mode") or "").strip().lower()
+            if ap_cm not in ("lan", "wan", "auto"):
+                ap_cm = "wan" if bool(ap_d.get("remote_access", False)) else "lan"
+            ap_remote = bool(ap_d.get("remote_access", False)) or ap_cm == "wan"
+            if ap_driver == "sccp":
+                ap_tr = "TCP"
+            elif ap_driver == "pjsip" and ap_remote:
+                ap_tr = "TCP"
+            elif ap_driver == "chan_sip":
+                ap_tr = str(ap_d.get("transport") or "TCP").strip().upper()
+                if ap_tr not in ("TCP", "UDP"):
+                    ap_tr = "TCP"
+            else:
+                ap_tr = str(ap_d.get("transport") or "UDP").strip().upper()
+                if ap_tr not in ("UDP", "TCP", "TLS"):
+                    ap_tr = "UDP"
+
+            # Check if there's an unbound (no MAC, no brand/model) placeholder desk_phone we can bind directly
+            unbound_slot = next(
+                (
+                    nd for nd in normalized
+                    if str(nd.get("device_type") or "").strip().lower() == "desk_phone"
+                    and not str(nd.get("mac") or "").strip()
+                    and not str(nd.get("brand") or "").strip()
+                    and not str(nd.get("model") or "").strip()
+                ),
+                None,
+            )
+
+            ap_dss_raw = ap_d.get("dss_keys") if isinstance(ap_d.get("dss_keys"), list) else []
+            ap_soft_raw = ap_d.get("soft_keys") if isinstance(ap_d.get("soft_keys"), list) else []
+            ap_exp_norm = normalize_expansion_modules(
+                ap_d.get("expansion_modules") if isinstance(ap_d.get("expansion_modules"), list) else None
+            )
+            ap_prefs_norm = normalize_phone_prefs(ap_d.get("phone_prefs"), fallback_lang="Turkish", fallback_auto_answer=False)
+
+            if unbound_slot is not None:
+                unbound_slot["mac"] = ap_mac
+                unbound_slot["ip"] = ap_ip or unbound_slot.get("ip") or ""
+                unbound_slot["brand"] = ap_brand
+                unbound_slot["model"] = ap_model
+                unbound_slot["sip_driver"] = ap_driver
+                unbound_slot["transport"] = ap_tr
+                unbound_slot["connection_mode"] = ap_cm
+                unbound_slot["remote_access"] = ap_remote
+                if ap_dss_raw and not unbound_slot.get("dss_keys"):
+                    unbound_slot["dss_keys"] = ap_dss_raw
+                if ap_soft_raw and not unbound_slot.get("soft_keys"):
+                    unbound_slot["soft_keys"] = ap_soft_raw
+                if ap_exp_norm and not unbound_slot.get("expansion_modules"):
+                    unbound_slot["expansion_modules"] = ap_exp_norm
+                present_macs.add(ap_mac)
+                continue
+
+            ap_raw_su = re.sub(r"[^a-zA-Z0-9_.-]", "", str(ap_d.get("sip_username") or "").strip())
+            if ap_raw_su and not ap_raw_su.isdigit() and ap_raw_su.lower() not in seen_sip_users:
+                ap_su = ap_raw_su
+            else:
+                salt_i = 0
+                ap_su = _stable_ap_sip_username(ap_hex, salt_i)
+                while ap_su.lower() in seen_sip_users or ap_su.isdigit():
+                    salt_i += 1
+                    ap_su = _stable_ap_sip_username(ap_hex, salt_i)
+            seen_sip_users.add(ap_su.lower())
+
+            phys_cnt = sum(
+                1 for nd in normalized
+                if str(nd.get("device_type") or "").strip().lower() not in ("web_phone", "virtual_subscriber")
+            )
+            ap_label = (
+                str(ap_d.get("sip_device_name") or ap_d.get("name") or "").strip()
+                or f"{ap_brand} {ap_model}".strip()
+                or f"Masa Telefonu {phys_cnt + 1}"
+            )
+            ap_pwd = _clean_pwd(ap_d.get("sip_password") or user_dict.get("sip_password") or "")
+            normalized.append({
+                "id": f"dev-ap-{ap_hex.lower()}",
+                "name": ap_label,
+                "device_type": "desk_phone",
+                "sip_username": ap_su,
+                "sip_password": ap_pwd,
+                "max_activations": 1,
+                "sip_driver": ap_driver,
+                "remote_access": ap_remote,
+                "connection_mode": ap_cm,
+                "transport": ap_tr,
+                "is_active": True,
+                "is_deletable": True,
+                "trunk": "",
+                "prefix": "",
+                "virtual_target_mode": "extension",
+                "custom_target": "",
+                "mac": ap_mac,
+                "ip": ap_ip,
+                "brand": ap_brand,
+                "model": ap_model,
+                "manual_model_selected": False,
+                "codecs": ["g722", "alaw", "ulaw", "g729"],
+                "dtmf_mode": "rfc4733",
+                "language": "Turkish",
+                "timezone": "+3",
+                "ntp_server": "pool.ntp.org",
+                "auto_answer": False,
+                "direct_ip_call_block": True,
+                "dss_keys": ap_dss_raw,
+                "soft_keys": ap_soft_raw,
+                "expansion_modules": ap_exp_norm,
+                "phone_prefs": ap_prefs_norm,
+                "config_version": int(ap_d.get("config_version") or 1),
+                "last_provisioned_at": str(ap_d.get("last_provisioned_at") or ""),
+                "last_provisioned_ip": str(ap_d.get("last_provisioned_ip") or ""),
+            })
+            present_macs.add(ap_mac)
 
     return normalized
 

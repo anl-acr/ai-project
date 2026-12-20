@@ -60753,6 +60753,8 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
             if not isinstance(data.get("cti_config"), dict):
                 data["cti_config"] = {}
 
+            explicit_sip_devices_submitted = isinstance(data.get("sip_devices"), list)
+            is_existing_user_update = bool(target_user is not None or prev_disk)
             if data.get("sip_devices") is None:
                 prev_devs = (getattr(target_user, "sip_devices", None) if target_user else None)
                 if not prev_devs:
@@ -60762,6 +60764,45 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
                 data["cti_config"]["sip_devices_empty"] = True
             elif isinstance(data.get("sip_devices"), list) and len(data.get("sip_devices")) > 0:
                 data["cti_config"].pop("sip_devices_empty", None)
+
+            # If updating an existing user with an explicit sip_devices payload, unbind any MAC
+            # that the admin intentionally deleted from this user's SIP Devices list so it won't ghost-reappear.
+            if is_existing_user_update and explicit_sip_devices_submitted:
+                prev_user_snap = {
+                    "id": (getattr(target_user, "id", None) if target_user else None) or prev_disk.get("id") or data.get("id"),
+                    "extension": (getattr(target_user, "extension", None) if target_user else None) or prev_disk.get("extension") or ext_str,
+                    "tenant_id": (getattr(target_user, "tenant_id", None) if target_user else None) or prev_disk.get("tenant_id") or data.get("tenant_id"),
+                    "sip_devices": (getattr(target_user, "sip_devices", None) if target_user else None) or prev_disk.get("sip_devices"),
+                    "sip_username": (getattr(target_user, "sip_username", None) if target_user else None) or prev_disk.get("sip_username"),
+                    "sip_password": (getattr(target_user, "sip_password", None) if target_user else None) or prev_disk.get("sip_password"),
+                    "cti_config": (getattr(target_user, "cti_config", None) if target_user else None) or prev_disk.get("cti_config") or {},
+                }
+                prev_eff_devs = normalize_user_sip_devices(
+                    prev_user_snap,
+                    ap_Registry,
+                    dp_Configs,
+                    fallback_password_fn=resolve_secure_sip_password,
+                )
+                prev_mac_set = {
+                    normalize_mac_address(d.get("mac") or "")[0]
+                    for d in prev_eff_devs
+                    if isinstance(d, dict) and d.get("mac")
+                }
+                inc_mac_set = {
+                    normalize_mac_address(d.get("mac") or "")[0]
+                    for d in (data.get("sip_devices") or [])
+                    if isinstance(d, dict) and d.get("mac")
+                }
+                removed_mac_set = {m for m in (prev_mac_set - inc_mac_set) if m}
+                if removed_mac_set:
+                    for ap_item in ap_Registry:
+                        if not isinstance(ap_item, dict):
+                            continue
+                        ap_m_norm, _ = normalize_mac_address(ap_item.get("mac") or "")
+                        if ap_m_norm in removed_mac_set:
+                            ap_item["assigned_user"] = ""
+                            ap_item["extension"] = ""
+                            ap_item["sip_username"] = ""
 
             data["sip_devices"] = normalize_user_sip_devices(
                 data,
