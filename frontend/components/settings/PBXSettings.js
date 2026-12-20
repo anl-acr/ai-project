@@ -645,7 +645,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
       codec: normalizedCodecs.join(","),
       call_limit_enabled: Boolean(newTrunk.call_limit_enabled),
       call_limit_direction: newTrunk.call_limit_direction || "both",
-      max_channels: Number(newTrunk.max_channels) || 30,
+      max_channels: Math.max(1, parseInt(newTrunk.max_channels, 10) || 30),
       monthly_package_minutes: Math.max(0, parseInt(newTrunk.monthly_package_minutes, 10) || 0),
       package_reset_day: Math.min(31, Math.max(1, parseInt(newTrunk.package_reset_day, 10) || 1)),
       billing_period_seconds: Math.max(1, parseInt(newTrunk.billing_period_seconds, 10) || 60),
@@ -1407,7 +1407,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                         <th className="py-2.5">Host / Kullanıcı</th>
                         <th className="py-2.5">Görünür Numara</th>
                         <th className="py-2.5 text-center">Aylık Paket</th>
-                        <th className="py-2.5 text-center">Çağrı Kısıtlama</th>
+                        <th className="py-2.5 text-center">Kanal Kapasitesi</th>
                         <th className="py-2.5">Kodekler</th>
                         <th className="py-2.5 text-right">İşlem</th>
                       </tr>
@@ -1549,13 +1549,25 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                               )}
                             </td>
                             <td className="py-3 text-center">
-                              {t.call_limit_enabled ? (
-                                <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/50 text-[10px] font-bold">
-                                  {t.max_channels || 30} Kanal ({t.call_limit_direction === "outbound" ? "Giden" : t.call_limit_direction === "inbound" ? "Gelen" : "Giden/Gelen"})
-                                </span>
-                              ) : (
-                                <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Limitsiz ({t.max_channels || 30})</span>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleEditTrunk(t);
+                                  setActiveModalTab("general");
+                                }}
+                                title="Bu dış hattın kanal kapasitesini düzenlemek için tıklayın"
+                                className="inline-flex flex-col items-center cursor-pointer hover:opacity-85 transition"
+                              >
+                                {t.call_limit_enabled ? (
+                                  <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/50 text-[10px] font-bold">
+                                    {t.max_channels || 30} Kanal (Kısıtlı • {t.call_limit_direction === "outbound" ? "Giden" : t.call_limit_direction === "inbound" ? "Gelen" : "Giden/Gelen"})
+                                  </span>
+                                ) : (
+                                  <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${lightBg} ${text} ${borderLight}`}>
+                                    {t.max_channels || 30} Kanal <span className="font-medium opacity-75">• Raporlama</span>
+                                  </span>
+                                )}
+                              </button>
                             </td>
                             <td className="py-3 font-mono text-[10px] font-bold text-slate-700 dark:text-slate-300">
                               {codecList.slice(0, 4).join(", ")}
@@ -2047,6 +2059,83 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                         </div>
                       </div>
                     )}
+
+                    {/* HAT KANAL KAPASİTESİ (EŞZAMANLI ÇAĞRI KAPASİTESİ) */}
+                    <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 space-y-3.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[11px] font-extrabold text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2 flex-wrap">
+                            <span>Hat Kanal Kapasitesi (Eşzamanlı Çağrı)</span>
+                            {newTrunk.call_limit_enabled ? (
+                              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800/60">
+                                Kısıtlama Aktif ({newTrunk.call_limit_direction === "outbound" ? "Giden" : newTrunk.call_limit_direction === "inbound" ? "Gelen" : "Giden/Gelen"})
+                              </span>
+                            ) : (
+                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${lightBg} ${text} ${borderLight}`}>
+                                Sadece Raporlama • Engelleme Kapalı
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                            Operatörünüzden aldığınız eş zamanlı kanal sayısını girin. <strong>Hat Kapasite Raporu</strong> doluluk yüzdesi ve taşma analizleri bu değere göre hesaplanır.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveModalTab("advanced")}
+                          className={`text-[10.5px] font-bold underline underline-offset-2 shrink-0 self-start sm:self-center cursor-pointer ${text}`}
+                        >
+                          {newTrunk.call_limit_enabled ? "Kısıtlamayı Yönet →" : "Santral Kısıtlaması Ekle →"}
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                        <div>
+                          <label className="text-[10px] font-extrabold text-slate-500 uppercase block mb-1">
+                            Kanal Adedi (1 - 1000) *
+                          </label>
+                          <div className="relative flex items-center">
+                            <input
+                              type="number"
+                              min="1"
+                              max="1000"
+                              name="max_channels"
+                              value={newTrunk.max_channels ?? 30}
+                              onChange={handleNewTrunkChange}
+                              className="w-full px-3 py-2 pr-14 text-xs font-mono font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-white focus:outline-none focus:border-primary"
+                            />
+                            <span className="absolute right-3 text-[10px] font-bold text-slate-400 pointer-events-none">
+                              Kanal
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="md:col-span-2">
+                          <label className="text-[10px] font-extrabold text-slate-500 uppercase block mb-1">
+                            Hızlı Kanal Seçimi
+                          </label>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[2, 4, 8, 10, 15, 20, 30, 60, 100].map((ch) => {
+                              const isSelected = Number(newTrunk.max_channels) === ch;
+                              return (
+                                <button
+                                  key={ch}
+                                  type="button"
+                                  onClick={() => setNewTrunk((prev) => ({ ...prev, max_channels: ch }))}
+                                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                                    isSelected
+                                      ? `${bg} text-white ${border} shadow-sm`
+                                      : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-primary"
+                                  }`}
+                                >
+                                  {ch}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
 
                     {/* OPERATÖR /30 VLAN & ÖZEL ÇIKIŞ IP YÖNLENDİRMESİ (MULTI-TRUNK SOURCE POLICY ROUTING) */}
                     {(newTrunk.trunk_type === "register" || newTrunk.trunk_type === "peer") && (
@@ -2684,7 +2773,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
 
                         <div>
                           <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
-                            Maksimum Eş Zamanlı Çağrı
+                            Hat Kanal Kapasitesi (Eş Zamanlı Çağrı)
                           </label>
                           <input
                             type="number"
@@ -2693,9 +2782,11 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                             name="max_channels"
                             value={newTrunk.max_channels ?? 30}
                             onChange={handleNewTrunkChange}
-                            disabled={!newTrunk.call_limit_enabled}
-                            className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-white disabled:opacity-50"
+                            className="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-white focus:outline-none focus:border-primary"
                           />
+                          <p className="text-[10px] text-slate-400 mt-1">
+                            Kısıtlama kapalı olsa dahi Hat Kapasite Raporu bu kanal sayısını baz alır.
+                          </p>
                         </div>
                       </div>
                     </div>

@@ -298,6 +298,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [aiAgents, setAiAgents] = useState([]);
   const [trunks, setTrunks] = useState([]);
   const [trunkStatuses, setTrunkStatuses] = useState({});
+  const [editingTrunkCapId, setEditingTrunkCapId] = useState(null);
+  const [editingTrunkCapVal, setEditingTrunkCapVal] = useState("");
+  const [savingTrunkCapId, setSavingTrunkCapId] = useState(null);
   const [queues, setQueues] = useState([]);
   const [ringGroups, setRingGroups] = useState([]);
   const [inboundRules, setInboundRules] = useState([]);
@@ -3032,8 +3035,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         "Sunucu / Port",
         "DID / Numara",
         "Kapasite Limiti (Kanal)",
+        "Kapasite Modu",
         "Toplam Çağrı",
         "Pik Kullanım (Kanal)",
+        "Doluluk (%)",
+        "Taşma / Reddedilen",
         "Durum"
       ];
       csvContent += headers.join(";") + "\n";
@@ -3047,23 +3053,29 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           : allTrunks;
 
       expTrunks.forEach((t) => {
+        const limit = Math.max(1, Number(t.max_channels) || 30);
         const tCalls = filteredCalls.filter((c) => {
+          if (getCallDirection(c) === "Dahili") return false;
           const mt = matchCallToTrunkObj(c);
           return mt && String(mt.id ?? mt.trunk_name) === String(t.id ?? t.trunk_name);
         });
         const events = [];
+        const intervals = [];
         tCalls.forEach((c) => {
           const dStart = parseCallDateObj(c.start_time);
           if (!dStart) return;
           const sMs = dStart.getTime();
-          let durSec = Number(c.duration_total) || Number(c.duration_talk) || 0;
-          if (!durSec && c.end_time) {
+          let durSec = 0;
+          if (c.end_time) {
             const dEnd = parseCallDateObj(c.end_time);
             if (dEnd && dEnd.getTime() > sMs) durSec = Math.round((dEnd.getTime() - sMs) / 1000);
           }
-          durSec = Math.min(7200, Math.max(5, durSec || 15));
+          if (!durSec) durSec = Number(c.duration_total) || Number(c.duration_talk) || 0;
+          durSec = Math.min(7200, Math.max(1, durSec || 1));
+          const eMs = sMs + durSec * 1000;
+          intervals.push({ startMs: sMs, endMs: eMs, call: c });
           events.push({ t: sMs, delta: 1 });
-          events.push({ t: sMs + durSec * 1000, delta: -1 });
+          events.push({ t: eMs, delta: -1 });
         });
         events.sort((a, b) => (a.t !== b.t ? a.t - b.t : a.delta - b.delta));
         let cur = 0;
@@ -3073,14 +3085,32 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           if (cur > peak) peak = cur;
         });
 
+        let overflow = 0;
+        const sortedIvs = [...intervals].sort((a, b) => a.startMs - b.startMs);
+        const activeEnds = [];
+        sortedIvs.forEach((iv) => {
+          for (let i = activeEnds.length - 1; i >= 0; i--) {
+            if (activeEnds[i] <= iv.startMs) activeEnds.splice(i, 1);
+          }
+          const rawSt = String(iv.call?.status || "").toUpperCase();
+          if (rawSt === "CONGESTION" || rawSt === "CHANUNAVAIL" || activeEnds.length >= limit) {
+            overflow++;
+          }
+          activeEnds.push(iv.endMs);
+        });
+
+        const satPct = Math.round((peak / limit) * 100);
         const row = [
           t.trunk_name || "SIP Trunk",
-          t.trunk_type === "peer" ? "PEER" : "REGISTER",
+          t.trunk_type === "peer" ? "PEER" : t.trunk_type === "account" ? "ACCOUNT" : "REGISTER",
           t.host ? `${t.host}:${t.port || 5060}` : "-",
           t.did_number || t.username || "-",
-          `${t.max_channels || 30} Kanal`,
+          `${limit} Kanal`,
+          t.call_limit_enabled ? "Kısıtlı" : "Raporlama",
           tCalls.length,
           `${peak} Kanal`,
+          `%${satPct}`,
+          overflow,
           t.is_active !== false ? "Aktif" : "Pasif"
         ];
         const escapedRow = row.map((val) => `"${String(val ?? "").replace(/"/g, '""')}"`);
@@ -14510,20 +14540,23 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           return key === effectiveChartDate;
                         });
 
-                  // Helper: convert call to [startMs, endMs] interval
+                  // Helper: convert call to [startMs, endMs] interval using true call duration
                   const getCallInterval = (call) => {
                     const dStart = parseCallDateObj(call.start_time);
                     if (!dStart) return null;
                     const startMs = dStart.getTime();
-                    let durSec = Number(call.duration_total) || Number(call.duration_talk) || 0;
-                    if (!durSec && call.end_time) {
+                    let durSec = 0;
+                    if (call.end_time) {
                       const dEnd = parseCallDateObj(call.end_time);
                       if (dEnd && dEnd.getTime() > startMs) {
                         durSec = Math.round((dEnd.getTime() - startMs) / 1000);
                       }
                     }
-                    // Clamp duration between 5s (ring/setup) and 7200s (2 hours) for realistic channel occupancy
-                    durSec = Math.min(7200, Math.max(5, durSec || 15));
+                    if (!durSec) {
+                      durSec = Number(call.duration_total) || Number(call.duration_talk) || 0;
+                    }
+                    // Clamp duration between 1s and 7200s (2 hours) without artificially inflating 0s missed calls to 15s
+                    durSec = Math.min(7200, Math.max(1, durSec || 1));
                     return {
                       startMs,
                       endMs: startMs + durSec * 1000,
@@ -14553,6 +14586,79 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     return { max, peakTimeMs };
                   };
 
+                  // Per-trunk capacity overflow counter (CONGESTION/CHANUNAVAIL or active calls >= trunk's own channel limit)
+                  const computeOverflowCount = (intervals, limitVal) => {
+                    if (!intervals || intervals.length === 0) return 0;
+                    const safeLim = Math.max(1, Number(limitVal) || 30);
+                    const sortedByStart = [...intervals].sort((a, b) => a.startMs - b.startMs);
+                    const activeEnds = [];
+                    let overflow = 0;
+                    sortedByStart.forEach((iv) => {
+                      for (let i = activeEnds.length - 1; i >= 0; i--) {
+                        if (activeEnds[i] <= iv.startMs) activeEnds.splice(i, 1);
+                      }
+                      const rawSt = String(iv.call?.status || "").toUpperCase();
+                      if (rawSt === "CONGESTION" || rawSt === "CHANUNAVAIL" || activeEnds.length >= safeLim) {
+                        overflow++;
+                      }
+                      activeEnds.push(iv.endMs);
+                    });
+                    return overflow;
+                  };
+
+                  const canEditTrunkCapacity = (() => {
+                    if (typeof window === "undefined") return false;
+                    try {
+                      const u = JSON.parse(localStorage.getItem("pbx_user") || "{}");
+                      if (u?.role === "admin") return true;
+                      const perms = Array.isArray(u?.permissions) ? u.permissions : [];
+                      return perms.includes("*") || perms.includes("trunks:write");
+                    } catch (_) {
+                      return false;
+                    }
+                  })();
+
+                  const handleSaveTrunkCapacity = async (trunkObj, rawValue) => {
+                    const nextVal = Math.min(1000, Math.max(1, parseInt(rawValue, 10) || 0));
+                    if (!trunkObj || !nextVal) {
+                      setEditingTrunkCapId(null);
+                      return;
+                    }
+                    const tKeyId = trunkObj.id ?? trunkObj.trunk_name;
+                    setSavingTrunkCapId(tKeyId);
+                    try {
+                      const protocol = typeof window !== "undefined" ? window.location.protocol : "http:";
+                      const activeTenantId =
+                        typeof window !== "undefined"
+                          ? localStorage.getItem("active_tenant_id") || "tenant-default"
+                          : "tenant-default";
+                      const updatedPayload = { ...trunkObj, max_channels: nextVal };
+                      const res = await fetch(`${protocol}//${backendHost}/api/settings/trunks`, {
+                        method: "POST",
+                        headers: {
+                          "Content-Type": "application/json",
+                          "X-User-ID": (typeof window !== "undefined" && localStorage.getItem("current_user_id")) || "admin",
+                          "X-Tenant-ID": activeTenantId
+                        },
+                        body: JSON.stringify(updatedPayload)
+                      });
+                      if (res.ok) {
+                        setTrunks((prev) =>
+                          (Array.isArray(prev) ? prev : []).map((tr) =>
+                            String(tr.id ?? tr.trunk_name) === String(tKeyId)
+                              ? { ...tr, max_channels: nextVal }
+                              : tr
+                          )
+                        );
+                        setEditingTrunkCapId(null);
+                      }
+                    } catch (err) {
+                      console.error("[ReportsPanel] Hat kanal kapasitesi güncellenemedi:", err);
+                    } finally {
+                      setSavingTrunkCapId(null);
+                    }
+                  };
+
                   // Real SIP Trunks from system settings (/api/settings/trunks), filtered by filterTrunksSelected
                   const allRealTrunks = Array.isArray(trunks) ? trunks : [];
                   const realTrunks =
@@ -14564,7 +14670,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   const activeTrunks = realTrunks.filter((t) => t.is_active !== false);
                   const totalConfiguredCapacity =
                     (activeTrunks.length > 0 ? activeTrunks : realTrunks).reduce(
-                      (sum, t) => sum + (Number(t.max_channels) || 30),
+                      (sum, t) => sum + Math.max(1, Number(t.max_channels) || 30),
                       0
                     ) || 30;
                   const trunkCapacity = Math.max(1, totalConfiguredCapacity);
@@ -14577,22 +14683,18 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
                   const allIntervals = [];
                   chartCalls.forEach((call) => {
+                    // Exclude internal extension-to-extension calls from external SIP trunk occupancy
+                    if (getCallDirection(call) === "Dahili") return;
                     const iv = getCallInterval(call);
                     if (!iv) return;
                     const matchedTrunk = matchCallToTrunkObj(call);
-                    if (filterTrunksSelected.length > 0) {
+                    if (allRealTrunks.length > 0) {
                       const mKey = matchedTrunk ? String(matchedTrunk.id ?? matchedTrunk.trunk_name) : "";
                       if (!mKey || !trunkBuckets[mKey]) return;
                       trunkBuckets[mKey].push(iv);
                       allIntervals.push(iv);
                     } else {
                       allIntervals.push(iv);
-                      if (matchedTrunk) {
-                        const mKey = String(matchedTrunk.id ?? matchedTrunk.trunk_name);
-                        if (trunkBuckets[mKey]) {
-                          trunkBuckets[mKey].push(iv);
-                        }
-                      }
                     }
                   });
 
@@ -14611,25 +14713,19 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
                   const maxSaturation = Math.round((peakConcurrent / trunkCapacity) * 100);
 
-                  // Compute actual rejected/failed calls due to trunk/channel congestion or capacity overflow
+                  // Compute per-trunk overflow counts and aggregate them accurately
+                  const trunkOverflowMap = {};
                   let overflowCallsCount = 0;
-                  if (allIntervals.length > 0) {
-                    const sortedByStart = [...allIntervals].sort((a, b) => a.startMs - b.startMs);
-                    const activeEnds = [];
-                    sortedByStart.forEach((iv) => {
-                      for (let i = activeEnds.length - 1; i >= 0; i--) {
-                        if (activeEnds[i] <= iv.startMs) activeEnds.splice(i, 1);
-                      }
-                      const rawSt = String(iv.call.status || "").toUpperCase();
-                      const isCongested =
-                        rawSt === "CONGESTION" ||
-                        rawSt === "CHANUNAVAIL" ||
-                        activeEnds.length >= trunkCapacity;
-                      if (isCongested) {
-                        overflowCallsCount++;
-                      }
-                      activeEnds.push(iv.endMs);
+                  if (realTrunks.length > 0) {
+                    realTrunks.forEach((t, idx) => {
+                      const tKey = String(t.id ?? t.trunk_name ?? `SIP Trunk ${idx + 1}`);
+                      const lim = Math.max(1, Number(t.max_channels) || 30);
+                      const ov = computeOverflowCount(trunkBuckets[tKey] || [], lim);
+                      trunkOverflowMap[tKey] = ov;
+                      overflowCallsCount += ov;
                     });
+                  } else {
+                    overflowCallsCount = computeOverflowCount(allIntervals, trunkCapacity);
                   }
                   const rejectedCalls = overflowCallsCount;
                   const totalFiltered = allIntervals.length;
@@ -14679,11 +14775,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
                   // Build real providers list from filtered trunks state
                   const providers = realTrunks.map((t, idx) => {
-                    const limit = Number(t.max_channels) || 30;
+                    const limit = Math.max(1, Number(t.max_channels) || 30);
                     const tKey = String(t.id ?? t.trunk_name ?? `SIP Trunk ${idx + 1}`);
                     const tIntervals = trunkBuckets[tKey] || [];
                     const { max: used } = computeMaxConcurrent(tIntervals);
                     const totalCallsOnTrunk = tIntervals.length;
+                    const overflowCount = trunkOverflowMap[tKey] || 0;
                     const satPct = Math.round((used / Math.max(1, limit)) * 100);
                     const isActive = t.is_active !== false;
                     const liveReg = isActive ? trunkStatuses[t.id] || "inactive" : "passive";
@@ -14695,7 +14792,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       statusLabel = "Pasif";
                       statusBadgeClass =
                         "bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700";
-                    } else if (used >= limit || satPct >= 90) {
+                    } else if (used >= limit || satPct >= 90 || overflowCount > 0) {
                       statusLabel = "Kritik";
                       statusBadgeClass =
                         "bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-950/30 dark:text-rose-400 dark:border-rose-800/50";
@@ -14707,15 +14804,19 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
                     return {
                       id: t.id,
+                      tKey,
+                      rawTrunk: t,
                       name: t.trunk_name || "SIP Trunk",
                       host: t.host ? `${t.host}:${t.port || 5060}` : "-",
                       did: t.did_number || t.username || "-",
-                      trunkType: t.trunk_type === "peer" ? "PEER" : "REGISTER",
+                      trunkType: t.trunk_type === "peer" ? "PEER" : t.trunk_type === "account" ? "ACCOUNT" : "REGISTER",
+                      callLimitEnabled: Boolean(t.call_limit_enabled),
                       liveReg,
                       isActive,
                       limit,
                       used,
                       totalCalls: totalCallsOnTrunk,
+                      overflowCount,
                       satPct,
                       status: statusLabel,
                       statusBadgeClass
@@ -14940,7 +15041,64 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                         </td>
                                       )}
                                       {visibleColumns.limit && (
-                                        <td className="p-4 text-center font-bold text-slate-600 dark:text-slate-400">{p.limit} Kanal</td>
+                                        <td className="p-4 text-center">
+                                          {editingTrunkCapId === p.tKey ? (
+                                            <div className="inline-flex items-center justify-center gap-1">
+                                              <input
+                                                type="number"
+                                                min="1"
+                                                max="1000"
+                                                value={editingTrunkCapVal}
+                                                onChange={(e) => setEditingTrunkCapVal(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === "Enter") handleSaveTrunkCapacity(p.rawTrunk, editingTrunkCapVal);
+                                                  if (e.key === "Escape") setEditingTrunkCapId(null);
+                                                }}
+                                                autoFocus
+                                                className="w-16 px-2 py-1 text-xs font-mono font-bold text-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-white focus:outline-none focus:border-primary"
+                                              />
+                                              <button
+                                                type="button"
+                                                disabled={savingTrunkCapId === p.tKey}
+                                                onClick={() => handleSaveTrunkCapacity(p.rawTrunk, editingTrunkCapVal)}
+                                                title="Kanal kapasitesini kaydet"
+                                                className={`p-1 rounded-lg text-white ${bg} ${hover} disabled:opacity-50 cursor-pointer`}
+                                              >
+                                                <Check size={12} />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setEditingTrunkCapId(null)}
+                                                title="Vazgeç"
+                                                className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                              >
+                                                <X size={12} />
+                                              </button>
+                                            </div>
+                                          ) : (
+                                            <div className="inline-flex flex-col items-center gap-0.5">
+                                              <div className="inline-flex items-center gap-1.5">
+                                                <span className="font-bold text-slate-700 dark:text-slate-200">{p.limit} Kanal</span>
+                                                {canEditTrunkCapacity && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setEditingTrunkCapId(p.tKey);
+                                                      setEditingTrunkCapVal(String(p.limit));
+                                                    }}
+                                                    title="Bu dış hattın kanal kapasitesini düzenle"
+                                                    className="p-1 rounded-md text-slate-400 hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                                                  >
+                                                    <Edit2 size={11} />
+                                                  </button>
+                                                )}
+                                              </div>
+                                              <span className={`text-[9.5px] font-bold ${p.callLimitEnabled ? "text-amber-600 dark:text-amber-400" : "text-slate-400"}`}>
+                                                {p.callLimitEnabled ? "Kısıtlı" : "Raporlama"}
+                                              </span>
+                                            </div>
+                                          )}
+                                        </td>
                                       )}
                                       {visibleColumns.totalCalls && (
                                         <td className="p-4 text-center font-bold text-slate-700 dark:text-slate-300">{p.totalCalls}</td>
@@ -14955,9 +15113,16 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                       )}
                                       {visibleColumns.status && (
                                         <td className="p-4 text-center">
-                                          <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border ${p.statusBadgeClass}`}>
-                                            {p.status}
-                                          </span>
+                                          <div className="inline-flex flex-col items-center gap-1">
+                                            <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border ${p.statusBadgeClass}`}>
+                                              {p.status}
+                                            </span>
+                                            {p.overflowCount > 0 && (
+                                              <span className="text-[10px] font-bold text-rose-500">
+                                                {p.overflowCount} taşma
+                                              </span>
+                                            )}
+                                          </div>
                                         </td>
                                       )}
                                     </tr>
