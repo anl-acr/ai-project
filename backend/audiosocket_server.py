@@ -3985,6 +3985,79 @@ def _soft_limit_telephony_pcm(samples_f32, gain: float = 0.85):
     return _np.clip(_np.rint(y), -28500.0, 28500.0).astype("<i2")
 
 
+async def _transcribe_utterance_backup_stt(
+    pcm_8k_bytes: bytes,
+    api_key: str,
+    directory_hint: str = "",
+) -> str:
+    """
+    Fast (~300-450ms) non-Live Gemini 2.5 Flash STT fallback used ONLY when Gemini Live's
+    server-side audio VAD stalls for >=2.2s after a clear customer utterance.
+    Wraps 8kHz mono PCM16 into an in-memory WAV and transcribes cleanly even over background noise.
+    """
+    if not pcm_8k_bytes or len(pcm_8k_bytes) < 1600 or not api_key:
+        return ""
+    try:
+        import io
+        import wave
+        import httpx
+
+        wav_buf = io.BytesIO()
+        with wave.open(wav_buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(8000)
+            wf.writeframes(pcm_8k_bytes)
+        wav_b64 = base64.b64encode(wav_buf.getvalue()).decode("ascii")
+
+        hint_part = ""
+        if directory_hint:
+            hint_part = f" Olası şirket personeli isimleri: {directory_hint}."
+        prompt_txt = (
+            "Bu telefon ses kaydında arayan kişinin söylediği Türkçe (veya İngilizce) sözleri "
+            "tam olarak, yorum veya açıklama eklemeden yalnızca konuşulan metin olarak yaz. "
+            "Sadece arka plan gürültüsü, nefes veya anlaşılmaz ses varsa tamamen boş döndür."
+            + hint_part
+        )
+
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+        body = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {"text": prompt_txt},
+                        {"inlineData": {"mimeType": "audio/wav", "data": wav_b64}},
+                    ],
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0.0,
+                "maxOutputTokens": 120,
+                "thinkingConfig": {"thinkingBudget": 0},
+            },
+        }
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.post(url, json=body)
+            if resp.status_code != 200:
+                print(f"[Gemini Backup STT Warning] HTTP {resp.status_code}: {resp.text[:160]}")
+                return ""
+            data = resp.json()
+            cands = data.get("candidates") or []
+            if not cands:
+                return ""
+            parts = ((cands[0].get("content") or {}).get("parts") or [])
+            txt = " ".join(str(p.get("text") or "").strip() for p in parts if isinstance(p, dict)).strip()
+            txt = re.sub(r'^["\'`]+|["\'`]+$', "", txt).strip()
+            low = txt.lower()
+            if not txt or low in ("boş", "yok", "sessiz", "gürültü", "anlaşılmadı", "none", "empty", "silence", "noise", "-", "..."):
+                return ""
+            return txt
+    except Exception as e_bstt:
+        print(f"[Gemini Backup STT Error]: {e_bstt}")
+        return ""
+
+
 def resample_8k_to_16k(data: bytes, state_holder: list = None) -> bytes:
     """Resamples 8kHz mono 16-bit PCM to 16kHz mono 16-bit PCM using C-speed audioop.ratecv with persistent state."""
     if not data:
@@ -5605,7 +5678,8 @@ async def handle_audiosocket_connection(
         bg_noise_mode = str(ai_agent.get("bg_noise_mode", "always") or "always") if ai_agent else "always"
         
         barge_in_enabled = bool(ai_agent.get("barge_in_enabled", True)) if ai_agent else True
-        barge_in_protect_greeting = bool(ai_agent.get("barge_in_protect_greeting", False)) if ai_agent else False
+        # Protect opening greeting by default so line noise during turn 0 cannot freeze Gemini Live's server-side VAD
+        barge_in_protect_greeting = (ai_agent.get("barge_in_protect_greeting", True) is not False) if ai_agent else True
         barge_in_threshold_amp = int(ai_agent.get("barge_in_threshold_amp", 250) or 250) if ai_agent else 250
         barge_in_min_duration_ms = int(ai_agent.get("barge_in_min_duration_ms", 200) or 200) if ai_agent else 200
         min_barge_chunks = max(1, int(round(barge_in_min_duration_ms / 100.0)))
@@ -5627,7 +5701,8 @@ async def handle_audiosocket_connection(
         silence_timeout_sec = int(ai_agent.get("silence_timeout_sec", 8) or 8) if ai_agent else 8
         max_silence_retries = int(ai_agent.get("max_silence_retries", 2) or 2) if ai_agent else 2
         max_call_duration_sec = int(ai_agent.get("max_call_duration_sec", 600) or 600) if ai_agent else 600
-        inbound_denoise_enabled = bool(ai_agent.get("inbound_denoise_enabled", False)) if ai_agent else False
+        # Enable lightweight 280Hz high-pass + adaptive noise gate by default unless explicitly disabled on the agent
+        inbound_denoise_enabled = (ai_agent.get("inbound_denoise_enabled", True) is not False) if ai_agent else True
         dtmf_tools_enabled = bool(ai_agent.get("dtmf_tools_enabled", False)) if ai_agent else False
         warm_transfer_whisper_enabled = bool(ai_agent.get("warm_transfer_whisper_enabled", False)) if ai_agent else False
         barge_in_min_words = max(1, int(ai_agent.get("barge_in_min_words", 1) or 1)) if ai_agent else 1
@@ -6016,6 +6091,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             "last_user_end_ts": None,
             "pending_user_response_ts": None,
             "pending_user_nudge_sent": False,
+            "last_utterance_pcm_8k": None,
+            "last_utterance_peak_amp": 0.0,
+            "last_utterance_ts": 0.0,
             "turn_latencies_ms": [],
             "total_ai_chars": 0,
         }
@@ -6076,11 +6154,15 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
         async def receive_from_asterisk_and_send_to_gemini():
             """Reads audio frames from Asterisk, buffers to 100ms (1600 bytes at 8kHz), resamples to 16kHz, streams to Gemini, and writes output back to Asterisk in sync with incoming frames (receiver-driven clock sync)."""
             try:
+                from collections import deque as _vad_deque
                 frame_count = 0
                 user_is_speaking = False
                 silence_frames = 0
                 turn_peak_amp = 0.0
                 turn_speech_frames = 0
+                local_noise_floor = 75.0
+                pre_roll_frames = _vad_deque(maxlen=10)  # 200ms pre-roll so opening syllables are never clipped
+                utterance_pcm = bytearray()
                 audio_buffer = bytearray()
                 ratecv_up_state = [None]
                 vad_target_frames = max(10, int(vad_silence_timeout_ms / 20))
@@ -6202,30 +6284,56 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                 }
                                 await safe_ws_send(audio_msg)
                         
-                        # Sunucu tarafında VAD durum takibi ve loglama
-                        if avg_amplitude > 40:
+                        # Adaptif gürültü tabanlı yerel VAD + yedek STT için konuşma tamponu
+                        _ai_now_sp = call_state.get("model_is_speaking", False)
+                        if not _ai_now_sp:
+                            if avg_amplitude < local_noise_floor * 1.45:
+                                local_noise_floor = max(45.0, min(450.0, 0.92 * local_noise_floor + 0.08 * avg_amplitude))
+                            else:
+                                local_noise_floor = max(45.0, min(450.0, 0.996 * local_noise_floor + 0.004 * avg_amplitude))
+                        vad_speech_thr = max(110.0, local_noise_floor * 2.3)
+
+                        if _ai_now_sp:
+                            # Do not accumulate AI-greeting echo/noise into customer utterance buffer
+                            user_is_speaking = False
+                            silence_frames = 0
+                            turn_peak_amp = 0.0
+                            turn_speech_frames = 0
+                            utterance_pcm.clear()
+                            pre_roll_frames.clear()
+                        elif avg_amplitude > vad_speech_thr:
                             if not user_is_speaking:
                                 turn_peak_amp = 0.0
                                 turn_speech_frames = 0
+                                utterance_pcm.clear()
+                                for _prf in pre_roll_frames:
+                                    utterance_pcm.extend(_prf)
                             user_is_speaking = True
                             turn_speech_frames += 1
                             if avg_amplitude > turn_peak_amp:
                                 turn_peak_amp = avg_amplitude
+                            if len(utterance_pcm) < 160000:  # cap at 10s (160KB)
+                                utterance_pcm.extend(payload)
                             silence_frames = 0
                             call_state["last_activity_ts"] = asyncio.get_event_loop().time()
                         else:
                             if user_is_speaking:
+                                if len(utterance_pcm) < 160000:
+                                    utterance_pcm.extend(payload)
                                 silence_frames += 1
                                 if silence_frames >= vad_target_frames:
                                     _now_u_end = asyncio.get_event_loop().time()
-                                    print(f"[DEBUG] Musteri konusmasini bitirdi ({vad_silence_timeout_ms}ms sessizlik, peak_amp={turn_peak_amp:.1f}, frames={turn_speech_frames}).")
+                                    print(f"[DEBUG] Musteri konusmasini bitirdi ({vad_silence_timeout_ms}ms sessizlik, peak_amp={turn_peak_amp:.1f}, floor={local_noise_floor:.1f}, frames={turn_speech_frames}).")
                                     call_state["last_user_end_ts"] = _now_u_end
                                     if (
                                         not call_state.get("model_is_speaking", False)
                                         and not call_state.get("tool_call_in_progress", False)
-                                        and turn_peak_amp >= 200.0
+                                        and turn_peak_amp >= max(220.0, local_noise_floor * 2.5)
                                         and turn_speech_frames >= 8
                                     ):
+                                        call_state["last_utterance_pcm_8k"] = bytes(utterance_pcm)
+                                        call_state["last_utterance_peak_amp"] = float(turn_peak_amp)
+                                        call_state["last_utterance_ts"] = _now_u_end
                                         try:
                                             await safe_ws_send({"realtimeInput": {"audioStreamEnd": True}})
                                             print(f"[Gemini VAD Flush] audioStreamEnd gonderildi (peak_amp={turn_peak_amp:.1f}, frames={turn_speech_frames}).")
@@ -6238,6 +6346,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     silence_frames = 0
                                     turn_peak_amp = 0.0
                                     turn_speech_frames = 0
+                                    utterance_pcm.clear()
+                            else:
+                                pre_roll_frames.append(payload)
                                     
             except asyncio.IncompleteReadError:
                 print("Asterisk soket baglantisi koptu (IncompleteRead).")
@@ -6278,31 +6389,85 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             call_state["last_activity_ts"] = now_check
                             print("[Watchdog] model_is_speaking kilidi 3.5sn ses akisi olmadigi icin otomatik acildi.")
 
-                    # Watchdog: if customer spoke clearly and Gemini stays silent >= 3.8s (VAD stall), flush & nudge so call never hangs in dead silence
+                    # Hybrid Backup STT Watchdog: if customer spoke clearly and Gemini Live stays silent >= 2.2s
+                    # (server-side VAD freeze), transcribe captured 8kHz PCM via standard Gemini 2.5 Flash STT (~350ms)
+                    # and inject as clientContent(turnComplete=True) so the call recovers immediately with zero repeat needed!
                     _pend_u_ts = call_state.get("pending_user_response_ts")
                     if (
                         _pend_u_ts
                         and not call_state.get("model_is_speaking", False)
                         and not call_state.get("tool_call_in_progress", False)
                         and not call_state.get("should_hangup", False)
-                        and (now_check - _pend_u_ts) >= 3.8
+                        and (now_check - _pend_u_ts) >= 2.2
                     ):
                         call_state["pending_user_response_ts"] = None
                         if not call_state.get("pending_user_nudge_sent"):
                             call_state["pending_user_nudge_sent"] = True
-                            print("[Gemini Turn Watchdog] Musteri konustu ancak 3.8sn yanit gelmedi; kurtarma tetikleniyor...")
-                            _recovery_msg = {
-                                "clientContent": {
-                                    "turns": [{
-                                        "role": "user",
-                                        "parts": [{
-                                            "text": "[SİSTEM NOTU: Müşteri az önce konuştu ancak ses akışı net algılanamadı. Lütfen kısa ve nazik bir cümleyle 'Özür dilerim, sesinizi tam anlayamadım, tekrar edebilir misiniz?' diye sor.]"
-                                        }]
-                                    }],
-                                    "turnComplete": True,
-                                }
-                            }
-                            asyncio.create_task(safe_ws_send(_recovery_msg))
+                            _pcm_snap = call_state.get("last_utterance_pcm_8k")
+                            _peak_snap = float(call_state.get("last_utterance_peak_amp") or 0.0)
+                            _snap_ts = float(call_state.get("last_utterance_ts") or _pend_u_ts)
+                            call_state["last_utterance_pcm_8k"] = None
+
+                            async def _recover_stalled_user_turn(pcm_bytes_in, peak_in, utt_ts_in):
+                                try:
+                                    dir_names = []
+                                    for _du in (call_dir_users or [])[:45]:
+                                        _fn = str((_du or {}).get("full_name") or "").strip()
+                                        if _fn and _fn not in dir_names:
+                                            dir_names.append(_fn)
+                                    dir_hint_str = ", ".join(dir_names)
+
+                                    stt_text = ""
+                                    if pcm_bytes_in and active_gemini_key:
+                                        print(f"[Gemini Backup STT] Canlı VAD 2.2sn sessiz kaldı (peak={peak_in:.1f}); yedek STT başlatılıyor...")
+                                        stt_text = await _transcribe_utterance_backup_stt(
+                                            pcm_bytes_in,
+                                            active_gemini_key,
+                                            directory_hint=dir_hint_str,
+                                        )
+
+                                    # Abort cleanly if Gemini Live already woke up and started responding while backup STT ran
+                                    if (
+                                        call_state.get("model_is_speaking", False)
+                                        or call_state.get("should_hangup", False)
+                                        or float(call_state.get("last_input_stt_ts") or 0.0) >= utt_ts_in
+                                    ):
+                                        return
+
+                                    if stt_text:
+                                        print(f"[Gemini Backup STT Recovery] Yedek STT çözdü -> '{stt_text}' (canlı oturuma enjekte ediliyor)")
+                                        call_state["last_user_phrase"] = stt_text
+                                        call_state["all_user_phrases"] = (
+                                            str(call_state.get("all_user_phrases") or "") + " " + stt_text
+                                        ).strip()[-1200:]
+                                        call_state["last_activity_ts"] = asyncio.get_event_loop().time()
+                                        asyncio.create_task(write_db_transcript(call_id, "customer", stt_text))
+                                        await safe_ws_send({
+                                            "clientContent": {
+                                                "turns": [{
+                                                    "role": "user",
+                                                    "parts": [{"text": stt_text}],
+                                                }],
+                                                "turnComplete": True,
+                                            }
+                                        })
+                                    elif peak_in >= 450.0:
+                                        print(f"[Gemini Turn Watchdog] Yedek STT boş döndü (peak={peak_in:.1f}); nazik tekrar isteme tetikleniyor...")
+                                        await safe_ws_send({
+                                            "clientContent": {
+                                                "turns": [{
+                                                    "role": "user",
+                                                    "parts": [{
+                                                        "text": "[SİSTEM NOTU: Müşteri az önce konuştu ancak arka plan gürültüsü nedeniyle tam anlaşılamadı. Lütfen kısa ve nazik bir cümleyle 'Özür dilerim, sesinizi tam anlayamadım, tekrar edebilir misiniz?' diye sor.]"
+                                                    }],
+                                                }],
+                                                "turnComplete": True,
+                                            }
+                                        })
+                                except Exception as _rec_err:
+                                    print(f"[Gemini Backup STT Recovery Error]: {_rec_err}")
+
+                            asyncio.create_task(_recover_stalled_user_turn(_pcm_snap, _peak_snap, _snap_ts))
 
                     # Check Max Call Duration Guardrail
                     if max_call_duration_sec > 0 and (now_check - call_state["call_start_ts"]) >= max_call_duration_sec and not call_state["should_hangup"]:
