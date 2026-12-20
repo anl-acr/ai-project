@@ -497,6 +497,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [filterMissedCallbackSelected, setFilterMissedCallbackSelected] = useState([]);
   const [filterTrunksSelected, setFilterTrunksSelected] = useState([]);
   const [qaSaveError, setQaSaveError] = useState("");
+  const [qaReevaluating, setQaReevaluating] = useState(false);
   const [notesSaveError, setNotesSaveError] = useState("");
 
   const trunkFilterItems = React.useMemo(() => {
@@ -1072,7 +1073,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const computeFilteredComplianceReport = (callsList) => {
     const safeCalls = Array.isArray(callsList) ? callsList : [];
     const totalFiltered = safeCalls.length;
-    const scoredCalls = safeCalls.filter((c) => c.qa_score != null && Number(c.qa_score) > 0);
+    const scoredCalls = safeCalls.filter((c) => c.qa_score != null && c.qa_score !== "" && Number.isFinite(Number(c.qa_score)));
     const avgComplianceScore =
       scoredCalls.length > 0
         ? Number((scoredCalls.reduce((s, c) => s + Number(c.qa_score), 0) / scoredCalls.length).toFixed(1))
@@ -3904,7 +3905,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       "Görüşme Süresi",
       "Kuyruk Bekleme",
       "IVR Süresi",
-      "Toplam Süre"
+      "Toplam Süre",
+      ...(viewMode === "qa" ? ["Kalite Puanı"] : [])
     ];
     csvContent += headers.join(";") + "\n";
     
@@ -3929,7 +3931,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         durations.talk,
         durations.queue,
         durations.ivr,
-        durations.total
+        durations.total,
+        ...(viewMode === "qa" ? [call.qa_score !== null && call.qa_score !== undefined && call.qa_score !== "" ? `${Math.round(Number(call.qa_score))} / 100` : "Değerlendirilmedi"] : [])
       ];
       
       const escapedRow = row.map(val => {
@@ -4602,44 +4605,123 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     }
   }, [selectedTranscriptCall?.id, isSummaryPopupOpen, backendHost]);
 
+  const parseQaReportObject = (rawReport) => {
+    if (!rawReport) return null;
+    if (typeof rawReport === "object") return rawReport;
+    try {
+      const parsed = JSON.parse(rawReport);
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const buildQaModalStateFromCall = (callObj) => {
+    if (!callObj) return null;
+    const hasScore = callObj.qa_score !== null && callObj.qa_score !== undefined && callObj.qa_score !== "";
+    const parsed = parseQaReportObject(callObj.qa_report);
+    if (parsed && Array.isArray(parsed.breakdown) && parsed.breakdown.length > 0 && !parsed.not_evaluable) {
+      return {
+        ...parsed,
+        not_evaluable: false,
+        total_score: hasScore ? Math.round(Number(callObj.qa_score)) : (parsed.total_score ?? null),
+      };
+    }
+    const reasonText =
+      parsed?.reason ||
+      parsed?.coaching_report ||
+      (typeof callObj.qa_report === "string" && callObj.qa_report.trim() && !callObj.qa_report.trim().startsWith("{")
+        ? callObj.qa_report.trim()
+        : "Bu çağrıda yeterli karşılıklı konuşma verisi bulunmadığı için otomatik kalite puanlaması yapılmadı.");
+    return {
+      not_evaluable: !hasScore,
+      total_score: hasScore ? Math.round(Number(callObj.qa_score)) : null,
+      reason: reasonText,
+      breakdown: [],
+      coaching_report: hasScore ? (parsed?.coaching_report || "") : reasonText,
+    };
+  };
+
+  const handleReevaluateCallQA = async (callObj) => {
+    if (!callObj?.id || qaReevaluating) return;
+    setQaReevaluating(true);
+    setQaSaveError("");
+    try {
+      const protocol = window.location.protocol === "https:" ? "https:" : "http:";
+      const res = await fetch(`${protocol}//${backendHost}/api/calls/${encodeURIComponent(callObj.id)}/summarize`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        setQaSaveError("AI yeniden değerlendirmesi başlatılamadı.");
+        return;
+      }
+      const data = await res.json();
+      const updatedCall = {
+        ...callObj,
+        summary: data.summary !== undefined ? data.summary : callObj.summary,
+        sentiment: data.sentiment !== undefined ? data.sentiment : callObj.sentiment,
+        qa_score: data.qa_score !== undefined ? data.qa_score : null,
+        qa_report: data.qa_report !== undefined ? data.qa_report : callObj.qa_report,
+      };
+      setCalls((prev) => prev.map((c) => (c.id === callObj.id ? { ...c, ...updatedCall } : c)));
+      setSelectedQACall(updatedCall);
+      setQaModalData(buildQaModalStateFromCall(updatedCall));
+    } catch (err) {
+      console.error("Reevaluate QA error:", err);
+      setQaSaveError("AI değerlendirme servisine bağlanılamadı.");
+    } finally {
+      setQaReevaluating(false);
+    }
+  };
+
+  const handleStartManualQA = async () => {
+    setQaSaveError("");
+    let rules = [];
+    try {
+      const protocol = window.location.protocol === "https:" ? "https:" : "http:";
+      const res = await fetch(`${protocol}//${backendHost}/api/qa/questions`);
+      if (res.ok) {
+        const list = await res.json();
+        if (Array.isArray(list)) {
+          rules = list.filter((r) => r && r.is_active !== false);
+        }
+      }
+    } catch (err) {
+      console.error("Fetch QA questions error:", err);
+    }
+    if (rules.length === 0) {
+      rules = [
+        { id: 1, question: "Temsilci görüşme başında KVKK aydınlatma metnini okudu mu veya onay aldı mı?", max_score: 15 },
+        { id: 2, question: "Temsilci müşterinin sözünü kesti mi veya konuşmasını böldü mü?", max_score: 10 },
+        { id: 3, question: "Temsilci profesyonel, nazik ve yardımsever bir üslup kullandı mı?", max_score: 15 },
+        { id: 4, question: "Temsilci müşterinin sorununu doğru anlayıp çözüm odaklı yönlendirmeler yaptı mı?", max_score: 20 },
+        { id: 5, question: "Temsilci görüşme sonunda başka bir talebi olup olmadığını sordu mu?", max_score: 10 },
+      ];
+    }
+    const manualBreakdown = rules.map((r) => {
+      const w = Math.max(1, Number(r.max_score || 10));
+      return {
+        rule_id: r.id,
+        question: r.question,
+        max_score: w,
+        penalty: w,
+        applied_penalty: 0,
+        satisfied: true,
+        reason: "",
+      };
+    });
+    setQaModalData({
+      not_evaluable: false,
+      manual_override: true,
+      total_score: 100,
+      breakdown: manualBreakdown,
+      coaching_report: "",
+    });
+  };
+
   useEffect(() => {
     if (selectedQACall) {
-      try {
-        const parsed = typeof selectedQACall.qa_report === 'string' 
-          ? JSON.parse(selectedQACall.qa_report) 
-          : selectedQACall.qa_report;
-        
-        if (parsed && parsed.breakdown) {
-          setQaModalData(parsed);
-        } else {
-          // Generate fallback breakdown if it doesn't exist
-          setQaModalData({
-            total_score: selectedQACall.qa_score !== null && selectedQACall.qa_score !== undefined ? selectedQACall.qa_score : 90,
-            breakdown: [
-              { rule_id: 1, question: "Temsilci görüşme başında KVKK aydınlatma metnini okudu mu veya onay aldı mı?", satisfied: true, penalty: 15, reason: "" },
-              { rule_id: 2, question: "Temsilci müşterinin sözünü kesti mi veya konuşmasını böldü mü?", satisfied: true, penalty: 10, reason: "" },
-              { rule_id: 3, question: "Temsilci profesyonel, nazik ve yardımsever bir üslup kullandı mı?", satisfied: true, penalty: 15, reason: "" },
-              { rule_id: 4, question: "Temsilci müşterinin sorununu doğru anlayıp çözüm odaklı yönlendirmeler yaptı mı?", satisfied: true, penalty: 20, reason: "" },
-              { rule_id: 5, question: "Temsilci görüşme sonunda başka bir talebi olup olmadığını sordu mu?", satisfied: true, penalty: 10, reason: "" }
-            ],
-            coaching_report: "Temsilci genel olarak profesyonel bir üslup sergilemiştir."
-          });
-        }
-      } catch (e) {
-        console.error("QA parse error: ", e);
-        // Fallback on catch
-        setQaModalData({
-          total_score: selectedQACall.qa_score !== null && selectedQACall.qa_score !== undefined ? selectedQACall.qa_score : 90,
-          breakdown: [
-            { rule_id: 1, question: "Temsilci görüşme başında KVKK aydınlatma metnini okudu mu veya onay aldı mı?", satisfied: true, penalty: 15, reason: "" },
-            { rule_id: 2, question: "Temsilci müşterinin sözünü kesti mi veya konuşmasını böldü mü?", satisfied: true, penalty: 10, reason: "" },
-            { rule_id: 3, question: "Temsilci profesyonel, nazik ve yardımsever bir üslup kullandı mı?", satisfied: true, penalty: 15, reason: "" },
-            { rule_id: 4, question: "Temsilci müşterinin sorununu doğru anlayıp çözüm odaklı yönlendirmeler yaptı mı?", satisfied: true, penalty: 20, reason: "" },
-            { rule_id: 5, question: "Temsilci görüşme sonunda başka bir talebi olup olmadığını sordu mu?", satisfied: true, penalty: 10, reason: "" }
-          ],
-          coaching_report: "Temsilci genel olarak profesyonel bir üslup sergilemiştir."
-        });
-      }
+      setQaModalData(buildQaModalStateFromCall(selectedQACall));
     } else {
       setQaModalData(null);
     }
@@ -9886,6 +9968,16 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
+                    disabled={qaReevaluating}
+                    onClick={() => handleReevaluateCallQA(selectedQACall)}
+                    title="AI ile Yeniden Değerlendir"
+                    className={`h-8 px-2.5 rounded-full border ${lightBg} ${text} ${borderLight} hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1.5 text-[11px] font-bold shrink-0 transition-all cursor-pointer`}
+                  >
+                    <RefreshCw size={13} className={qaReevaluating ? "animate-spin" : ""} />
+                    <span>{qaReevaluating ? "Analiz..." : "AI Yeniden Değerlendir"}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       const cust = getCustomerNumber(selectedQACall) || "-";
                       const wb = XLSX.utils.book_new();
@@ -9897,7 +9989,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             "Numara": cust,
                             "Temsilci": getConversant(selectedQACall) || "-",
                             "Tarih / Saat": formatDate(selectedQACall.start_time),
-                            "Toplam Kalite Puanı": `${qaModalData.total_score ?? 0} / 100`,
+                            "Toplam Kalite Puanı": qaModalData.total_score !== null && qaModalData.total_score !== undefined ? `${qaModalData.total_score} / 100` : "Değerlendirilmedi",
                           },
                         ]),
                         "QA_Ozeti"
@@ -9905,7 +9997,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       const criteriaRows = (qaModalData.breakdown || []).map((rule, idx) => ({
                         "Sıra": idx + 1,
                         "Kriter / Soru": rule.question || "-",
-                        "Ağırlık (Ceza Puanı)": `-${rule.penalty || 10}`,
+                        "Ağırlık (Ceza Puanı)": `-${Number(rule.max_score ?? rule.penalty ?? 10)}`,
                         "Değerlendirme": rule.satisfied ? "Evet (Uyumlu)" : "Hayır (Uyumsuz)",
                         "Gerekçe / Not": rule.reason || rule.note || "-",
                       }));
@@ -9954,15 +10046,60 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 </div>
                 <div className="text-right">
                   <p className="text-[8px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Güncel Kalite Puanı</p>
-                  <p className="text-sm font-black text-primary dark:text-indigo-400 mt-0.5">
-                    {qaModalData.total_score} / 100
+                  <p className={`text-sm font-black mt-0.5 ${
+                    qaModalData.total_score === null || qaModalData.total_score === undefined
+                      ? "text-slate-400 dark:text-slate-500"
+                      : Number(qaModalData.total_score) >= 80
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : Number(qaModalData.total_score) >= 50
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-rose-600 dark:text-rose-400"
+                  }`}>
+                    {qaModalData.total_score !== null && qaModalData.total_score !== undefined
+                      ? `${qaModalData.total_score} / 100`
+                      : "Değerlendirilmedi"}
                   </p>
                 </div>
               </div>
 
               {/* QA Questions and Toggles List */}
               <div className="flex-1 overflow-y-auto max-h-[45vh] pr-1 space-y-4">
-                {qaModalData.breakdown && qaModalData.breakdown.map((rule, idx) => {
+                {(!qaModalData.breakdown || qaModalData.breakdown.length === 0) ? (
+                  <div className="p-5 rounded-2xl border border-amber-200/80 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-950/20 text-center space-y-3">
+                    <p className="text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                      Bu çağrı otomatik kalite puanlamasına dahil edilmedi
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed max-w-md mx-auto">
+                      {qaModalData.reason || "Çağrıda yeterli karşılıklı konuşma verisi tespit edilmediği için yapay zeka puanı atanmadı."}
+                    </p>
+                    <div className="flex items-center justify-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={qaReevaluating}
+                        onClick={() => handleReevaluateCallQA(selectedQACall)}
+                        className={`px-3.5 py-2 rounded-xl text-[11px] font-bold ${bg} ${hover} text-white inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50`}
+                      >
+                        <RefreshCw size={12} className={qaReevaluating ? "animate-spin" : ""} />
+                        <span>AI ile Yeniden Dene</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleStartManualQA}
+                        className="px-3.5 py-2 rounded-xl text-[11px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
+                      >
+                        Manuel Değerlendirme Başlat
+                      </button>
+                    </div>
+                  </div>
+                ) : qaModalData.breakdown.map((rule, idx) => {
+                  const ruleWeight = Math.max(1, Number(rule.max_score ?? (Number(rule.penalty) > 0 ? rule.penalty : 10)));
+                  const computeTotal = (arr) => {
+                    const totalPenalty = arr.reduce((sum, r) => {
+                      const w = Math.max(1, Number(r.max_score ?? (Number(r.penalty) > 0 ? r.penalty : 10)));
+                      return sum + (r.satisfied ? 0 : w);
+                    }, 0);
+                    return Math.max(0, 100 - totalPenalty);
+                  };
                   return (
                     <div key={rule.rule_id || idx} className="p-4 bg-slate-50/30 dark:bg-slate-850/35 border border-slate-100 dark:border-slate-800 rounded-2xl flex flex-col gap-3">
                       <div className="flex justify-between items-start gap-4">
@@ -9971,8 +10108,18 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             {rule.question}
                           </p>
                           <p className="text-[9px] text-slate-400 font-bold uppercase mt-1">
-                            Ağırlık: <span className="text-primary font-extrabold">-{rule.penalty || 10} Puan</span>
+                            Ağırlık: <span className="text-primary font-extrabold">-{ruleWeight} Puan</span>
+                            {!rule.satisfied && (
+                              <span className="ml-2 text-rose-500 font-extrabold">
+                                (Kesilen: -{Number(rule.applied_penalty ?? ruleWeight)} Puan)
+                              </span>
+                            )}
                           </p>
+                          {rule.satisfied && rule.reason && (
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5 leading-snug">
+                              {rule.reason}
+                            </p>
+                          )}
                         </div>
                         
                         {/* Radio Selection Option */}
@@ -9983,20 +10130,21 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               const updatedBreakdown = [...qaModalData.breakdown];
                               updatedBreakdown[idx] = {
                                 ...rule,
+                                max_score: ruleWeight,
+                                penalty: ruleWeight,
+                                applied_penalty: 0,
                                 satisfied: true
                               };
-                              // Recalculate score
-                              const totalPenalty = updatedBreakdown.reduce((sum, r) => sum + (r.satisfied ? 0 : (r.penalty || 10)), 0);
-                              const newScore = Math.max(0, 100 - totalPenalty);
                               setQaModalData({
                                 ...qaModalData,
+                                manual_override: true,
                                 breakdown: updatedBreakdown,
-                                total_score: newScore
+                                total_score: computeTotal(updatedBreakdown)
                               });
                             }}
                             className={`px-3 py-1 rounded-lg text-[10px] font-extrabold transition cursor-pointer ${
                               rule.satisfied
-                                ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 border border-emerald-100/50"
+                                ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50"
                                 : "text-slate-400 dark:text-slate-500 hover:text-slate-700"
                             }`}
                           >
@@ -10008,20 +10156,21 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               const updatedBreakdown = [...qaModalData.breakdown];
                               updatedBreakdown[idx] = {
                                 ...rule,
+                                max_score: ruleWeight,
+                                penalty: ruleWeight,
+                                applied_penalty: ruleWeight,
                                 satisfied: false
                               };
-                              // Recalculate score
-                              const totalPenalty = updatedBreakdown.reduce((sum, r) => sum + (r.satisfied ? 0 : (r.penalty || 10)), 0);
-                              const newScore = Math.max(0, 100 - totalPenalty);
                               setQaModalData({
                                 ...qaModalData,
+                                manual_override: true,
                                 breakdown: updatedBreakdown,
-                                total_score: newScore
+                                total_score: computeTotal(updatedBreakdown)
                               });
                             }}
                             className={`px-3 py-1 rounded-lg text-[10px] font-extrabold transition cursor-pointer ${
                               !rule.satisfied
-                                ? "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-500 border border-rose-100/50"
+                                ? "bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/50"
                                 : "text-slate-400 dark:text-slate-500 hover:text-slate-700"
                             }`}
                           >
@@ -10046,6 +10195,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               };
                               setQaModalData({
                                 ...qaModalData,
+                                manual_override: true,
                                 breakdown: updatedBreakdown
                               });
                             }}
@@ -10061,6 +10211,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
 
               {/* Coaching Feedback Input */}
+              {qaModalData.breakdown && qaModalData.breakdown.length > 0 && (
               <div>
                 <label className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block mb-1.5">
                   Yapıcı Koçluk Tavsiyesi / Notlar
@@ -10070,6 +10221,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   onChange={(e) => {
                     setQaModalData({
                       ...qaModalData,
+                      manual_override: true,
                       coaching_report: e.target.value
                     });
                   }}
@@ -10078,6 +10230,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   rows={2}
                 />
               </div>
+              )}
 
               {/* Action Buttons */}
               {qaSaveError && (
@@ -10095,9 +10248,15 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   }}
                   className="px-4 py-2 font-bold rounded-xl transition cursor-pointer bg-rose-600 hover:bg-rose-500 text-white shadow-sm shadow-rose-500/20"
                 >Vazgeç</button>
+                {qaModalData.breakdown && qaModalData.breakdown.length > 0 && (
                 <button
                   onClick={async () => {
                     setQaSaveError("");
+                    const payloadToSave = {
+                      ...qaModalData,
+                      not_evaluable: false,
+                      manual_override: true,
+                    };
                     try {
                       const protocol = window.location.protocol === "https:" ? "https:" : "http:";
                       const res = await fetch(`${protocol}//${backendHost}/api/calls/${selectedQACall.id}/qa`, {
@@ -10106,8 +10265,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           "Content-Type": "application/json"
                         },
                         body: JSON.stringify({
-                          qa_score: qaModalData.total_score,
-                          qa_report: JSON.stringify(qaModalData)
+                          qa_score: payloadToSave.total_score,
+                          qa_report: JSON.stringify(payloadToSave)
                         })
                       });
                       
@@ -10117,8 +10276,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           if (c.id === selectedQACall.id) {
                             return {
                               ...c,
-                              qa_score: qaModalData.total_score,
-                              qa_report: JSON.stringify(qaModalData)
+                              qa_score: payloadToSave.total_score,
+                              qa_report: JSON.stringify(payloadToSave)
                             };
                           }
                           return c;
@@ -10139,6 +10298,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 >
                   Değerlendirmeyi Kaydet
                 </button>
+                )}
               </div>
             </div>
           </div>
@@ -19226,18 +19386,32 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             </td>
                           )}
                           {/* Kalite Değerlendirme Column (Only for QA view mode) */}
-                          {isQAMode && visibleColumns.qaScore && (
+                          {isQAMode && visibleColumns.qaScore && (() => {
+                            const hasQaScore = call.qa_score !== null && call.qa_score !== undefined && call.qa_score !== "";
+                            const qaVal = hasQaScore ? Math.round(Number(call.qa_score)) : null;
+                            const parsedRep = !hasQaScore ? parseQaReportObject(call.qa_report) : null;
+                            const unEvalTitle = parsedRep?.reason || "Yeterli karşılıklı konuşma verisi olmadığı için puanlanmadı";
+                            return (
                             <td className="p-4 text-xs text-center animate-in fade-in duration-100">
                               <div className="flex items-center justify-center gap-2">
-                                <span className={`px-2.5 py-1 rounded-xl text-[11px] font-black border tracking-wide shadow-sm ${
-                                  (call.qa_score !== null && call.qa_score !== undefined ? call.qa_score : 90) >= 80
-                                    ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-500 border-emerald-100 dark:border-emerald-900/30"
-                                    : (call.qa_score !== null && call.qa_score !== undefined ? call.qa_score : 90) >= 50
-                                    ? "bg-amber-50 dark:bg-amber-950/20 text-primary dark:text-amber-500 border-amber-100 dark:border-amber-900/30"
-                                    : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-500 border-rose-100 dark:border-rose-900/30"
-                                }`}>
-                                  {call.qa_score !== null && call.qa_score !== undefined ? call.qa_score : 90} / 100
-                                </span>
+                                {hasQaScore ? (
+                                  <span className={`px-2.5 py-1 rounded-xl text-[11px] font-black border tracking-wide shadow-sm ${
+                                    qaVal >= 80
+                                      ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-900/40"
+                                      : qaVal >= 50
+                                      ? "bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border-amber-200/70 dark:border-amber-900/40"
+                                      : "bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border-rose-200/70 dark:border-rose-900/40"
+                                  }`}>
+                                    {qaVal} / 100
+                                  </span>
+                                ) : (
+                                  <span
+                                    title={unEvalTitle}
+                                    className="px-2.5 py-1 rounded-xl text-[10px] font-bold border tracking-wide bg-slate-50 dark:bg-slate-900 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-800"
+                                  >
+                                    Değerlendirilmedi
+                                  </span>
+                                )}
                                 <button
                                   onClick={() => {
                                     setSelectedQACall(call);
@@ -19250,7 +19424,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 </button>
                               </div>
                             </td>
-                          )}
+                            );
+                          })()}
                           {/* Temsilci Notu Column (Only for Notes view mode) */}
                           {isNotesMode && visibleColumns.agentNote && (
                             <td className="p-4 text-xs text-center animate-in fade-in duration-100">

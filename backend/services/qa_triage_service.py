@@ -768,17 +768,21 @@ async def run_unified_tier2_ai(
         mm, ss = divmod(off, 60)
         chat_lines.append(f"[{mm:02d}:{ss:02d}] {spk}: {txt}")
 
-    if not chat_lines and (call.summary or call.agent_notes):
-        chat_lines.append(f"[00:00] Özet/Not: {call.summary or ''} {call.agent_notes or ''}")
-
     if not chat_lines:
         return None
 
+    from backend.services.call_analyzer import (
+        evaluate_qa_eligibility,
+        _fetch_active_qa_rules_for_tenant,
+        _normalize_qa_result,
+    )
+
+    qa_eligible, qa_ineligible_reason, _ = evaluate_qa_eligibility(call, turns)
+
     transcript_block = "\n".join(chat_lines[:140])
 
-    # Load active QA rules
-    res_q = await db.execute(select(QAQuestion).where(QAQuestion.is_active == True))
-    qa_rules = res_q.scalars().all()
+    # Load active QA rules scoped to tenant
+    qa_rules = await _fetch_active_qa_rules_for_tenant(db, tenant_id or "tenant-default")
     if qa_rules:
         rules_block = "\n".join(
             [f"- Kural {r.id}: {r.question} (Maks Ceza: {r.max_score})" for r in qa_rules]
@@ -792,7 +796,7 @@ async def run_unified_tier2_ai(
 
     flags_summary = ", ".join([f.get("label", "") for f in (tier1.get("risk_flags") or [])]) or "Yok"
 
-    prompt = f"""Sen kurumsal çağrı merkezi Kalite & Risk Triyaj motorusun. Aşağıdaki çağrıyı TEK GEÇİŞTE değerlendir.
+    prompt = f"""Sen kurumsal çağrı merkezi Kalite & Risk Triyaj motorusun. Aşağıdaki çağrıyı TEK GEÇİŞTE, SIKI ve KANIT TEMELLİ olarak değerlendir.
 
 [ÇAĞRI METADATA]
 - Temsilci: {call.agent_name or 'Bilinmiyor'}
@@ -804,6 +808,11 @@ async def run_unified_tier2_ai(
 
 [KALİTE KURALLARI]
 {rules_block}
+
+KURALLAR:
+- Transkriptte somut kanıtı olmayan adımları (KVKK okunmadıysa, kapanış sorusu sorulmadıysa, çözüm sunulmadıysa) ASLA "satisfied": true sayma, tam ceza puanı kes.
+- Olumsuz soru köklerinde bile "satisfied": true = temsilci standartlara uydu (0 ceza); "satisfied": false = ihlal/eksik (ceza kesilir).
+- "qa_score" mutlaka (100 - kesilen cezaların toplamı) olmalıdır.
 
 Sadece aşağıdaki geçerli JSON formatında yanıt ver:
 {{
@@ -835,6 +844,17 @@ Sadece aşağıdaki geçerli JSON formatında yanıt ver:
         parsed = _extract_json_safe(routed.get("text", ""))
         if not parsed:
             return None
+        if not qa_eligible:
+            parsed["qa_score"] = None
+            parsed["qa_not_evaluable"] = True
+            parsed["qa_ineligible_reason"] = qa_ineligible_reason
+            parsed["breakdown"] = []
+        elif qa_rules and isinstance(parsed.get("breakdown"), list) and len(parsed["breakdown"]) > 0:
+            norm_score, norm_payload = _normalize_qa_result(parsed, qa_rules)
+            parsed["qa_score"] = norm_score
+            parsed["breakdown"] = norm_payload["breakdown"]
+            if norm_payload.get("coaching_report"):
+                parsed["coaching_report"] = norm_payload["coaching_report"]
         return parsed
     except Exception as e:
         print(f"[QATriage Tier2 AI] Warning for call {call.id}: {e}")
@@ -960,16 +980,21 @@ async def process_call_through_funnel(
                 ai_coaching = str(ai_result.get("coaching_report")).strip()
             if isinstance(ai_result.get("breakdown"), list):
                 qa_breakdown = ai_result["breakdown"]
-            if qa_score is not None:
-                call.qa_score = qa_score
-                call.qa_report = json.dumps(
-                    {
-                        "total_score": qa_score,
-                        "breakdown": qa_breakdown,
-                        "coaching_report": ai_coaching,
-                    },
-                    ensure_ascii=False,
-                )
+            if ai_result.get("qa_not_evaluable"):
+                qa_score = None
+            elif qa_score is not None:
+                from backend.services.call_analyzer import _has_manual_qa_override
+                if not _has_manual_qa_override(call):
+                    call.qa_score = qa_score
+                    call.qa_report = json.dumps(
+                        {
+                            "not_evaluable": False,
+                            "total_score": qa_score,
+                            "breakdown": qa_breakdown,
+                            "coaching_report": ai_coaching,
+                        },
+                        ensure_ascii=False,
+                    )
 
         # Fallback coaching if no LLM ran
         if not ai_coaching and tier1["risk_flags"]:

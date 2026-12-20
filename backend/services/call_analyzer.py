@@ -2,6 +2,7 @@ import os
 import re
 import json
 import asyncio
+from typing import Optional
 from sqlalchemy import select
 from backend.database.config import AsyncSessionLocal
 from backend.database.models import Call, Transcript, ChatSession, ChatMessage
@@ -85,6 +86,249 @@ async def _generate_with_gemini_fallback(client, prompt: str) -> str:
     raise RuntimeError("Empty response from Gemini")
 
 
+def _has_manual_qa_override(db_obj) -> bool:
+    """Returns True if a supervisor has manually saved/overridden QA on this call/chat."""
+    raw = getattr(db_obj, "qa_report", None)
+    if not raw:
+        return False
+    try:
+        parsed = json.loads(raw) if isinstance(raw, str) else raw
+        return bool(isinstance(parsed, dict) and parsed.get("manual_override"))
+    except Exception:
+        return False
+
+
+def _make_not_evaluable_qa_report(reason: str) -> str:
+    return json.dumps(
+        {
+            "not_evaluable": True,
+            "total_score": None,
+            "reason": reason,
+            "breakdown": [],
+            "coaching_report": reason,
+        },
+        ensure_ascii=False,
+    )
+
+
+def evaluate_qa_eligibility(db_call, turns) -> tuple[bool, str, dict]:
+    """
+    Determines whether a call contains a genuine two-way conversation suitable for AI QA scoring.
+    Prevents empty/waiting/test/IVR-abandoned/one-sided calls from receiving inflated QA scores.
+    Returns (is_eligible, reason_if_not_eligible, stats_dict).
+    """
+    safe_turns = [t for t in (turns or []) if (getattr(t, "text", None) or "").strip()]
+    customer_texts = [
+        (t.text or "").strip()
+        for t in safe_turns
+        if getattr(t, "speaker", None) == "customer"
+    ]
+    agent_texts = [
+        (t.text or "").strip()
+        for t in safe_turns
+        if getattr(t, "speaker", None) in ("ai", "agent", "human")
+    ]
+
+    def _word_count(texts: list[str]) -> int:
+        words = []
+        for txt in texts:
+            words.extend(re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü0-9]+", txt))
+        return len(words)
+
+    cust_words = _word_count(customer_texts)
+    agent_words = _word_count(agent_texts)
+    total_words = cust_words + agent_words
+    total_chars = sum(len(x) for x in customer_texts) + sum(len(x) for x in agent_texts)
+
+    talk_sec = 0
+    if db_call is not None:
+        try:
+            talk_sec = int(getattr(db_call, "talk_duration", None) or 0)
+        except Exception:
+            talk_sec = 0
+        if talk_sec <= 0 and getattr(db_call, "answered_at", None) and getattr(db_call, "end_time", None):
+            try:
+                talk_sec = max(0, int((db_call.end_time - db_call.answered_at).total_seconds()))
+            except Exception:
+                talk_sec = 0
+
+    stats = {
+        "turn_count": len(safe_turns),
+        "customer_turns": len(customer_texts),
+        "agent_turns": len(agent_texts),
+        "customer_words": cust_words,
+        "agent_words": agent_words,
+        "total_words": total_words,
+        "talk_sec": talk_sec,
+    }
+
+    if db_call is not None:
+        status_low = str(getattr(db_call, "status", "") or "").strip().lower()
+        hs_low = str(getattr(db_call, "hangup_source", "") or "").strip().lower()
+        if status_low in ("missed", "no_answer", "busy", "failed", "cancelled", "voicemail", "abandoned") and talk_sec <= 0:
+            return (False, "Çağrı yanıtlanmadığı veya cevapsız/başarısız sonlandığı için kalite puanlaması yapılmadı.", stats)
+        if "ivr_abandon" in hs_low or "ivr:abandon" in hs_low or hs_low.startswith("voicemail:"):
+            return (False, "Çağrı IVR/sesli posta aşamasında sonlandığı için kalite puanlaması yapılmadı.", stats)
+
+    if not safe_turns:
+        return (False, "Çağrıda konuşma metni (transkript) tespit edilmediği için kalite puanlaması yapılmadı.", stats)
+
+    if len(customer_texts) == 0 and len(agent_texts) > 0:
+        return (False, "Müşteri tarafında herhangi bir konuşma tespit edilmediği (tek taraflı/boşta bekleyen çağrı) için kalite puanlaması yapılmadı.", stats)
+
+    if len(agent_texts) == 0 and len(customer_texts) > 0:
+        return (False, "Temsilci/AI tarafında herhangi bir yanıt tespit edilmediği için kalite puanlaması yapılmadı.", stats)
+
+    if len(safe_turns) < 2 or total_words < 6 or total_chars < 25:
+        return (False, "Görüşme çok kısa veya yetersiz konuşma içeriğine sahip olduğu için kalite puanlaması yapılmadı.", stats)
+
+    if talk_sec > 0 and talk_sec < 5 and total_words < 10:
+        return (False, f"Görüşme süresi çok kısa ({talk_sec} sn) olduğu için kalite puanlaması yapılmadı.", stats)
+
+    return (True, "", stats)
+
+
+async def _fetch_active_qa_rules_for_tenant(session, target_tenant: str):
+    from backend.database.models import QAQuestion
+    stmt_qa = select(QAQuestion).where(QAQuestion.is_active == True).order_by(QAQuestion.id.asc())
+    if target_tenant in ("tenant-default", "default", "", None):
+        stmt_qa = stmt_qa.where(
+            (QAQuestion.tenant_id == "tenant-default")
+            | (QAQuestion.tenant_id == "default")
+            | (QAQuestion.tenant_id.is_(None))
+        )
+    else:
+        stmt_qa = stmt_qa.where(QAQuestion.tenant_id == target_tenant)
+    res_qa = await session.execute(stmt_qa)
+    return list(res_qa.scalars().all())
+
+
+def _normalize_qa_result(qa_data: dict, qa_rules: list) -> tuple[int, dict]:
+    """
+    Deterministically validates LLM breakdown against active QA rules and recomputes
+    total_score = max(0, min(100, 100 - sum(applied_penalties))) so the LLM cannot
+    hallucinate an inflated total_score inconsistent with rule violations.
+    """
+    raw_breakdown = qa_data.get("breakdown") if isinstance(qa_data, dict) else []
+    if not isinstance(raw_breakdown, list):
+        raw_breakdown = []
+
+    by_id = {}
+    for item in raw_breakdown:
+        if isinstance(item, dict) and item.get("rule_id") is not None:
+            by_id[str(item.get("rule_id"))] = item
+
+    normalized_breakdown = []
+    total_deduction = 0
+
+    for idx, rule in enumerate(qa_rules):
+        rule_max = max(1, int(getattr(rule, "max_score", None) or 10))
+        matched = by_id.get(str(rule.id))
+        if matched is None and idx < len(raw_breakdown) and isinstance(raw_breakdown[idx], dict):
+            matched = raw_breakdown[idx]
+
+        if matched is None:
+            # Rule was omitted by LLM — do not assume compliance without evidence
+            satisfied = False
+            applied_penalty = rule_max
+            reason = "Transkriptte bu kuralın sağlandığına dair net bir kanıt bulunamadı."
+        else:
+            raw_sat = matched.get("satisfied")
+            if isinstance(raw_sat, str):
+                satisfied = raw_sat.strip().lower() in ("true", "evet", "yes", "1", "uyumlu")
+            else:
+                satisfied = bool(raw_sat)
+
+            try:
+                llm_pen = int(round(float(matched.get("penalty", 0) or 0)))
+            except Exception:
+                llm_pen = 0
+
+            if satisfied:
+                applied_penalty = 0
+            else:
+                # If failed, enforce a meaningful deduction within [1, rule_max]
+                applied_penalty = max(1, min(rule_max, llm_pen if llm_pen > 0 else rule_max))
+
+            reason = str(matched.get("reason") or "").strip()
+            if not satisfied and not reason:
+                reason = "Transkriptte bu kalite kriterinin karşılandığına dair yeterli kanıt görülmedi."
+
+        total_deduction += applied_penalty
+        normalized_breakdown.append(
+            {
+                "rule_id": rule.id,
+                "question": rule.question,
+                "max_score": rule_max,
+                "penalty": rule_max,
+                "applied_penalty": applied_penalty,
+                "satisfied": satisfied,
+                "reason": reason,
+            }
+        )
+
+    computed_score = max(0, min(100, int(round(100 - total_deduction))))
+    coaching = str((qa_data or {}).get("coaching_report") or "").strip()
+    if not coaching:
+        if computed_score >= 85:
+            coaching = "Görüşme genel olarak kalite standartlarına uygun şekilde tamamlanmıştır."
+        else:
+            coaching = "Eksik kalan kalite adımlarının görüşme akışında eksiksiz uygulanması önerilir."
+
+    normalized_payload = {
+        "not_evaluable": False,
+        "total_score": computed_score,
+        "breakdown": normalized_breakdown,
+        "coaching_report": coaching,
+    }
+    return computed_score, normalized_payload
+
+
+def _build_strict_qa_prompt(transcript_text: str, qa_rules: list, context_label: str = "TELEFON KONUŞMASI", stats: Optional[dict] = None) -> str:
+    rules_list_str = "\n".join(
+        [f"- Kural ID {r.id}: {r.question} (Maksimum Ceza Puanı: {r.max_score})" for r in qa_rules]
+    )
+    meta_block = ""
+    if stats:
+        meta_block = (
+            f"\n[GÖRÜŞME İSTATİSTİKLERİ]\n"
+            f"- Toplam Konuşma Turu: {stats.get('turn_count', 0)} (Müşteri: {stats.get('customer_turns', 0)}, Temsilci/AI: {stats.get('agent_turns', 0)})\n"
+            f"- Kelime Sayısı: Müşteri={stats.get('customer_words', 0)}, Temsilci/AI={stats.get('agent_words', 0)}\n"
+            f"- Konuşma Süresi: {stats.get('talk_sec', 0)} saniye\n"
+        )
+    return f"""Sen sıkı ve kanıt temelli çalışan kıdemli bir çağrı merkezi Kalite Güvence (QA) denetçisisin.
+Aşağıdaki {context_label} transkriptini belirtilen kalite kurallarına göre OBJEKTİF ve KANIT TEMELLİ olarak değerlendir:
+
+[{context_label} TRANSKRİPTİ]
+{transcript_text}
+{meta_block}
+[DEĞERLENDİRME KURALLARI]
+{rules_list_str}
+
+KESİN DEĞERLENDİRME İLKELERİ (BU KURALLARA HARFİYEN UY):
+1. KANIT YOKSA BAŞARILI SAYMA: Transkriptte temsilcinin/AI'ın ilgili adımı uyguladığına dair AÇIK ve SOMUT kanıt yoksa (örneğin KVKK metni/onayı hiç geçmediyse, kapanışta başka bir talebi olup olmadığı hiç sorulmadıysa, müşterinin talebine yanıt verilmediyse veya temsilci tepkisiz kaldıysa) o kuralı MUTLAKA "satisfied": false olarak işaretle ve tam ceza puanını kes.
+2. "satisfied" ALANININ ANLAMI: Soru kökü olumsuz sorulmuş olsa bile (ör. "Temsilci müşterinin sözünü kesti mi?"), "satisfied": true HER ZAMAN "temsilci kalite standardını sağladı / hata yapmadı (0 ceza)" anlamına gelir; "satisfied": false ise HER ZAMAN "ihlal / eksiklik var (ceza kesilir)" anlamına gelir.
+3. BOŞ/YARIM/TEPKİSİZ GÖRÜŞME: Görüşme yarım kalmışsa, müşterinin sorusu/isteği yanıtsız kalmışsa veya somut çözüm/yönlendirme üretilmemişse ilgili çözüm ve iletişim kurallarından ceza kes; kesinlikle cömert veya yüksek puan verme.
+4. MATEMATİK TUTARLILIĞI: Her kural için "satisfied": true ise "penalty": 0; "satisfied": false ise "penalty" 1 ile o kuralın Maksimum Ceza Puanı arasında olmalıdır. "total_score" değeri KESİNLİKLE (100 - kesilen ceza puanlarının toplamı) olmalıdır.
+5. TÜM KURALLARI DÖNDÜR: Yukarıdaki listedeki HER Kural ID için breakdown dizisinde mutlaka bir kayıt döndür ve "reason" alanına transkriptten somut gerekçe yaz.
+
+Yanıtını kesinlikle şu JSON formatında ver:
+{{
+  "total_score": 65,
+  "breakdown": [
+    {{
+      "rule_id": 1,
+      "question": "kural sorusu",
+      "satisfied": false,
+      "penalty": 15,
+      "reason": "Transkriptte KVKK aydınlatma veya onay ifadesi yer almadı."
+    }}
+  ],
+  "coaching_report": "Temsilci için transkripte dayalı, somut ve yapıcı koçluk raporu (2-3 cümle)."
+}}
+"""
+
+
 def _extract_json_dict(raw_text: str) -> dict:
     cleaned = (raw_text or "").strip()
     if cleaned.startswith("```json"):
@@ -129,47 +373,31 @@ async def analyze_chat_session(session_id: str):
             
         transcript_text = "\n".join(chat_history)
         
-        from backend.database.models import QAQuestion
-        stmt_qa = select(QAQuestion).where(QAQuestion.is_active == True)
-        res_qa = await session.execute(stmt_qa)
-        qa_rules = res_qa.scalars().all()
-        
-        qa_score = 100
-        qa_report_str = "Kalite değerlendirmesi için aktif kural bulunamadı."
-        
         db_session = await session.get(ChatSession, session_id)
+        if db_session and _has_manual_qa_override(db_session):
+            print(f"[QA Analyzer] Skipping chat session {session_id} (manual supervisor override exists)")
+            return
+
         target_tenant = (getattr(db_session, "tenant_id", None) or "tenant-default") if db_session else "tenant-default"
 
+        cust_msgs = [(m.text or "").strip() for m in messages if m.sender not in ("ai", "human", "agent") and (m.text or "").strip()]
+        agent_msgs = [(m.text or "").strip() for m in messages if m.sender in ("ai", "human", "agent") and (m.text or "").strip()]
+        if not cust_msgs or not agent_msgs:
+            if db_session:
+                db_session.qa_score = None
+                db_session.qa_report = _make_not_evaluable_qa_report(
+                    "Sohbette karşılıklı mesajlaşma bulunmadığı için kalite puanlaması yapılmadı."
+                )
+                await session.commit()
+            return
+
+        qa_rules = await _fetch_active_qa_rules_for_tenant(session, target_tenant)
+
+        qa_score = None
+        qa_report_str = _make_not_evaluable_qa_report("Kalite değerlendirmesi için aktif kural bulunamadı.")
+
         if qa_rules:
-            rules_list_str = "\n".join([f"- Kural ID {r.id}: {r.question} (Maksimum Ceza Puanı: {r.max_score})" for r in qa_rules])
-            qa_prompt = f"""
-Aşağıdaki sohbet konuşması geçmişini (Chat Transcript), belirtilen kalite değerlendirme kurallarına göre analiz et:
-
-[SOHBET TRANSKRİPTİ]
-{transcript_text}
-
-[DEĞERLENDİRME KURALLARI]
-{rules_list_str}
-
-Senden her kural için temsilcinin kurala uyup uymadığını (Evet/Hayır) belirlemeni, uymadıysa nedenini ve ceza puanını (0 ile maks ceza puanı arasında) hesaplamanı istiyorum.
-Toplam kalite puanı 100 üzerinden hesaplanacaktır (100 - kesilen ceza puanlarının toplamı). Puan 0'ın altına düşemez.
-Ayrıca temsilciye yapıcı bir koçluk tavsiyesi hazırlamalısın.
-
-Yanıtını kesinlikle şu JSON formatında ver:
-{{
-  "total_score": 85,
-  "breakdown": [
-    {{
-      "rule_id": 1,
-      "question": "kural sorusu",
-      "satisfied": false,
-      "penalty": 10,
-      "reason": "Uymama gerekçesi"
-    }}
-  ],
-  "coaching_report": "Temsilci için yapıcı koçluk raporu buraya (en fazla 2-3 cümle, profesyonel ve geliştirici bir dille)."
-}}
-"""
+            qa_prompt = _build_strict_qa_prompt(transcript_text, qa_rules, context_label="SOHBET")
             try:
                 from backend.services.ai_task_router import generate_routed_text
                 routed_res = await generate_routed_text(
@@ -180,11 +408,13 @@ Yanıtını kesinlikle şu JSON formatında ver:
                 )
                 qa_text = routed_res.get("text", "")
                 qa_data = _extract_json_dict(qa_text)
-                qa_score = max(0, min(100, qa_data.get("total_score", 100)))
-                qa_report_str = json.dumps(qa_data, ensure_ascii=False)
+                qa_score, normalized_qa = _normalize_qa_result(qa_data, qa_rules)
+                qa_report_str = json.dumps(normalized_qa, ensure_ascii=False)
             except Exception as e:
                 print(f"[QA Analyzer] Chat QA evaluation failed: {e}")
-                
+                qa_score = None
+                qa_report_str = _make_not_evaluable_qa_report("AI kalite değerlendirmesi teknik bir hata nedeniyle tamamlanamadı.")
+
         if db_session:
             db_session.qa_score = qa_score
             db_session.qa_report = qa_report_str
@@ -239,15 +469,21 @@ async def analyze_call(call_id: str) -> dict:
                 else:
                     db_call.summary = "Herhangi bir konuşma algılanmadı."
                     db_call.sentiment = "Nötr"
+                if not _has_manual_qa_override(db_call):
+                    db_call.qa_score = None
+                    db_call.qa_report = _make_not_evaluable_qa_report(
+                        "Çağrıda konuşma metni (transkript) tespit edilmediği için kalite puanlaması yapılmadı."
+                    )
                 await session.commit()
                 return {
                     "id": call_id,
                     "summary": db_call.summary,
                     "sentiment": db_call.sentiment,
                     "qa_score": db_call.qa_score,
+                    "qa_report": db_call.qa_report,
                     "acoustic_metrics": db_call.acoustic_metrics,
                 }
-            return {"id": call_id, "summary": "Herhangi bir konuşma algılanmadı.", "sentiment": "Öfkeli" if shout_detected else "Nötr"}
+            return {"id": call_id, "summary": "Herhangi bir konuşma algılanmadı.", "sentiment": "Öfkeli" if shout_detected else "Nötr", "qa_score": None, "qa_report": None}
             
         # 2. Build conversation history
         chat_history = []
@@ -310,69 +546,59 @@ Yanıtını kesinlikle şu JSON formatında ver:
             if shout_detected and sentiment_val in ("Pozitif", "Memnun", "Nötr"):
                 sentiment_val = "Öfkeli"
             
-            # Fetch QA Rules
-            from backend.database.models import QAQuestion
-            stmt_qa = select(QAQuestion).where(QAQuestion.is_active == True)
-            res_qa = await session.execute(stmt_qa)
-            qa_rules = res_qa.scalars().all()
-            
-            qa_score = 100
-            qa_report_str = "Kalite değerlendirmesi için aktif kural bulunamadı."
-            
-            if qa_rules:
-                rules_list_str = "\n".join([f"- Kural ID {r.id}: {r.question} (Maksimum Ceza Puanı: {r.max_score})" for r in qa_rules])
-                qa_prompt = f"""
-Aşağıdaki telefon konuşması geçmişini, belirtilen kalite değerlendirme kurallarına göre analiz et:
+            # Fetch Active QA Rules for this tenant & check call eligibility
+            manual_override = _has_manual_qa_override(db_call) if db_call else False
+            qa_eligible, qa_ineligible_reason, qa_stats = evaluate_qa_eligibility(db_call, turns)
 
-[KONUŞMA GEÇMİŞİ]
-{transcript_text}
+            qa_score = db_call.qa_score if (db_call and manual_override) else None
+            qa_report_str = db_call.qa_report if (db_call and manual_override) else None
 
-[DEĞERLENDİRME KURALLARI]
-{rules_list_str}
+            if not manual_override:
+                if not qa_eligible:
+                    print(f"[Call Analyzer] Skipping QA scoring for call_id={call_id}: {qa_ineligible_reason} (stats={qa_stats})")
+                    qa_score = None
+                    qa_report_str = _make_not_evaluable_qa_report(qa_ineligible_reason)
+                else:
+                    qa_rules = await _fetch_active_qa_rules_for_tenant(session, target_tenant)
+                    if not qa_rules:
+                        qa_score = None
+                        qa_report_str = _make_not_evaluable_qa_report("Kalite değerlendirmesi için aktif kural bulunamadı.")
+                    else:
+                        qa_prompt = _build_strict_qa_prompt(
+                            transcript_text,
+                            qa_rules,
+                            context_label="TELEFON GÖRÜŞMESİ",
+                            stats=qa_stats,
+                        )
+                        try:
+                            routed_qa = await generate_routed_text(
+                                task_id="call_qa_scoring",
+                                prompt=qa_prompt,
+                                json_mode=True,
+                                tenant_id=target_tenant,
+                            )
+                            qa_text = routed_qa.get("text", "")
+                            qa_data = _extract_json_dict(qa_text)
+                            qa_score, normalized_qa = _normalize_qa_result(qa_data, qa_rules)
+                            qa_report_str = json.dumps(normalized_qa, ensure_ascii=False)
+                        except Exception as ex_qa:
+                            print(f"[Call Analyzer] QA Evaluation failed: {ex_qa}")
+                            qa_score = None
+                            qa_report_str = _make_not_evaluable_qa_report(
+                                "AI kalite değerlendirmesi teknik bir hata nedeniyle tamamlanamadı."
+                            )
 
-Senden her kural için temsilcinin kurala uyup uymadığını (Evet/Hayır) belirlemeni, uymadıysa nedenini ve ceza puanını (0 ile maks ceza puanı arasında) hesaplamanı istiyorum.
-Toplam kalite puanı 100 üzerinden hesaplanacaktır (100 - kesilen ceza puanlarının toplamı). Puan 0'ın altına düşemez.
-Ayrıca temsilciye yapıcı bir koçluk tavsiyesi hazırlamalısın.
-
-Yanıtını kesinlikle şu JSON formatında ver:
-{{
-  "total_score": 85,
-  "breakdown": [
-    {{
-      "rule_id": 1,
-      "question": "kural sorusu",
-      "satisfied": false,
-      "penalty": 10,
-      "reason": "Uymama gerekçesi"
-    }}
-  ],
-  "coaching_report": "Temsilci için yapıcı koçluk raporu buraya (en fazla 2-3 cümle, profesyonel ve geliştirici bir dille)."
-}}
-"""
-                try:
-                    routed_qa = await generate_routed_text(
-                        task_id="call_qa_scoring",
-                        prompt=qa_prompt,
-                        json_mode=True,
-                        tenant_id=target_tenant,
-                    )
-                    qa_text = routed_qa.get("text", "")
-                    qa_data = _extract_json_dict(qa_text)
-                    qa_score = max(0, min(100, qa_data.get("total_score", 100)))
-                    qa_report_str = json.dumps(qa_data, ensure_ascii=False)
-                except Exception as ex_qa:
-                    print(f"[Call Analyzer] QA Evaluation failed: {ex_qa}")
-            
             # 4. Save to db
             if db_call:
                 db_call.summary = summary_val
                 db_call.sentiment = sentiment_val
-                db_call.qa_score = qa_score
-                db_call.qa_report = qa_report_str
+                if not manual_override:
+                    db_call.qa_score = qa_score
+                    db_call.qa_report = qa_report_str
                 if isinstance(acoustic_metrics, dict):
                     db_call.acoustic_metrics = acoustic_metrics
                 await session.commit()
-                print(f"[Call Analyzer] Successfully updated call_id={call_id} -> sentiment={sentiment_val}, qa_score={qa_score}, shout={shout_detected}")
+                print(f"[Call Analyzer] Successfully updated call_id={call_id} -> sentiment={sentiment_val}, qa_score={db_call.qa_score}, shout={shout_detected}")
                 try:
                     from backend.services.qa_triage_service import enqueue_call_for_qa_funnel
                     await enqueue_call_for_qa_funnel(call_id, tenant_id=target_tenant, force_ai=False)
@@ -383,9 +609,10 @@ Yanıtını kesinlikle şu JSON formatında ver:
                     "summary": db_call.summary,
                     "sentiment": db_call.sentiment,
                     "qa_score": db_call.qa_score,
+                    "qa_report": db_call.qa_report,
                     "acoustic_metrics": db_call.acoustic_metrics,
                 }
-            return {"id": call_id, "summary": summary_val, "sentiment": sentiment_val, "qa_score": qa_score, "acoustic_metrics": acoustic_metrics}
+            return {"id": call_id, "summary": summary_val, "sentiment": sentiment_val, "qa_score": qa_score, "qa_report": qa_report_str, "acoustic_metrics": acoustic_metrics}
         except Exception as e:
             print(f"[Call Analyzer] Error analyzing call {call_id} with Gemini, using transcript fallback: {e}")
             db_call = await session.get(Call, call_id)
@@ -395,8 +622,14 @@ Yanıtını kesinlikle şu JSON formatında ver:
                     db_call.sentiment = fallback_sentiment
                 if isinstance(acoustic_metrics, dict):
                     db_call.acoustic_metrics = acoustic_metrics
-                if db_call.qa_score is None:
-                    db_call.qa_score = 100
+                if not _has_manual_qa_override(db_call) and db_call.qa_score is None:
+                    qa_eligible, qa_ineligible_reason, _ = evaluate_qa_eligibility(db_call, turns)
+                    db_call.qa_score = None
+                    db_call.qa_report = _make_not_evaluable_qa_report(
+                        qa_ineligible_reason
+                        if not qa_eligible
+                        else "AI analiz servisi yanıt vermediği için otomatik kalite puanlaması yapılamadı."
+                    )
                 await session.commit()
                 try:
                     from backend.services.qa_triage_service import enqueue_call_for_qa_funnel
@@ -408,7 +641,8 @@ Yanıtını kesinlikle şu JSON formatında ver:
                     "summary": db_call.summary,
                     "sentiment": db_call.sentiment,
                     "qa_score": db_call.qa_score,
+                    "qa_report": db_call.qa_report,
                     "acoustic_metrics": db_call.acoustic_metrics,
                 }
-            return {"id": call_id, "summary": fallback_summary, "sentiment": fallback_sentiment, "qa_score": 100, "acoustic_metrics": acoustic_metrics}
+            return {"id": call_id, "summary": fallback_summary, "sentiment": fallback_sentiment, "qa_score": None, "qa_report": None, "acoustic_metrics": acoustic_metrics}
 

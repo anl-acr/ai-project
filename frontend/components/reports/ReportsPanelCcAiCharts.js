@@ -831,7 +831,7 @@ export default function ReportsPanelCcAiCharts({
 
   // 10. KALİTE DEĞERLENDİRMELERİ (qa)
   if (viewMode === "qa") {
-    const scored = (filteredCalls || []).filter((c) => c.qa_score != null && Number(c.qa_score) > 0);
+    const scored = (filteredCalls || []).filter((c) => c.qa_score != null && c.qa_score !== "" && Number.isFinite(Number(c.qa_score)));
     if (scored.length === 0) {
       return <div className="p-5 flex-1"><ChartEmptyState title="Puanlanmış QA kaydı bulunamadı" /></div>;
     }
