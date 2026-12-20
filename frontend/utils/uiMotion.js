@@ -184,7 +184,8 @@ export function useStageRevealObserver(containerRef, triggerKey) {
     const el = containerRef?.current;
     if (!el || typeof window === "undefined") return;
 
-    if (prevTriggerKeyRef.current === triggerKey) {
+    const prevKey = prevTriggerKeyRef.current;
+    if (prevKey === triggerKey) {
       return;
     }
     prevTriggerKeyRef.current = triggerKey;
@@ -195,11 +196,29 @@ export function useStageRevealObserver(containerRef, triggerKey) {
       return;
     }
 
+    // Detect data-ready transitions on the SAME already-visible panel (e.g. "pano-table-loading" -> "pano-table-ready"
+    // or "report-main-false" -> "report-main-true") so we NEVER blank and re-open the entire screen a second time.
+    const stripLoadSuffix = (k) =>
+      String(k || "")
+        .replace(/-(loading|ready|true|false)$/i, "");
+    const isDataArrivalOnSameView =
+      prevKey !== null &&
+      stripLoadSuffix(prevKey) === stripLoadSuffix(triggerKey) &&
+      /-(loading|false)$/i.test(String(prevKey)) &&
+      /-(ready|true)$/i.test(String(triggerKey));
+
+    // If this element is nested inside an outer `.aida-stage-active` container that already animates tab entry,
+    // skip a duplicate full-container opacity/transform fade on initial mount so the screen doesn't animate twice.
+    const isNestedInsideActiveStage =
+      prevKey === null &&
+      !el.classList.contains("aida-stage-active") &&
+      Boolean(el.parentElement?.closest(".aida-stage-active"));
+
     el.removeAttribute("data-aida-stage-settled");
 
     // Deterministically run Web Animations API stage glide on the compositor (leaves no resting transform)
     let stageAnim = null;
-    if (typeof el.animate === "function") {
+    if (!isDataArrivalOnSameView && !isNestedInsideActiveStage && typeof el.animate === "function") {
       try {
         const isMinimal = mode === "minimal";
         stageAnim = el.animate(

@@ -7700,7 +7700,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   useStageRevealObserver(reportsStageRef, `${viewMode}-${showCharts ? "charts" : "table"}-${isLoading ? "loading" : "ready"}`);
 
   return (
-    <div ref={reportsStageRef} key={viewMode} className="w-full h-[calc(100vh-12rem)] flex gap-6 text-slate-800 dark:text-slate-100 aida-panel-enter">
+    <div ref={reportsStageRef} key={viewMode} className="w-full h-[calc(100vh-12rem)] flex gap-6 text-slate-800 dark:text-slate-100">
       {/* Left side / Table container */}
       <div className={`${isFullWidthMode ? "flex-1" : "w-80 shrink-0"} bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl flex flex-col overflow-hidden shadow-sm transition-colors duration-300`}>
         {/* Search Header (Without Refresh Button) */}
@@ -11134,7 +11134,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               />
             ) : (showCharts && isCdrMode) ? (
               /* Dedicated Pure-Charts CDR Visual Analytics View */
-              <div className="p-5 overflow-y-auto flex-1 min-h-0 scrollbar-thin bg-slate-50/30 dark:bg-slate-900/10 aida-panel-enter">
+              <div className="p-5 overflow-y-auto flex-1 min-h-0 scrollbar-thin bg-slate-50/30 dark:bg-slate-900/10">
                 {(() => {
                   const totalCdr = filteredCalls.length;
                   const dirMap = { Gelen: 0, Giden: 0, Dahili: 0, Diğer: 0 };
@@ -11630,7 +11630,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 ].filter(Boolean);
 
                 return (
-              <div className="p-6 overflow-y-auto flex-1 flex flex-col gap-6 scrollbar-thin bg-slate-50/30 dark:bg-slate-900/10 aida-panel-enter">
+              <div className="p-6 overflow-y-auto flex-1 flex flex-col gap-6 scrollbar-thin bg-slate-50/30 dark:bg-slate-900/10">
                 
                 {/* Active Permission Scope Indicator */}
                 {activeScopeLabels.length > 0 && (
