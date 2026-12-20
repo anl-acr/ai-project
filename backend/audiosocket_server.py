@@ -5151,6 +5151,19 @@ async def handle_audiosocket_connection(
                     db_call = await session.get(Call, call_id)
                     if db_call:
                         caller_for_ring = str(db_call.caller_number or "").strip()
+                        # Preserve original inbound DID before overwriting callee_number with target extension/queue/ring group
+                        _did_pres = str(did or db_call.callee_number or "").strip()
+                        _did_pres_digits = re.sub(r"\D", "", _did_pres)
+                        if 7 <= len(_did_pres_digits) <= 15 and not re.search(r"[a-zA-Z*_\[\].?]", _did_pres):
+                            _td_cf = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
+                            if not _td_cf.get("inbound_did"):
+                                _td_cf["inbound_did"] = _did_pres
+                                db_call.transfer_details = _td_cf
+                                try:
+                                    from sqlalchemy.orm.attributes import flag_modified
+                                    flag_modified(db_call, "transfer_details")
+                                except Exception:
+                                    pass
                         db_call.callee_number = target_ext
                         db_call.status = "in_progress"
                         db_call.end_time = None

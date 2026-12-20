@@ -11449,6 +11449,28 @@ async def resolve_outbound_dial_endpoint(
         except Exception:
             callee_display_name = ""
 
+        # Persist resolved outbound CallerID (DID) onto Call record for accurate DID Reporting
+        if call_id and cid_num:
+            try:
+                cid_digits_chk = re.sub(r"\D", "", str(cid_num))
+                if 7 <= len(cid_digits_chk) <= 15:
+                    db_call_ob = await db.get(Call, str(call_id).strip())
+                    if db_call_ob:
+                        cur_td_ob = dict(db_call_ob.transfer_details) if isinstance(db_call_ob.transfer_details, dict) else {}
+                        if not cur_td_ob.get("outbound_did"):
+                            cur_td_ob["outbound_did"] = str(cid_num).strip()
+                            db_call_ob.transfer_details = cur_td_ob
+                            try:
+                                from sqlalchemy.orm.attributes import flag_modified
+                                flag_modified(db_call_ob, "transfer_details")
+                            except Exception:
+                                pass
+                        if raw_t_name and not db_call_ob.trunk_name:
+                            db_call_ob.trunk_name = raw_t_name
+                        await db.commit()
+            except Exception:
+                pass
+
         # Clean pipe characters to prevent CUT misalignment
         parts = [
             "ALLOW",
@@ -35973,9 +35995,26 @@ async def register_call_endpoint(
                 except Exception:
                     pass
 
+            did_raw_clean = str(did or "").strip()
+            did_digits_only = re.sub(r"\D", "", did_raw_clean)
+            caller_digits_only = re.sub(r"\D", "", str(caller or ""))
+            dir_low_reg = str(direction or "").strip().lower()
+            is_inbound_did_val = (
+                7 <= len(did_digits_only) <= 15
+                and not re.search(r"[a-zA-Z*_\[\].?]", did_raw_clean)
+                and (
+                    dir_low_reg in ("inbound", "transit_in")
+                    or (dir_low_reg != "outbound" and (len(caller_digits_only) >= 7 or str(caller or "").strip().startswith("+")))
+                )
+            )
+
             db_call = await session.get(Call, call_id)
             if not db_call:
-                init_td = {"device_info": resolved_device_info} if resolved_device_info else None
+                init_td = {}
+                if resolved_device_info:
+                    init_td["device_info"] = resolved_device_info
+                if is_inbound_did_val:
+                    init_td["inbound_did"] = did_raw_clean
                 new_call = Call(
                     id=call_id,
                     caller_number=caller or "Bilinmeyen",
@@ -35985,7 +36024,7 @@ async def register_call_endpoint(
                     start_time=datetime.datetime.utcnow(),
                     trunk_name=matched_trunk_name,
                     agent_name=resolved_agent_name or None,
-                    transfer_details=init_td,
+                    transfer_details=init_td or None,
                 )
                 session.add(new_call)
                 await session.commit()
@@ -36000,17 +36039,21 @@ async def register_call_endpoint(
                     db_call.trunk_name = matched_trunk_name
                 if resolved_agent_name and not db_call.agent_name:
                     db_call.agent_name = resolved_agent_name
-                if resolved_device_info:
-                    cur_td_r = db_call.transfer_details if isinstance(db_call.transfer_details, dict) else {}
-                    if not cur_td_r.get("device_info"):
-                        cur_td_r = dict(cur_td_r)
-                        cur_td_r["device_info"] = resolved_device_info
-                        db_call.transfer_details = cur_td_r
-                        try:
-                            from sqlalchemy.orm.attributes import flag_modified
-                            flag_modified(db_call, "transfer_details")
-                        except Exception:
-                            pass
+                cur_td_r = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
+                td_changed = False
+                if resolved_device_info and not cur_td_r.get("device_info"):
+                    cur_td_r["device_info"] = resolved_device_info
+                    td_changed = True
+                if is_inbound_did_val and not cur_td_r.get("inbound_did"):
+                    cur_td_r["inbound_did"] = did_raw_clean
+                    td_changed = True
+                if td_changed:
+                    db_call.transfer_details = cur_td_r
+                    try:
+                        from sqlalchemy.orm.attributes import flag_modified
+                        flag_modified(db_call, "transfer_details")
+                    except Exception:
+                        pass
                 await session.commit()
 
             if did and (str(did).startswith("*8") or str(did).startswith("**")):
@@ -36388,6 +36431,16 @@ async def handle_ami_queue_call_event(
 
             ag_ext_clean = str(agent_ext or "").strip()
             ag_nm = resolve_user_name_by_ext_or_id(ag_ext_clean) if ag_ext_clean else ""
+
+            # Preserve original external inbound DID before overwriting callee_number with queue extension
+            _prev_q_callee = str(db_call.callee_number or "").strip()
+            _prev_q_digits = re.sub(r"\D", "", _prev_q_callee)
+            if 7 <= len(_prev_q_digits) <= 15 and not re.search(r"[a-zA-Z*_\[\].?]", _prev_q_callee):
+                _td_q_pres = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
+                if not _td_q_pres.get("inbound_did"):
+                    _td_q_pres["inbound_did"] = _prev_q_callee
+                    db_call.transfer_details = _td_q_pres
+                    flag_modified(db_call, "transfer_details")
 
             if event_type == "join" and q_clean:
                 db_call.callee_number = q_clean
@@ -40962,8 +41015,10 @@ async def list_calls(
                 c.is_picked_up = is_picked_up
                 c.picked_up_by_ext = picked_up_by_ext
                 c.picked_up_by_name = picked_up_by_name
-                c.original_callee = str(td_pickup.get("original_callee_ext") or callee_str)
+                c.original_callee = str(td_pickup.get("original_callee_ext") or td_dict.get("inbound_did") or callee_str)
                 c.original_callee_name = str(td_pickup.get("original_callee_name") or original_callee_name)
+                c.inbound_did = str(td_dict.get("inbound_did") or "").strip()
+                c.outbound_did = str(td_dict.get("outbound_did") or "").strip()
                 c.transfer_details = td_dict
                 c.transfer_chain = td_chain
                 c.pickup_info = td_pickup if td_pickup else None
@@ -41076,16 +41131,19 @@ async def list_calls(
                 if not matched_t and trunks_cfg:
                     caller_l10 = _last10_digits(c_caller)
                     callee_l10 = _last10_digits(c_callee)
+                    in_did_l10 = _last10_digits(getattr(c, "inbound_did", ""))
+                    out_did_l10 = _last10_digits(getattr(c, "outbound_did", ""))
+                    cand_dids_l10 = {x for x in (caller_l10, callee_l10, in_did_l10, out_did_l10) if len(x) >= 7}
                     matched_t = next(
                         (
                             t for t in trunks_cfg
                             if (
                                 len(_last10_digits(t.get("did_number"))) >= 7
-                                and _last10_digits(t.get("did_number")) in (caller_l10, callee_l10)
+                                and _last10_digits(t.get("did_number")) in cand_dids_l10
                             )
                             or (
                                 len(_last10_digits(t.get("username"))) >= 7
-                                and _last10_digits(t.get("username")) in (caller_l10, callee_l10)
+                                and _last10_digits(t.get("username")) in cand_dids_l10
                             )
                         ),
                         None,
@@ -62483,6 +62541,18 @@ async def resolve_queue_display_name_for_dialplan(
             q_target_ext = str(matched_q.get("extension") or clean_q).strip()
             db_call = await db.get(Call, str(call_id).strip())
             if db_call:
+                _prev_c = str(db_call.callee_number or "").strip()
+                _prev_d = re.sub(r"\D", "", _prev_c)
+                if 7 <= len(_prev_d) <= 15 and not re.search(r"[a-zA-Z*_\[\].?]", _prev_c):
+                    _td_p = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
+                    if not _td_p.get("inbound_did"):
+                        _td_p["inbound_did"] = _prev_c
+                        db_call.transfer_details = _td_p
+                        try:
+                            from sqlalchemy.orm.attributes import flag_modified
+                            flag_modified(db_call, "transfer_details")
+                        except Exception:
+                            pass
                 db_call.callee_number = q_target_ext
                 if not str(db_call.hangup_source or "").startswith("queue:"):
                     db_call.hangup_source = f"queue:{q_target_ext}"
@@ -62625,6 +62695,18 @@ async def evaluate_queue_routing_for_dialplan(
         try:
             db_call = await db.get(Call, str(call_id).strip())
             if db_call:
+                _prev_fb_c = str(db_call.callee_number or "").strip()
+                _prev_fb_d = re.sub(r"\D", "", _prev_fb_c)
+                if 7 <= len(_prev_fb_d) <= 15 and not re.search(r"[a-zA-Z*_\[\].?]", _prev_fb_c):
+                    _td_fb = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
+                    if not _td_fb.get("inbound_did"):
+                        _td_fb["inbound_did"] = _prev_fb_c
+                        db_call.transfer_details = _td_fb
+                        try:
+                            from sqlalchemy.orm.attributes import flag_modified
+                            flag_modified(db_call, "transfer_details")
+                        except Exception:
+                            pass
                 if act_code_val == "USER" and act_target_val:
                     db_call.callee_number = act_target_val
                     db_call.hangup_source = f"direct:{act_target_val}"
@@ -62903,6 +62985,18 @@ async def resolve_queue_ivr_route(
             try:
                 db_call = await db.get(Call, str(call_id).strip())
                 if db_call:
+                    _prev_iv_c = str(db_call.callee_number or "").strip()
+                    _prev_iv_d = re.sub(r"\D", "", _prev_iv_c)
+                    if 7 <= len(_prev_iv_d) <= 15 and not re.search(r"[a-zA-Z*_\[\].?]", _prev_iv_c):
+                        _td_iv = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
+                        if not _td_iv.get("inbound_did"):
+                            _td_iv["inbound_did"] = _prev_iv_c
+                            db_call.transfer_details = _td_iv
+                            try:
+                                from sqlalchemy.orm.attributes import flag_modified
+                                flag_modified(db_call, "transfer_details")
+                            except Exception:
+                                pass
                     db_call.callee_number = u_ext
                     db_call.hangup_source = f"direct:{u_ext}"
                     await db.commit()
@@ -80546,6 +80640,18 @@ async def resolve_ring_group_dialplan(
             if db_call:
                 cur_hs = str(db_call.hangup_source or "").strip()
                 if not cur_hs.startswith(f"ring_group:{rg_ext}:answered:"):
+                    _prev_rg_c = str(db_call.callee_number or "").strip()
+                    _prev_rg_d = re.sub(r"\D", "", _prev_rg_c)
+                    if 7 <= len(_prev_rg_d) <= 15 and not re.search(r"[a-zA-Z*_\[\].?]", _prev_rg_c):
+                        _td_rg = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
+                        if not _td_rg.get("inbound_did"):
+                            _td_rg["inbound_did"] = _prev_rg_c
+                            db_call.transfer_details = _td_rg
+                            try:
+                                from sqlalchemy.orm.attributes import flag_modified
+                                flag_modified(db_call, "transfer_details")
+                            except Exception:
+                                pass
                     db_call.hangup_source = f"ring_group:{rg_ext}"
                     db_call.callee_number = rg_ext
                     await db.commit()

@@ -2434,6 +2434,18 @@ async def redirect_call_to_human(
                         db_call.end_time = None
                         db_call.answered_at = None
                         if extension and str(extension) != "transfer_to_human":
+                            _prev_ami_c = str(db_call.callee_number or "").strip()
+                            _prev_ami_d = re.sub(r"\D", "", _prev_ami_c)
+                            if 7 <= len(_prev_ami_d) <= 15 and not re.search(r"[a-zA-Z*_\[\].?]", _prev_ami_c):
+                                _td_ami = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
+                                if not _td_ami.get("inbound_did"):
+                                    _td_ami["inbound_did"] = _prev_ami_c
+                                    db_call.transfer_details = _td_ami
+                                    try:
+                                        from sqlalchemy.orm.attributes import flag_modified
+                                        flag_modified(db_call, "transfer_details")
+                                    except Exception:
+                                        pass
                             db_call.callee_number = str(extension)
                         if not is_direct_route:
                             db_call.status = "transferred"

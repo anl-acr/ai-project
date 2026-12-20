@@ -5649,6 +5649,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
   const getCallDirection = (call) => {
     if (!call) return "";
+    if (call.inbound_did || call.transfer_details?.inbound_did) {
+      return "Gelen";
+    }
     const caller = String(call.caller_number || "");
     const callee = String(call.callee_number || "");
     
@@ -7107,11 +7110,43 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
     const activeTrunks = (Array.isArray(trunks) ? trunks : []).filter((t) => t.is_active !== false);
 
+    // Build unambiguous workflow -> single DID map from active inbound rules (for retroactive IVR call recovery)
+    const uniqueWorkflowDidMap = new Map();
+    if (Array.isArray(inboundRules) && inboundRules.length > 0) {
+      const wfCandidates = new Map();
+      inboundRules.forEach((ir) => {
+        if (ir?.is_active === false) return;
+        const dKey = extractDidKey(ir?.did || ir?.did_number || ir?.pattern);
+        if (!dKey || !statsMap.has(dKey)) return;
+        const destType = String(ir?.destination_type || ir?.target_type || "").toLowerCase();
+        const destId = String(ir?.destination_id || ir?.target_id || ir?.workflow_id || "").trim();
+        if (destId && (destType.includes("workflow") || destType.includes("flow") || destType.includes("ivr") || !destType)) {
+          if (!wfCandidates.has(destId)) wfCandidates.set(destId, new Set());
+          wfCandidates.get(destId).add(dKey);
+        }
+      });
+      wfCandidates.forEach((didSet, wfId) => {
+        if (didSet.size === 1) {
+          uniqueWorkflowDidMap.set(wfId, Array.from(didSet)[0]);
+        }
+      });
+    }
+
     const resolveStrictInboundDidKey = (call) => {
+      // 1. Authoritative preserved inbound DID (survives IVR -> subscriber / queue / ring group routing)
+      const preservedKey = extractDidKey(call.inbound_did || call.transfer_details?.inbound_did);
+      if (preservedKey && statsMap.has(preservedKey)) return preservedKey;
+
       const calleeKey = extractDidKey(call.callee_number);
       if (calleeKey && statsMap.has(calleeKey)) return calleeKey;
       const origCalleeKey = extractDidKey(call.original_callee);
       if (origCalleeKey && statsMap.has(origCalleeKey)) return origCalleeKey;
+
+      // 2. Unambiguous workflow -> DID mapping (recovers historical IVR calls where callee_number became subscriber ext)
+      const wfId = String(call.workflow_id || call.callflow_trace?.workflow_id || "").trim();
+      if (wfId && uniqueWorkflowDidMap.has(wfId)) {
+        return uniqueWorkflowDidMap.get(wfId);
+      }
 
       const rawTrunk = String(call.trunk || call.trunk_name || "").trim();
       if (rawTrunk && rawTrunk !== "Operator_Trunk") {
@@ -7135,15 +7170,35 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     };
 
     const resolveStrictOutboundDidKey = (call) => {
+      // 1. Authoritative preserved outbound CallerID/DID resolved during outbound dial
+      const preservedOutKey = extractDidKey(call.outbound_did || call.transfer_details?.outbound_did);
+      if (preservedOutKey && statsMap.has(preservedOutKey)) return preservedOutKey;
+
       const callerKey = extractDidKey(call.caller_number);
       if (callerKey && statsMap.has(callerKey)) return callerKey;
 
       const callerExt = String(call.caller_number || "").trim();
+      let callerUser = null;
       if (callerExt && callerExt.length <= 6 && Array.isArray(users)) {
-        const u = users.find((usr) => String(usr.extension || "").trim() === callerExt);
-        if (u) {
-          const uKey = extractDidKey(u.outbound_caller_id || u.did_number);
+        callerUser = users.find((usr) => String(usr.extension || "").trim() === callerExt) || null;
+        if (callerUser) {
+          const uKey = extractDidKey(callerUser.outbound_caller_id || callerUser.did_number);
           if (uKey && statsMap.has(uKey)) return uKey;
+          // Check user's explicitly assigned outbound rule (e.g. TURK_EKSPRES -> 08504744391)
+          const uRuleRef = String(callerUser.outbound_rule || callerUser.outbound_rule_id || "").trim();
+          if (uRuleRef && Array.isArray(outboundRules)) {
+            const assignedRule = outboundRules.find(
+              (r) =>
+                r &&
+                r.is_active !== false &&
+                (String(r.id || "").trim() === uRuleRef ||
+                  String(r.name || r.rule_name || "").trim().toLowerCase() === uRuleRef.toLowerCase())
+            );
+            if (assignedRule) {
+              const arKey = extractDidKey(assignedRule.caller_id || assignedRule.outbound_caller_id || assignedRule.did_number);
+              if (arKey && statsMap.has(arKey)) return arKey;
+            }
+          }
         }
       }
 
@@ -7165,7 +7220,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           if (r.is_active === false) continue;
           const pfx = String(r.prefix || "").trim();
           if (pfx && !calleeStr.startsWith(pfx)) continue;
-          const rCidKey = extractDidKey(r.caller_id || r.did_number);
+          const rCidKey = extractDidKey(r.caller_id || r.outbound_caller_id || r.did_number);
           if (rCidKey && statsMap.has(rCidKey)) return rCidKey;
           const rTrunks = r.trunks || r.trunk_ids || (r.trunk_id ? [r.trunk_id] : []);
           if (Array.isArray(rTrunks) && rTrunks.length > 0) {
@@ -7316,6 +7371,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     filteredCalls,
     trunks,
     users,
+    inboundRules,
     outboundRules,
     filterDidNumbersSelected,
     filterDidTrafficStatus,
