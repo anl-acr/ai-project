@@ -5945,153 +5945,6 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                 </div>
                                             )}
                                         </div>
-
-                                        {/* 5. Akıllı Mobil Aktarım (AI GSM) — Yalnızca AI Modülü Lisanslıysa */}
-                                        {hasAiModLicensed && (
-                                        <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800">
-                                            <div className={`p-4 bg-white dark:bg-slate-900 rounded-xl border transition-all space-y-3 ${mobileTransferEnabled ? border : "border-slate-200/80 dark:border-slate-800"}`}>
-                                                <div className="flex items-center justify-between gap-3">
-                                                    <div className="flex items-center gap-2.5">
-                                                        <div className={`p-2 rounded-lg shrink-0 ${mobileTransferEnabled ? `${lightBg} ${text}` : "bg-slate-100 dark:bg-slate-800 text-slate-500"}`}>
-                                                            <Smartphone size={16} />
-                                                        </div>
-                                                        <div>
-                                                            <div className="flex items-center gap-2">
-                                                                <span className="text-xs font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">
-                                                                    5. Akıllı Mobil Aktarım (AI GSM)
-                                                                </span>
-                                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${mobileTransferEnabled ? `${lightBg} ${text} border ${border}` : "bg-slate-100 dark:bg-slate-800 text-slate-500"}`}>
-                                                                    {mobileTransferEnabled ? "Aktif" : "Pasif"}
-                                                                </span>
-                                                            </div>
-                                                            <p className="text-[11px] text-slate-400 mt-0.5">
-                                                                Web Telefon kapalıyken mesai saatlerinde gelen çağrılar kullanıcının GSM numarasına aktarılır ve yapay zeka çağrı özetini fısıldar.
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setMobileTransferEnabled(!mobileTransferEnabled)}
-                                                        className={`transition-colors shrink-0 ${mobileTransferEnabled ? text : "text-slate-400"}`}
-                                                    >
-                                                        {mobileTransferEnabled ? <ToggleRight size={30} /> : <ToggleLeft size={30} />}
-                                                    </button>
-                                                </div>
-
-                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                                                    <div>
-                                                        <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
-                                                            Kullanıcı GSM / Cep Telefonu Numarası
-                                                        </label>
-                                                        <input
-                                                            type="tel"
-                                                            placeholder="Örn: 0532 123 45 67"
-                                                            value={followMeMobileNumber}
-                                                            onChange={(e) => setFollowMeMobileNumber(e.target.value)}
-                                                            className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none"
-                                                        />
-                                                    </div>
-                                                    <div className="flex items-end">
-                                                        <div className={`w-full p-2.5 rounded-xl border ${lightBg} ${borderLight} text-[10px] font-semibold ${text}`}>
-                                                            {hasWhatsAppLicensed ? (
-                                                                <>Bu numara aynı zamanda <strong>Beni Takip Et (Follow-Me)</strong> ve <strong>WhatsApp 2FA</strong> doğrulama numarası olarak kullanılır.</>
-                                                            ) : (
-                                                                <>Bu numara aynı zamanda <strong>Beni Takip Et (Follow-Me)</strong> yönlendirme numarası olarak kullanılır.</>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        )}
-
-                                        {/* 6. Yönetici AI Sekreter — Giden Arama & Bağlama (Yalnızca Admin Yetkilendirmeli) */}
-                                        {hasAiModLicensed && (
-                                        <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800">
-                                            <div className={`p-4 bg-white dark:bg-slate-900 rounded-xl border transition-all space-y-2.5 ${aiConciergeEnabled ? border : "border-slate-200/80 dark:border-slate-800"}`}>
-                                                <div className="flex items-center justify-between gap-3">
-                                                    <div className="flex items-center gap-2.5">
-                                                        <div className={`p-2 rounded-lg shrink-0 ${aiConciergeEnabled ? `${lightBg} ${text}` : "bg-slate-100 dark:bg-slate-800 text-slate-500"}`}>
-                                                            <Sparkles size={16} />
-                                                        </div>
-                                                        <div>
-                                                            <div className="flex items-center gap-2 flex-wrap">
-                                                                <span className="text-xs font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">
-                                                                    6. Yönetici AI Sekreter (Giden Arama &amp; Bağlama)
-                                                                </span>
-                                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${aiConciergeEnabled ? `${lightBg} ${text} border ${border}` : "bg-slate-100 dark:bg-slate-800 text-slate-500"}`}>
-                                                                    {aiConciergeEnabled ? "Yetkili" : "Kapalı"}
-                                                                </span>
-                                                            </div>
-                                                            <p className="text-[11px] text-slate-400 mt-0.5">
-                                                                Bu aboneye özel AI Concierge yetkisi verir. Abone santral özellik kodunu (varsayılan <strong>*90</strong>, Numara Planı&apos;ndan değiştirilebilir) çevirip aramak istediği kişiyi söyler ve kapatır; AI rehberden kişiyi arar, kurum ve yönetici adını iletip uygunluk sorar, uygunsa yöneticiye bağlar. Tüm trafik CDR, Abone ve Departman raporlarına işlenir.
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setAiConciergeEnabled(!aiConciergeEnabled)}
-                                                        className={`transition-colors shrink-0 ${aiConciergeEnabled ? text : "text-slate-400"}`}
-                                                        title={aiConciergeEnabled ? "Yönetici AI Sekreter Yetkisini Kapat" : "Yönetici AI Sekreter Yetkisini Aç"}
-                                                    >
-                                                        {aiConciergeEnabled ? <ToggleRight size={30} /> : <ToggleLeft size={30} />}
-                                                    </button>
-                                                </div>
-                                                {aiConciergeEnabled && (
-                                                    <div className="space-y-3 pt-1">
-                                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                            <div>
-                                                                <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
-                                                                    AI Temsilci / Ses Profili
-                                                                </label>
-                                                                <select
-                                                                    value={aiConciergeAgentId}
-                                                                    onChange={(e) => setAiConciergeAgentId(e.target.value)}
-                                                                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none"
-                                                                >
-                                                                    <option value="">Varsayılan Sistem Sesi (Google — Aoede)</option>
-                                                                    {(aiAgentsList || []).map((ag) => {
-                                                                        const isEl = String(ag.tts_provider || "").toLowerCase() === "elevenlabs" || Boolean(ag.elevenlabs_voice_id);
-                                                                        const provLabel = isEl ? "ElevenLabs" : "Google";
-                                                                        const voiceShort = isEl
-                                                                            ? (ag.elevenlabs_voice_name || ag.voice || "Özel Ses")
-                                                                            : (String(ag.voice || "Aoede").split("(")[0].trim());
-                                                                        return (
-                                                                            <option key={ag.id} value={String(ag.id)}>
-                                                                                {ag.name} ({provLabel} — {voiceShort})
-                                                                            </option>
-                                                                        );
-                                                                    })}
-                                                                </select>
-                                                            </div>
-                                                            <div className="flex items-end">
-                                                                {(() => {
-                                                                    const selAg = (aiAgentsList || []).find((a) => String(a.id) === String(aiConciergeAgentId));
-                                                                    const isElSel = selAg && (String(selAg.tts_provider || "").toLowerCase() === "elevenlabs" || Boolean(selAg.elevenlabs_voice_id));
-                                                                    return (
-                                                                        <div className={`w-full p-2.5 rounded-xl border ${lightBg} ${borderLight} text-[10px] font-semibold ${text}`}>
-                                                                            {selAg ? (
-                                                                                <>
-                                                                                    Seçili Profil: <strong>{selAg.name}</strong> ({isElSel ? "ElevenLabs TTS" : "Google Live"} • {String(selAg.voice || "Aoede").split("(")[0].trim()}). Hem komut hem dış arama ses tonu bu temsilciden alınır.
-                                                                                </>
-                                                                            ) : (
-                                                                                <>
-                                                                                    Varsayılan <strong>Google Aoede</strong> sesi kullanılır. Dilerseniz mevcut bir AI Temsilci seçerek onun ses tonu, TTS motoru ve akustik ayarlarını devralabilirsiniz.
-                                                                                </>
-                                                                            )}
-                                                                        </div>
-                                                                    );
-                                                                })()}
-                                                            </div>
-                                                        </div>
-                                                        <div className={`p-2.5 rounded-xl border ${lightBg} ${borderLight} text-[10px] font-semibold ${text}`}>
-                                                            Bu özellik yalnızca yönetici tarafından açılabilir. Abone başına aynı anda <strong>maks. 1 aktif arama</strong> yürütülür; yönetici o an başka bir görüşmedeyse karşı tarafa nazikçe geri dönüş bilgisi verilir ve Bildirim Merkezi / E-posta / WhatsApp raporu iletilir.
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-                                        )}
                                     </div>
                                 </div>
                             );
@@ -7158,6 +7011,150 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* AKILLI MOBİL AKTARIM (AI GSM) — Yalnızca AI Modülü Lisanslıysa */}
+                                {hasAiModLicensed && (
+                                    <div className={`p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border transition-all space-y-3 ${mobileTransferEnabled ? border : "border-slate-100 dark:border-slate-800"}`}>
+                                        <div className="flex items-center justify-between gap-3">
+                                            <div className="flex items-start gap-3">
+                                                <div className={`p-2 rounded-lg shrink-0 mt-0.5 ${mobileTransferEnabled ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                                                    <Smartphone size={18} />
+                                                </div>
+                                                <div>
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <h5 className="text-sm font-bold text-slate-800 dark:text-white">
+                                                            Akıllı Mobil Aktarım (AI GSM)
+                                                        </h5>
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${mobileTransferEnabled ? `${lightBg} ${text} border ${border}` : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
+                                                            {mobileTransferEnabled ? "Aktif" : "Pasif"}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                                                        Web Telefon kapalıyken mesai saatlerinde gelen çağrılar kullanıcının GSM numarasına aktarılır ve yapay zeka çağrı özetini fısıldar.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setMobileTransferEnabled(!mobileTransferEnabled)}
+                                                className={`transition-colors shrink-0 ml-3 ${mobileTransferEnabled ? text : "text-slate-400 hover:text-slate-700"}`}
+                                            >
+                                                {mobileTransferEnabled ? <ToggleRight size={30} /> : <ToggleLeft size={30} />}
+                                            </button>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                            <div>
+                                                <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                                                    Kullanıcı GSM / Cep Telefonu Numarası
+                                                </label>
+                                                <input
+                                                    type="tel"
+                                                    placeholder="Örn: 0532 123 45 67"
+                                                    value={followMeMobileNumber}
+                                                    onChange={(e) => setFollowMeMobileNumber(e.target.value)}
+                                                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none"
+                                                />
+                                            </div>
+                                            <div className="flex items-end">
+                                                <div className={`w-full p-2.5 rounded-xl border ${lightBg} ${borderLight} text-[10px] font-semibold ${text}`}>
+                                                    {hasWhatsAppLicensed ? (
+                                                        <>Bu numara aynı zamanda <strong>Beni Takip Et (Follow-Me)</strong> ve <strong>WhatsApp 2FA</strong> doğrulama numarası olarak kullanılır.</>
+                                                    ) : (
+                                                        <>Bu numara aynı zamanda <strong>Beni Takip Et (Follow-Me)</strong> yönlendirme numarası olarak kullanılır.</>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* YÖNETİCİ AI SEKRETER (GİDEN ARAMA & BAĞLAMA) — Yalnızca AI Modülü Lisanslıysa */}
+                                {hasAiModLicensed && (
+                                    <div className={`p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border transition-all space-y-3 ${aiConciergeEnabled ? border : "border-slate-100 dark:border-slate-800"}`}>
+                                        <div className="flex items-center justify-between gap-3">
+                                            <div className="flex items-start gap-3">
+                                                <div className={`p-2 rounded-lg shrink-0 mt-0.5 ${aiConciergeEnabled ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                                                    <Sparkles size={18} />
+                                                </div>
+                                                <div>
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <h5 className="text-sm font-bold text-slate-800 dark:text-white">
+                                                            Yönetici AI Sekreter (Giden Arama &amp; Bağlama)
+                                                        </h5>
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${aiConciergeEnabled ? `${lightBg} ${text} border ${border}` : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
+                                                            {aiConciergeEnabled ? "Yetkili" : "Kapalı"}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                                                        Bu aboneye özel AI Concierge yetkisi verir. Abone santral özellik kodunu (varsayılan <strong>*90</strong>, Numara Planı&apos;ndan değiştirilebilir) çevirip aramak istediği kişiyi söyler ve kapatır; AI rehberden kişiyi arar, kurum ve yönetici adını iletip uygunluk sorar, uygunsa yöneticiye bağlar. Tüm trafik CDR, Abone ve Departman raporlarına işlenir.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setAiConciergeEnabled(!aiConciergeEnabled)}
+                                                className={`transition-colors shrink-0 ml-3 ${aiConciergeEnabled ? text : "text-slate-400 hover:text-slate-700"}`}
+                                                title={aiConciergeEnabled ? "Yönetici AI Sekreter Yetkisini Kapat" : "Yönetici AI Sekreter Yetkisini Aç"}
+                                            >
+                                                {aiConciergeEnabled ? <ToggleRight size={30} /> : <ToggleLeft size={30} />}
+                                            </button>
+                                        </div>
+
+                                        {aiConciergeEnabled && (
+                                            <div className="space-y-3 pt-1">
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                    <div>
+                                                        <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                                                            AI Temsilci / Ses Profili
+                                                        </label>
+                                                        <select
+                                                            value={aiConciergeAgentId}
+                                                            onChange={(e) => setAiConciergeAgentId(e.target.value)}
+                                                            className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none"
+                                                        >
+                                                            <option value="">Varsayılan Sistem Sesi (Google — Aoede)</option>
+                                                            {(aiAgentsList || []).map((ag) => {
+                                                                const isEl = String(ag.tts_provider || "").toLowerCase() === "elevenlabs" || Boolean(ag.elevenlabs_voice_id);
+                                                                const provLabel = isEl ? "ElevenLabs" : "Google";
+                                                                const voiceShort = isEl
+                                                                    ? (ag.elevenlabs_voice_name || ag.voice || "Özel Ses")
+                                                                    : (String(ag.voice || "Aoede").split("(")[0].trim());
+                                                                return (
+                                                                    <option key={ag.id} value={String(ag.id)}>
+                                                                        {ag.name} ({provLabel} — {voiceShort})
+                                                                    </option>
+                                                                );
+                                                            })}
+                                                        </select>
+                                                    </div>
+                                                    <div className="flex items-end">
+                                                        {(() => {
+                                                            const selAg = (aiAgentsList || []).find((a) => String(a.id) === String(aiConciergeAgentId));
+                                                            const isElSel = selAg && (String(selAg.tts_provider || "").toLowerCase() === "elevenlabs" || Boolean(selAg.elevenlabs_voice_id));
+                                                            return (
+                                                                <div className={`w-full p-2.5 rounded-xl border ${lightBg} ${borderLight} text-[10px] font-semibold ${text}`}>
+                                                                    {selAg ? (
+                                                                        <>
+                                                                            Seçili Profil: <strong>{selAg.name}</strong> ({isElSel ? "ElevenLabs TTS" : "Google Live"} • {String(selAg.voice || "Aoede").split("(")[0].trim()}). Hem komut hem dış arama ses tonu bu temsilciden alınır.
+                                                                        </>
+                                                                    ) : (
+                                                                        <>
+                                                                            Varsayılan <strong>Google Aoede</strong> sesi kullanılır. Dilerseniz mevcut bir AI Temsilci seçerek onun ses tonu, TTS motoru ve akustik ayarlarını devralabilirsiniz.
+                                                                        </>
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })()}
+                                                    </div>
+                                                </div>
+                                                <div className={`p-2.5 rounded-xl border ${lightBg} ${borderLight} text-[10px] font-semibold ${text}`}>
+                                                    Bu özellik yalnızca yönetici tarafından açılabilir. Abone başına aynı anda <strong>maks. 1 aktif arama</strong> yürütülür; yönetici o an başka bir görüşmedeyse karşı tarafa nazikçe geri dönüş bilgisi verilir ve Bildirim Merkezi / E-posta / WhatsApp raporu iletilir.
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         )}
 
