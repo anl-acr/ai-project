@@ -484,6 +484,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [filterQueueSlaSeconds, setFilterQueueSlaSeconds] = useState(20); // Default SL20 (range: SL 5 - SL 600)
   const [agentKpiMetrics, setAgentKpiMetrics] = useState({ by_extension: {}, by_name: {} });
   const [filterAgentsSelected, setFilterAgentsSelected] = useState([]);
+  const [filterTimelineAgentsSelected, setFilterTimelineAgentsSelected] = useState([]);
   const [filterSentimentsSelected, setFilterSentimentsSelected] = useState([]);
   const [filterSentimentReportSelected, setFilterSentimentReportSelected] = useState([]);
   const [filterShoutOnly, setFilterShoutOnly] = useState(false);
@@ -3000,7 +3001,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       ];
       csvContent += headers.join(";") + "\n";
 
-      timelineReport.agents.forEach((ag) => {
+      timelineReport.agents.filter((ag) => matchesTimelineSelectedAgent(ag)).forEach((ag) => {
         (ag.events || []).forEach((ev) => {
           const row = [
             formatDateOnly(timelineDate),
@@ -4200,6 +4201,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     setFilterCallerNumber("");
     setFilterCallId("");
     setFilterAgentsSelected([]);
+    setFilterTimelineAgentsSelected([]);
     setFilterQueuesSelected([]);
     setFilterQueueSlaSeconds(20);
     setFilterSentimentsSelected([]);
@@ -6650,6 +6652,93 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     ])
   );
 
+  const timelineUserFilterItems = React.useMemo(() => {
+    const map = new Map();
+    const upsertHuman = (extRaw, uidRaw, nameRaw) => {
+      const ext = String(extRaw || "").trim();
+      const uid = String(uidRaw || "").trim();
+      const cleanName = normalizeAgentName(nameRaw || (ext ? `Dahili ${ext}` : ""));
+      if (!ext && !uid && !cleanName) return;
+      const itemId = ext ? `ext:${ext}` : uid ? `uid:${uid}` : `name:${cleanName}`;
+      if (!map.has(itemId)) {
+        map.set(itemId, {
+          id: itemId,
+          extension: ext || "-",
+          name: cleanName || (ext ? `Dahili ${ext}` : uid),
+          rawExt: ext,
+          rawId: uid,
+          isAi: false,
+        });
+      }
+    };
+    const upsertAi = (aiIdRaw, nameRaw) => {
+      const aiId = String(aiIdRaw || "").trim();
+      const cleanName = normalizeAgentName(nameRaw || aiId);
+      if (!aiId && !cleanName) return;
+      const itemId = `ai:${aiId || cleanName}`;
+      if (!map.has(itemId)) {
+        map.set(itemId, {
+          id: itemId,
+          extension: "AI",
+          name: `${cleanName} (AI)`,
+          rawExt: "AI",
+          rawId: aiId,
+          isAi: true,
+        });
+      }
+    };
+
+    (Array.isArray(users) ? users : []).forEach((u) => {
+      upsertHuman(u?.extension, u?.id, u?.full_name || u?.name || u?.username);
+    });
+    (Array.isArray(aiAgents) ? aiAgents : []).forEach((a) => {
+      upsertAi(a?.id || a?.name, a?.name);
+    });
+    (Array.isArray(timelineReport?.agents) ? timelineReport.agents : []).forEach((ag) => {
+      if (ag?.is_ai || String(ag?.extension || "").toUpperCase() === "AI") {
+        upsertAi(ag?.agent_id || ag?.agent_name, ag?.agent_name);
+      } else {
+        upsertHuman(ag?.extension, ag?.agent_id, ag?.agent_name);
+      }
+    });
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.isAi !== b.isAi) return a.isAi ? 1 : -1;
+      const extCmp = String(a.extension).localeCompare(String(b.extension), "tr", { numeric: true });
+      if (extCmp !== 0) return extCmp;
+      return String(a.name).localeCompare(String(b.name), "tr");
+    });
+  }, [users, aiAgents, timelineReport?.agents]);
+
+  const matchesTimelineSelectedAgent = (ag) => {
+    if (!ag) return false;
+    if (filterTimelineAgentsSelected.length === 0) return true;
+    const agExt = String(ag.extension || "").trim();
+    const agId = String(ag.agent_id || "").trim();
+    const agNorm = normalizeAgentName(ag.agent_name || "");
+    const agIsAi = Boolean(ag.is_ai || agExt.toUpperCase() === "AI");
+
+    return filterTimelineAgentsSelected.some((sel) => {
+      const s = String(sel || "").trim();
+      if (!s) return false;
+      if (s.startsWith("ext:")) {
+        return !agIsAi && agExt === s.slice(4);
+      }
+      if (s.startsWith("uid:")) {
+        const uid = s.slice(4);
+        return !agIsAi && (agId === uid || agId === `user-${uid}`);
+      }
+      if (s.startsWith("ai:")) {
+        const aiKey = s.slice(3);
+        return agIsAi && (agId === aiKey || agNorm === normalizeAgentName(aiKey));
+      }
+      if (s.startsWith("name:")) {
+        return agNorm === normalizeAgentName(s.slice(5));
+      }
+      return agExt === s || agId === s || agNorm === normalizeAgentName(s);
+    });
+  };
+
   const matchesSelectedAgent = (agentName) => {
     const norm = normalizeAgentName(agentName);
     if (filterAgentsSelected.length > 0) {
@@ -8027,8 +8116,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 onClick={() => setIsFilterOpen(true)}
                 title="Filtrele"
                 className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-all duration-200 ${
-                  (viewMode === "perf" || viewMode === "timeline"
+                  (viewMode === "perf"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterAgentsSelected.length > 0 || filterConversant !== "All")
+                    : viewMode === "timeline"
+                    ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterTimelineAgentsSelected.length > 0 || selectedTimelineAgent !== "All")
                     : viewMode === "queue"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterQueuesSelected.length > 0)
                     : viewMode === "sentiment-heat"
@@ -10161,13 +10252,14 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 ) : viewMode === "timeline" ? (
                   <DualListBox 
                     title="Kullanıcılar"
-                    availableItems={uniqueConversants.map(c => ({ id: c, name: c }))}
-                    selectedIds={filterAgentsSelected}
-                    onChangeSelectedIds={setFilterAgentsSelected}
-                    columns={["İsim"]}
+                    availableItems={timelineUserFilterItems}
+                    selectedIds={filterTimelineAgentsSelected}
+                    onChangeSelectedIds={setFilterTimelineAgentsSelected}
+                    columns={["Dahili", "İsim"]}
                     bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
                     renderRow={(item) => (
                       <>
+                        <td className="p-2 font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">{item.extension}</td>
                         <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">{item.name}</td>
                       </>
                     )}
@@ -13566,12 +13658,21 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     ? [...timelineReport.agents]
                     : [...fallbackUsers, ...fallbackAiAgents];
 
-                  // Ensure any newly loaded users or AI agents not yet in baseAgents are appended
-                  const existingNames = new Set(baseAgents.map(a => normalizeAgentName(a.agent_name)));
+                  // Ensure any newly loaded users or AI agents not yet in baseAgents are appended (keyed by unique ext/id, never colliding on duplicate names)
+                  const getTimelineUniqueKey = (a) => {
+                    const extS = String(a?.extension || "").trim();
+                    const idS = String(a?.agent_id || "").trim();
+                    const isAiA = Boolean(a?.is_ai || extS.toUpperCase() === "AI");
+                    if (isAiA) return `ai:${idS || normalizeAgentName(a?.agent_name)}`;
+                    if (extS) return `ext:${extS}`;
+                    if (idS) return `uid:${idS}`;
+                    return `name:${normalizeAgentName(a?.agent_name)}`;
+                  };
+                  const existingKeys = new Set(baseAgents.map(getTimelineUniqueKey));
                   [...fallbackUsers, ...fallbackAiAgents].forEach(fb => {
-                    const normFb = normalizeAgentName(fb.agent_name);
-                    if (normFb && !existingNames.has(normFb)) {
-                      existingNames.add(normFb);
+                    const fbKey = getTimelineUniqueKey(fb);
+                    if (fbKey && !existingKeys.has(fbKey)) {
+                      existingKeys.add(fbKey);
                       baseAgents.push(fb);
                     }
                   });
@@ -13615,7 +13716,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       if (selectedTimelineAgent !== "All" && normalizeAgentName(ag.agent_name) !== normalizeAgentName(selectedTimelineAgent) && ag.extension !== selectedTimelineAgent && ag.agent_id !== selectedTimelineAgent) {
                         return false;
                       }
-                      if (!matchesSelectedAgent(ag.agent_name)) {
+                      if (!matchesTimelineSelectedAgent(ag)) {
                         return false;
                       }
                       return true;
