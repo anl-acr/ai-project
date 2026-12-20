@@ -38366,12 +38366,46 @@ async def end_call_endpoint(
                     resolved_status = "busy"
                 elif cause in ("18", "19"):
                     resolved_status = "no_answer"
-                elif cause in ("20", "21", "28", "34", "38"):
+                elif cause in ("1", "3", "20", "21", "28", "34", "38"):
                     resolved_status = "failed"
             else:
                 caller = str(db_call.caller_number or "").strip()
                 if len(caller) <= 4 and caller.isdigit() and dur_sec < 30:
                     resolved_status = "no_answer"
+
+            # Tag explicit SIP/Q.850 dialplan/format/rejection causes onto hangup_source for Hatalı & Eşleşmeyen Çağrı Raporu
+            _end_cause_s = str(hangupcause or "").strip()
+            if (
+                resolved_status == "failed"
+                and not hangup_src_val.startswith("call_error:")
+                and not hangup_src_val.startswith("blacklist:")
+                and not is_queue_call
+                and _end_cause_s in ("1", "3", "21", "28")
+            ):
+                _c_caller_e = str(db_call.caller_number or "").strip()
+                _c_callee_e = str(db_call.callee_number or "").strip()
+                _c_caller_dig_e = re.sub(r"\D", "", _c_caller_e)
+                _c_callee_dig_e = re.sub(r"\D", "", _c_callee_e)
+                if len(_c_caller_dig_e) <= 6 and len(_c_callee_dig_e) < 7 and not _c_callee_e.startswith(("0", "+")):
+                    _err_dir_e = "internal"
+                elif len(_c_caller_dig_e) <= 6:
+                    _err_dir_e = "outbound"
+                else:
+                    _err_dir_e = "inbound"
+                if _end_cause_s == "28":
+                    _err_cat_e = "invalid_dialplan"
+                    _err_rsn_e = f"Geçersiz / eksik numara formatı (SIP 484 / Cause 28: {_c_callee_e})"
+                elif _end_cause_s == "1":
+                    _err_cat_e = "invalid_dialplan"
+                    _err_rsn_e = f"Tanımsız / tahsis edilmemiş numara (SIP 404 / Cause 1: {_c_callee_e})"
+                elif _end_cause_s == "3":
+                    _err_cat_e = "invalid_dialplan"
+                    _err_rsn_e = f"Hedefe rota bulunamadı / eşleşmeyen numara (Cause 3: {_c_callee_e})"
+                else:
+                    _err_cat_e = "unauthorized"
+                    _err_rsn_e = f"Arama operatör veya hedef tarafından reddedildi (SIP 403/603 / Cause 21: {_c_callee_e})"
+                hangup_src_val = f"call_error:{_err_cat_e}:{_err_dir_e}:{_err_rsn_e}"
+                db_call.hangup_source = hangup_src_val
 
             if db_call.status in ("blocked", "rejected_limit") or hangup_src_val.startswith("call_error:"):
                 resolved_status = db_call.status if db_call.status in ("blocked", "rejected_limit") else "failed"
@@ -41302,6 +41336,24 @@ async def list_calls(
                             err_dir_val = "inbound"
                         err_cat_val = "unauthorized"
                         err_rsn_val = f"Yetkisiz veya güvenlik politikası tarafından engellenen arama ({c_callee})"
+                    elif not err_cat_val and st_norm == "failed":
+                        caller_dig_fl = re.sub(r"\D", "", c_caller)
+                        callee_dig_fl = re.sub(r"\D", "", c_callee)
+                        if is_int_caller_h and (c_callee.startswith(("0", "+")) or len(callee_dig_fl) >= 7):
+                            err_dir_val = "outbound"
+                            err_cat_val = "invalid_dialplan"
+                            if re.match(r"^([2345]\d{9}|850\d{7}|800\d{7})$", c_callee):
+                                err_rsn_val = f"Başında 0 olmadan tuşlanan numara / format hatası — operatör veya santral reddetti ({c_callee})"
+                            else:
+                                err_rsn_val = f"Başarısız dış arama / geçersiz veya eşleşmeyen numara ({c_callee})"
+                        elif is_int_caller_h and c_callee and c_callee not in ("s", "transfer_to_human"):
+                            err_dir_val = "internal"
+                            err_cat_val = "invalid_dialplan"
+                            err_rsn_val = f"Başarısız dahili arama / hedef erişilemez ({c_callee})"
+                        elif not is_int_caller_h:
+                            err_dir_val = "inbound"
+                            err_cat_val = "invalid_dialplan"
+                            err_rsn_val = f"Başarısız gelen çağrı ({c_callee})"
 
                 c.error_category = err_cat_val
                 c.error_direction = err_dir_val

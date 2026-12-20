@@ -7683,6 +7683,32 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         errCat = "unauthorized";
         errDir = getCallDirection(c) === "Gelen" ? "inbound" : "outbound";
         errReason = `Kara liste engeli (${rawHsrc.slice("blacklist:".length) || "Engelli Numara"})`;
+      } else if (!errCat) {
+        const stLow = String(c.status || "").trim().toLowerCase();
+        const talkSec = Number(c.duration_talk ?? c.talk_duration ?? 0);
+        const isQ = Boolean(c.is_queue_call || rawHsrc.startsWith("queue:"));
+        const isVm = Boolean(c.went_to_voicemail || stLow === "voicemail" || rawHsrc.toLowerCase().startsWith("voicemail"));
+        if ((stLow === "failed" || stLow === "blocked") && talkSec === 0 && !isQ && !isVm) {
+          const uiDir = getCallDirection(c);
+          const rawCalleeChk = String(c.callee_number || "").trim();
+          if (stLow === "blocked") {
+            errCat = "unauthorized";
+            errDir = uiDir === "Dahili" ? "internal" : uiDir === "Gelen" ? "inbound" : "outbound";
+            errReason = `Yetkisiz veya güvenlik politikası tarafından engellenen arama (${rawCalleeChk || "-"})`;
+          } else {
+            errCat = "invalid_dialplan";
+            errDir = uiDir === "Dahili" ? "internal" : uiDir === "Gelen" ? "inbound" : "outbound";
+            if (errDir === "outbound" && /^([2345]\d{9}|850\d{7}|800\d{7})$/.test(rawCalleeChk)) {
+              errReason = `Başında 0 olmadan tuşlanan numara / format hatası — operatör veya santral reddetti (${rawCalleeChk})`;
+            } else if (errDir === "outbound") {
+              errReason = `Başarısız dış arama / geçersiz veya eşleşmeyen numara (${rawCalleeChk || "-"})`;
+            } else if (errDir === "internal") {
+              errReason = `Başarısız dahili arama / hedef erişilemez (${rawCalleeChk || "-"})`;
+            } else {
+              errReason = `Başarısız gelen çağrı (${rawCalleeChk || "-"})`;
+            }
+          }
+        }
       }
 
       if (!errCat) return;
@@ -18140,6 +18166,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         Alt Filtreleri Sıfırla
                       </button>
                     )}
+                  </div>
+                  <div className="text-[11px] font-bold text-slate-400">
+                    Tarih:{" "}
+                    <span className="text-slate-600 dark:text-slate-300 font-mono">
+                      {filterStartDate || "—"} {filterStartTime || "00:00"} — {filterEndDate || "—"} {filterEndTime || "23:59"}
+                    </span>
                   </div>
                 </div>
 
