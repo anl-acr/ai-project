@@ -37,12 +37,15 @@ import {
   Database,
   Clock,
   PhoneForwarded,
-  Activity
+  Activity,
+  Image as ImageIcon,
+  Upload
 } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import AIAgentScenarioEditor from "./AIAgentScenarioEditor";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
+import { AVATAR_CATEGORIES, ALL_AVATAR_ITEMS } from "../../utils/avatarPresets";
 
 export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
@@ -76,6 +79,8 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
   const [agentId, setAgentId] = useState("");
   const [agentName, setAgentName] = useState("");
   const [roleTitle, setRoleTitle] = useState("Müşteri Temsilcisi");
+  const [agentAvatar, setAgentAvatar] = useState("");
+  const [avatarCategoryFilter, setAvatarCategoryFilter] = useState("ai_bot");
   const [agentVoice, setAgentVoice] = useState("Aoede (Dişi - Türkçe / İngilizce)");
   const [agentTone, setAgentTone] = useState("normal"); // normal, calm, attractive, firm
   const [speakingRate, setSpeakingRate] = useState(1.0);
@@ -544,6 +549,8 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
     setAgentId(`agent-${Date.now()}`);
     setAgentName("Yeni Yapay Zeka Asistanı");
     setRoleTitle("Müşteri Temsilcisi");
+    setAgentAvatar("");
+    setAvatarCategoryFilter("ai_bot");
     setAgentVoice("Aoede (Dişi - Türkçe / İngilizce)");
     setAgentTone("normal");
     setSpeakingRate(1.0);
@@ -636,6 +643,8 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
     setAgentId(agent.id);
     setAgentName(agent.name);
     setRoleTitle(agent.role_title || "Müşteri Temsilcisi");
+    setAgentAvatar(agent.avatar || "");
+    setAvatarCategoryFilter("ai_bot");
     
     const rawStt = agent.stt_provider || "google";
     const rawLlm = agent.llm_provider || agent.provider || "google";
@@ -785,6 +794,7 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
       id: agentId,
       name: aName,
       role_title: roleTitle,
+      avatar: agentAvatar || "",
       voice: ttsProvider === "elevenlabs" ? (elevenlabsVoiceId || "ElevenLabs Custom Voice") : agentVoice,
       tone: agentTone,
       speaking_rate: parseFloat(speakingRate) || 1.0,
@@ -1120,8 +1130,16 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
                     onClick={() => handleEditAgent(agent)}
                   >
                     <div className="flex items-center gap-4 flex-1 min-w-0">
-                      <div className={`w-10 h-10 rounded-xl border ${borderLight} ${lightBg} ${text} shrink-0 flex items-center justify-center`}>
-                        <Bot size={18} />
+                      <div className={`w-10 h-10 rounded-xl border ${borderLight} ${lightBg} ${text} shrink-0 flex items-center justify-center overflow-hidden`}>
+                        {agent.avatar ? (
+                          <img
+                            src={agent.avatar}
+                            alt={agent.name || "AI Temsilci"}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <Bot size={18} />
+                        )}
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1 items-center min-w-0">
                         <div className="min-w-0">
@@ -1250,6 +1268,11 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
       icon: Bot
     },
     {
+      id: "avatar",
+      label: "Avatar & Görünüm",
+      icon: ImageIcon
+    },
+    {
       id: "voice_tts",
       label: "Ses Motoru (STT & TTS)",
       icon: Volume2
@@ -1297,6 +1320,18 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
             title="Listeye Geri Dön"
           >
             <ArrowLeft size={18} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditTab("avatar")}
+            title="AI Temsilci Avatarını Değiştir"
+            className={`w-11 h-11 rounded-2xl border-2 ${borderLight} ${lightBg} ${text} shrink-0 flex items-center justify-center overflow-hidden shadow-xs hover:scale-105 transition cursor-pointer`}
+          >
+            <img
+              src={agentAvatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(agentName || "AgentAlpha")}`}
+              alt={agentName || "AI Temsilci"}
+              className="w-full h-full object-cover"
+            />
           </button>
           <div>
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1405,6 +1440,176 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
 
         {/* Right Tab Content Area */}
         <div className="flex-1 p-6 overflow-y-auto">
+          {/* TAB 1B: AVATAR & GÖRÜNÜM */}
+          {editTab === "avatar" && (
+            <div className="max-w-3xl space-y-6 animate-in fade-in duration-150">
+              <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                  AI Temsilci Avatarı & Görünüm
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Seçtiğiniz avatar raporlarda (Temsilci Performans KPI, CDR vb.) ve AI Temsilcileri listesinde bu yapay zeka temsilcisini temsil eder.
+                </p>
+              </div>
+
+              {/* Current Preview + Custom Upload */}
+              <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className={`w-20 h-20 rounded-2xl border-2 ${border} ${lightBg} overflow-hidden flex items-center justify-center shrink-0 shadow-sm`}>
+                    <img
+                      src={agentAvatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(agentName || "AgentAlpha")}`}
+                      alt={agentName || "AI Temsilci"}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div>
+                    <div className="text-sm font-extrabold text-slate-800 dark:text-white">
+                      {agentName || "Yapay Zeka Temsilcisi"}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                      {roleTitle || "Müşteri Temsilcisi"}
+                    </div>
+                    <div className="text-[10px] font-bold text-slate-400 mt-1.5">
+                      {agentAvatar ? "Özel avatar seçili" : "Otomatik varsayılan bot avatarı kullanılıyor"}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className={`px-3.5 py-2 rounded-xl text-xs font-bold text-white ${bg} ${hover} flex items-center gap-1.5 cursor-pointer shadow-sm transition`}>
+                    <Upload size={14} />
+                    <span>Fotoğraf Yükle</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const dataUrl = reader.result;
+                          if (typeof dataUrl !== "string") return;
+                          if (file.type === "image/svg+xml" || dataUrl.length < 40000) {
+                            setAgentAvatar(dataUrl);
+                          } else {
+                            const img = new window.Image();
+                            img.onload = () => {
+                              const size = 256;
+                              const canvas = document.createElement("canvas");
+                              canvas.width = size;
+                              canvas.height = size;
+                              const ctx = canvas.getContext("2d");
+                              if (ctx) {
+                                const minSide = Math.min(img.width, img.height);
+                                const sx = (img.width - minSide) / 2;
+                                const sy = (img.height - minSide) / 2;
+                                ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+                                setAgentAvatar(canvas.toDataURL("image/webp", 0.9));
+                              }
+                            };
+                            img.src = dataUrl;
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+
+                  {agentAvatar && (
+                    <button
+                      type="button"
+                      onClick={() => setAgentAvatar("")}
+                      className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer transition"
+                    >
+                      <RefreshCw size={13} />
+                      <span>Varsayılana Dön</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Preset Avatars Grid */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                      Hazır Avatar Koleksiyonu ({ALL_AVATAR_ITEMS.length} Seçenek)
+                    </label>
+                    <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                      Yapay zeka botları, kurumsal insan avatarları ve özgün karakterler arasından seçin
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Avatar kategori filtresi">
+                    {AVATAR_CATEGORIES.map((cat) => {
+                      const isActiveCat = avatarCategoryFilter === cat.id;
+                      const catCount =
+                        cat.id === "all"
+                          ? ALL_AVATAR_ITEMS.length
+                          : ALL_AVATAR_ITEMS.filter((a) => a.category === cat.id).length;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          aria-pressed={isActiveCat}
+                          onClick={() => setAvatarCategoryFilter(cat.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all border cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ring} ${
+                            isActiveCat
+                              ? `${bg} text-white border-transparent shadow-sm`
+                              : "bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          }`}
+                        >
+                          {cat.label} ({catCount})
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-2.5 max-h-[380px] overflow-y-auto p-1">
+                  {ALL_AVATAR_ITEMS.filter(
+                    (item) => avatarCategoryFilter === "all" || item.category === avatarCategoryFilter
+                  ).map((item) => {
+                    const isSelected = agentAvatar === item.url;
+                    const shortLabel = item.label.split(" (")[0];
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-label={item.label}
+                        aria-pressed={isSelected}
+                        title={item.label}
+                        onClick={() => setAgentAvatar(item.url)}
+                        className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 transition-all p-2 bg-slate-50 dark:bg-slate-950 cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${ring} ${
+                          isSelected
+                            ? `${border} ${lightBg} shadow-md scale-[1.03]`
+                            : "border-transparent hover:border-slate-200 dark:hover:border-slate-800"
+                        }`}
+                      >
+                        <div className="w-12 h-12 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
+                          <img
+                            src={item.url}
+                            alt=""
+                            loading="lazy"
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        <span
+                          className={`text-[10px] font-semibold leading-tight truncate w-full text-center ${
+                            isSelected ? text : "text-slate-600 dark:text-slate-400"
+                          }`}
+                        >
+                          {shortLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* TAB 1: KİMLİK & SİSTEM TALİMATI (PROMPT) */}
           {editTab === "general_prompt" && (
             <div className="max-w-3xl space-y-6 animate-in fade-in duration-150">

@@ -546,15 +546,27 @@ export const CLASSIC_AND_ILLUSTRATED_AVATARS = [
   { id: "av-ece", label: "Ece (Minimalist)", category: "illustrated", url: "https://api.dicebear.com/7.x/micah/svg?seed=Ece" },
   { id: "av-bora", label: "Bora (Notion)", category: "illustrated", url: "https://api.dicebear.com/7.x/notionists/svg?seed=Bora" },
   { id: "av-pelin", label: "Pelin (Notion)", category: "illustrated", url: "https://api.dicebear.com/7.x/notionists/svg?seed=Pelin" },
-  { id: "av-alpha", label: "Agent Alpha (Bot)", category: "illustrated", url: "https://api.dicebear.com/7.x/bottts/svg?seed=AgentAlpha" },
-  { id: "av-nova", label: "Agent Nova (Bot)", category: "illustrated", url: "https://api.dicebear.com/7.x/bottts/svg?seed=AgentNova" }
+  // Yapay Zeka & Robot (AI Temsilciler)
+  { id: "av-alpha", label: "Agent Alpha (AI Bot)", category: "ai_bot", url: "https://api.dicebear.com/7.x/bottts/svg?seed=AgentAlpha" },
+  { id: "av-nova", label: "Agent Nova (AI Bot)", category: "ai_bot", url: "https://api.dicebear.com/7.x/bottts/svg?seed=AgentNova" },
+  { id: "av-aida", label: "Aida (AI Bot)", category: "ai_bot", url: "https://api.dicebear.com/7.x/bottts/svg?seed=Aida" },
+  { id: "av-nornia", label: "Nornia (AI Bot)", category: "ai_bot", url: "https://api.dicebear.com/7.x/bottts/svg?seed=Nornia" },
+  { id: "av-orion", label: "Orion (AI Bot)", category: "ai_bot", url: "https://api.dicebear.com/7.x/bottts/svg?seed=Orion" },
+  { id: "av-luna", label: "Luna (AI Bot)", category: "ai_bot", url: "https://api.dicebear.com/7.x/bottts/svg?seed=Luna" },
+  { id: "av-atlas", label: "Atlas (AI Bot)", category: "ai_bot", url: "https://api.dicebear.com/7.x/bottts/svg?seed=Atlas" },
+  { id: "av-mira", label: "Mira (AI Bot)", category: "ai_bot", url: "https://api.dicebear.com/7.x/bottts/svg?seed=Mira" },
+  { id: "av-satis-bot", label: "Satış AI (Bot)", category: "ai_bot", url: "https://api.dicebear.com/7.x/bottts-neutral/svg?seed=SatisAI" },
+  { id: "av-destek-bot", label: "Destek AI (Bot)", category: "ai_bot", url: "https://api.dicebear.com/7.x/bottts-neutral/svg?seed=DestekAI" },
+  { id: "av-operator-bot", label: "Operatör AI (Bot)", category: "ai_bot", url: "https://api.dicebear.com/7.x/bottts-neutral/svg?seed=OperatorAI" },
+  { id: "av-asistan-bot", label: "Sekreter AI (Bot)", category: "ai_bot", url: "https://api.dicebear.com/7.x/bottts-neutral/svg?seed=SekreterAI" }
 ];
 
 export const AVATAR_CATEGORIES = [
   { id: "all", label: "Tümü" },
+  { id: "ai_bot", label: "Yapay Zeka & Robot" },
   { id: "cinema", label: "Sinema & Efsaneler" },
   { id: "classic", label: "Klasik & Kurumsal" },
-  { id: "illustrated", label: "Çizim & Robotik" }
+  { id: "illustrated", label: "Çizim & İllüstrasyon" }
 ];
 
 export const ALL_AVATAR_ITEMS = [

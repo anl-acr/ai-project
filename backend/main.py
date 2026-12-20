@@ -1824,6 +1824,7 @@ class AIAgentSchema(BaseModel):
     tenant_id: Optional[str] = None
     name: str
     role_title: Optional[str] = "Müşteri Temsilcisi"
+    avatar: Optional[str] = ""
     voice: str
     tone: str
     speaking_rate: Optional[float] = 1.0
