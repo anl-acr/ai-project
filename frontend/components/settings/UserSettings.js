@@ -2890,7 +2890,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setMissedCallNotify({
       enabled: Boolean(rawMcn.enabled),
       channels: mcnCh,
-      email: String(rawMcn.email || ""),
+      email: String(rawMcn.email || u.email || ""),
       whatsapp_number: String(rawMcn.whatsapp_number || ""),
       include_internal: rawMcn.include_internal !== false,
       include_external: rawMcn.include_external !== false
@@ -6194,7 +6194,16 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                         </div>
                                         <button
                                             type="button"
-                                            onClick={() => setMissedCallNotify((prev) => ({ ...prev, enabled: !prev.enabled }))}
+                                            onClick={() =>
+                                                setMissedCallNotify((prev) => {
+                                                    const nextEnabled = !prev.enabled;
+                                                    const nextEmail =
+                                                        nextEnabled && !String(prev.email || "").trim() && String(email || "").trim()
+                                                            ? String(email).trim()
+                                                            : prev.email;
+                                                    return { ...prev, enabled: nextEnabled, email: nextEmail };
+                                                })
+                                            }
                                             className="text-slate-400 hover:text-slate-700 transition-colors shrink-0 ml-3"
                                         >
                                             {missedCallNotify.enabled ? <ToggleRight size={30} className={`${text}`} /> : <ToggleLeft size={30} />}
@@ -6223,7 +6232,11 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                                         const next = cur.includes(id)
                                                                             ? (cur.length > 1 ? cur.filter((x) => x !== id) : cur)
                                                                             : [...cur, id];
-                                                                        return { ...prev, channels: next };
+                                                                        const nextEmail =
+                                                                            id === "email" && next.includes("email") && !String(prev.email || "").trim() && String(email || "").trim()
+                                                                                ? String(email).trim()
+                                                                                : prev.email;
+                                                                        return { ...prev, channels: next, email: nextEmail };
                                                                     });
                                                                 }}
                                                                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
@@ -6244,7 +6257,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                 {(missedCallNotify.channels || []).includes("email") && (
                                                     <div>
                                                         <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
-                                                            Bildirim E-Posta Adresi (Boşsa Kullanıcı E-Postası)
+                                                            Bildirim E-Posta Adresi
                                                         </label>
                                                         <input
                                                             type="email"

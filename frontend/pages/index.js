@@ -1966,7 +1966,7 @@ export default function Home() {
     setUserMissedCallNotify({
       enabled: Boolean(initMcn.enabled),
       channels: Array.isArray(initMcn.channels) && initMcn.channels.length > 0 ? initMcn.channels : ["email"],
-      email: String(initMcn.email || ""),
+      email: String(initMcn.email || currentUser.email || ""),
       whatsapp_number: String(initMcn.whatsapp_number || ""),
       include_internal: initMcn.include_internal !== false,
       include_external: initMcn.include_external !== false
@@ -2108,7 +2108,7 @@ export default function Home() {
             setUserMissedCallNotify({
               enabled: Boolean(fmcn.enabled),
               channels: Array.isArray(fmcn.channels) && fmcn.channels.length > 0 ? fmcn.channels : ["email"],
-              email: String(fmcn.email || ""),
+              email: String(fmcn.email || freshU.email || currentUser?.email || ""),
               whatsapp_number: String(fmcn.whatsapp_number || ""),
               include_internal: fmcn.include_internal !== false,
               include_external: fmcn.include_external !== false
@@ -9220,7 +9220,17 @@ export default function Home() {
                           </div>
                           <button
                             type="button"
-                            onClick={() => setUserMissedCallNotify((prev) => ({ ...prev, enabled: !prev.enabled }))}
+                            onClick={() =>
+                              setUserMissedCallNotify((prev) => {
+                                const nextEnabled = !prev.enabled;
+                                const fallbackEmail = String(currentUser?.email || "").trim();
+                                const nextEmail =
+                                  nextEnabled && !String(prev.email || "").trim() && fallbackEmail
+                                    ? fallbackEmail
+                                    : prev.email;
+                                return { ...prev, enabled: nextEnabled, email: nextEmail };
+                              })
+                            }
                             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
                               userMissedCallNotify.enabled ? bg : "bg-slate-300 dark:bg-slate-700"
                             }`}
@@ -9254,7 +9264,12 @@ export default function Home() {
                                         const next = cur.includes(id)
                                           ? (cur.length > 1 ? cur.filter((x) => x !== id) : cur)
                                           : [...cur, id];
-                                        return { ...prev, channels: next };
+                                        const fallbackEmail = String(currentUser?.email || "").trim();
+                                        const nextEmail =
+                                          id === "email" && next.includes("email") && !String(prev.email || "").trim() && fallbackEmail
+                                            ? fallbackEmail
+                                            : prev.email;
+                                        return { ...prev, channels: next, email: nextEmail };
                                       });
                                     }}
                                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
@@ -9274,7 +9289,7 @@ export default function Home() {
                               {(userMissedCallNotify.channels || []).includes("email") && (
                                 <div>
                                   <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
-                                    E-Posta Adresi (Boşsa Profil E-Postanız)
+                                    Bildirim E-Posta Adresi
                                   </label>
                                   <input
                                     type="email"
