@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   User,
@@ -296,20 +297,20 @@ export default function Customer360Drawer({
     profileData?.phone ||
     targetPhone;
 
-  return (
+  const modalContent = (
     <div
       onClick={() => setIsOpen(false)}
-      className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[170] flex justify-end"
+      className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[170] flex items-center justify-center p-4 animate-in fade-in duration-150"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Müşteri 360 Derece Kartı"
-        className="w-full max-w-xl bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full flex flex-col shadow-2xl animate-in slide-in-from-right duration-200"
+        className="w-full max-w-3xl max-h-[88vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl flex flex-col overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200"
       >
-        {/* Top Drawer Header */}
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-start justify-between gap-3">
+        {/* Top Popup Header */}
+        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-start justify-between gap-3 shrink-0">
           <div className="flex items-start gap-3.5 min-w-0">
             <div
               className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 border ${
@@ -376,7 +377,7 @@ export default function Customer360Drawer({
         </div>
 
         {/* Quick Actions Bar */}
-        <div className="px-6 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900">
+        <div className="px-6 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 shrink-0">
           <button
             type="button"
             onClick={handleCallCustomer}
@@ -414,7 +415,7 @@ export default function Customer360Drawer({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-5">
           {/* Quick Callback Form */}
           {showCbForm && (
             <form
@@ -882,4 +883,6 @@ export default function Customer360Drawer({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 }
