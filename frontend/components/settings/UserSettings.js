@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, Edit2, X, User, Mail, Phone, PhoneIncoming, Shield, Check, CheckCircle, ToggleLeft, ToggleRight, Search, Copy, RefreshCw, KeyRound, PhoneCall, Settings, Image as ImageIcon, Monitor, Smartphone, AlertTriangle, PhoneOutgoing, Users, Forward, Mic, MicOff, Download, Upload, Building2, Eye, EyeOff, Cable, ExternalLink, Database, Play, LayoutGrid, ChevronRight, Lock, Unlock, Terminal, Wifi, Cpu, ArrowUp, ArrowDown, Power, Sparkles, Layers, Sliders, Palette, Sun, Moon, Clock, Volume2, Square, BellRing, BellOff, GripVertical, RotateCcw, List, PanelTop, Keyboard, Pin, FileCode } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
@@ -491,6 +491,120 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   });
   const [newBossSecExt, setNewBossSecExt] = useState("");
   const [newBossVipExt, setNewBossVipExt] = useState("");
+  const [bossVipContacts, setBossVipContacts] = useState([]);
+  const [bossVipDropdownOpen, setBossVipDropdownOpen] = useState(false);
+  const bossVipBoxRef = useRef(null);
+
+  useEffect(() => {
+    if (!showModal) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await tenantFetch(`${getApiBaseUrl(backendHost)}/api/contacts`);
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          const list = Array.isArray(data) ? data : (Array.isArray(data?.contacts) ? data.contacts : []);
+          setBossVipContacts(list);
+        }
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showModal, backendHost]);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (bossVipBoxRef.current && !bossVipBoxRef.current.contains(e.target)) {
+        setBossVipDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  const bossVipCatalog = useMemo(() => {
+    const items = [];
+    const seen = new Set();
+    const pushItem = (value, label, sub, source) => {
+      const cleanVal = String(value || "").replace(/[^\d+]/g, "").trim();
+      if (!cleanVal) return;
+      const key = `${cleanVal}|${source}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      items.push({ value: cleanVal, label: String(label || cleanVal).trim(), sub: String(sub || cleanVal).trim(), source });
+    };
+
+    (users || []).forEach((u) => {
+      const uname = String(u.full_name || u.username || "").trim();
+      const uExt = String(u.extension || "").trim();
+      if (uExt && uExt !== String(extension || "").trim()) {
+        pushItem(uExt, uname || `Dahili ${uExt}`, `Dahili ${uExt}`, "Dahili");
+      }
+      const uGsm = String(u.mobile_phone || u.gsm || u.follow_me_config?.mobile_number || "").trim();
+      if (uGsm) {
+        pushItem(uGsm, uname || uGsm, uGsm, "Kullanıcı GSM");
+      }
+    });
+
+    (bossVipContacts || []).forEach((c) => {
+      const cname = String(
+        c.name ||
+        c.full_name ||
+        [c.first_name, c.last_name].filter(Boolean).join(" ") ||
+        c.company ||
+        ""
+      ).trim();
+      const cPhones = [c.phone_number, c.phone, c.mobile, c.gsm].filter(Boolean);
+      cPhones.forEach((p) => {
+        const cleanP = String(p).replace(/[^\d+]/g, "").trim();
+        if (cleanP) {
+          pushItem(cleanP, cname || cleanP, c.company && c.company !== cname ? `${c.company} • ${cleanP}` : cleanP, "Rehber");
+        }
+      });
+    });
+
+    return items;
+  }, [users, bossVipContacts, extension]);
+
+  const bossVipSuggestions = useMemo(() => {
+    const existing = new Set((bossSecretary?.vip_whitelist || []).map((x) => String(x).replace(/[^\d+]/g, "")));
+    const q = String(newBossVipExt || "").trim().toLocaleLowerCase("tr-TR");
+    const qDigits = q.replace(/[^\d+]/g, "");
+    const available = bossVipCatalog.filter((it) => !existing.has(it.value));
+    if (!q) return available.slice(0, 12);
+    return available
+      .filter((it) => {
+        const lbl = it.label.toLocaleLowerCase("tr-TR");
+        const sub = it.sub.toLocaleLowerCase("tr-TR");
+        const val = it.value.toLowerCase();
+        return lbl.includes(q) || sub.includes(q) || (qDigits && val.includes(qDigits));
+      })
+      .slice(0, 12);
+  }, [bossVipCatalog, bossSecretary?.vip_whitelist, newBossVipExt]);
+
+  const resolveBossVipDisplayLabel = (vipNum) => {
+    const clean = String(vipNum || "").replace(/[^\d+]/g, "");
+    const last10 = clean.length >= 10 ? clean.slice(-10) : clean;
+    const match = bossVipCatalog.find(
+      (it) => it.value === clean || (last10.length >= 10 && it.value.length >= 10 && it.value.slice(-10) === last10)
+    );
+    if (match && match.label && match.label !== vipNum) {
+      return `${match.label} (${vipNum})`;
+    }
+    return vipNum;
+  };
+
+  const addBossVipEntry = (rawVal) => {
+    const clean = String(rawVal || "").replace(/[^\d+]/g, "").trim();
+    if (!clean) return;
+    setBossSecretary((prev) => ({
+      ...prev,
+      vip_whitelist: [...new Set([...(prev.vip_whitelist || []), clean])]
+    }));
+    setNewBossVipExt("");
+    setBossVipDropdownOpen(false);
+  };
 
   // Hot-Desking Fields (Dedicated PIN + Midnight Auto-Logout)
   const [hotdeskConfig, setHotdeskConfig] = useState({
@@ -6716,47 +6830,125 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                             </div>
 
                                             {/* VIP Doğrudan Erişim Listesi */}
-                                            <div className="space-y-2">
+                                            <div className="space-y-2" ref={bossVipBoxRef}>
                                                 <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                                                     VIP Doğrudan Erişim Listesi (Dahili veya GSM)
                                                 </label>
-                                                <div className="flex items-center gap-2">
-                                                    <input
-                                                        type="text"
-                                                        value={newBossVipExt}
-                                                        onChange={(e) => setNewBossVipExt(e.target.value.replace(/[^\d+]/g, ""))}
-                                                        onKeyDown={(e) => {
-                                                            if (e.nativeEvent?.isComposing || e.isComposing || e.keyCode === 229) return;
-                                                            if (e.key === "Enter") {
-                                                                e.preventDefault();
-                                                                const v = newBossVipExt.trim();
-                                                                if (!v) return;
-                                                                setBossSecretary((prev) => ({
-                                                                    ...prev,
-                                                                    vip_whitelist: [...new Set([...(prev.vip_whitelist || []), v])]
-                                                                }));
-                                                                setNewBossVipExt("");
-                                                            }
-                                                        }}
-                                                        placeholder="Örn: 1002 veya 05321234567"
-                                                        className="flex-1 text-xs font-mono font-semibold px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-white focus:outline-none"
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            const v = newBossVipExt.trim();
-                                                            if (!v) return;
-                                                            setBossSecretary((prev) => ({
-                                                                ...prev,
-                                                                vip_whitelist: [...new Set([...(prev.vip_whitelist || []), v])]
-                                                            }));
-                                                            setNewBossVipExt("");
-                                                        }}
-                                                        title="VIP Numara Ekle"
-                                                        className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all"
-                                                    >
-                                                        <Plus size={16} />
-                                                    </button>
+                                                <div className="relative">
+                                                    <div className="flex items-center gap-2">
+                                                        <div className="relative flex-1">
+                                                            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                                                            <input
+                                                                type="text"
+                                                                value={newBossVipExt}
+                                                                onFocus={() => setBossVipDropdownOpen(true)}
+                                                                onChange={(e) => {
+                                                                    setNewBossVipExt(e.target.value);
+                                                                    setBossVipDropdownOpen(true);
+                                                                }}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.nativeEvent?.isComposing || e.isComposing || e.keyCode === 229) return;
+                                                                    if (e.key === "Escape") {
+                                                                        setBossVipDropdownOpen(false);
+                                                                        return;
+                                                                    }
+                                                                    if (e.key === "Enter") {
+                                                                        e.preventDefault();
+                                                                        const rawDigits = newBossVipExt.replace(/[^\d+]/g, "").trim();
+                                                                        if (!rawDigits && bossVipSuggestions.length > 0) {
+                                                                            addBossVipEntry(bossVipSuggestions[0].value);
+                                                                        } else if (rawDigits) {
+                                                                            addBossVipEntry(rawDigits);
+                                                                        }
+                                                                    }
+                                                                }}
+                                                                placeholder="İsim, dahili veya GSM ara / manuel yaz..."
+                                                                className="w-full text-xs font-semibold pl-8 pr-7 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-white focus:outline-none"
+                                                            />
+                                                            {newBossVipExt && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setNewBossVipExt("");
+                                                                        setBossVipDropdownOpen(false);
+                                                                    }}
+                                                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                                                                    title="Temizle"
+                                                                >
+                                                                    <X size={12} />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                const rawDigits = newBossVipExt.replace(/[^\d+]/g, "").trim();
+                                                                if (!rawDigits && bossVipSuggestions.length > 0) {
+                                                                    addBossVipEntry(bossVipSuggestions[0].value);
+                                                                } else if (rawDigits) {
+                                                                    addBossVipEntry(rawDigits);
+                                                                }
+                                                            }}
+                                                            title="VIP Numara Ekle"
+                                                            className={`${bg} ${hover} text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all cursor-pointer`}
+                                                        >
+                                                            <Plus size={16} />
+                                                        </button>
+                                                    </div>
+
+                                                    {bossVipDropdownOpen && (bossVipSuggestions.length > 0 || newBossVipExt.replace(/[^\d+]/g, "").trim().length >= 3) && (
+                                                        <div className="absolute left-0 right-10 mt-1.5 z-40 max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl divide-y divide-slate-100 dark:divide-slate-800">
+                                                            {bossVipSuggestions.map((item) => (
+                                                                <button
+                                                                    key={`${item.value}-${item.source}`}
+                                                                    type="button"
+                                                                    onMouseDown={(e) => {
+                                                                        e.preventDefault();
+                                                                        addBossVipEntry(item.value);
+                                                                    }}
+                                                                    className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                                                                >
+                                                                    <div className="min-w-0">
+                                                                        <div className="text-xs font-bold text-slate-800 dark:text-white truncate">
+                                                                            {item.label}
+                                                                        </div>
+                                                                        <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                                                                            {item.sub}
+                                                                        </div>
+                                                                    </div>
+                                                                    <span className={`px-2 py-0.5 rounded-md text-[9px] font-extrabold shrink-0 border ${
+                                                                        item.source === "Rehber"
+                                                                            ? "bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/60"
+                                                                            : item.source === "Kullanıcı GSM"
+                                                                            ? "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60"
+                                                                            : `${lightBg} ${text} ${borderLight}`
+                                                                    }`}>
+                                                                        {item.source}
+                                                                    </span>
+                                                                </button>
+                                                            ))}
+                                                            {(() => {
+                                                                const manualDigits = newBossVipExt.replace(/[^\d+]/g, "").trim();
+                                                                const alreadySuggested = bossVipSuggestions.some((it) => it.value === manualDigits);
+                                                                if (manualDigits.length >= 3 && !alreadySuggested) {
+                                                                    return (
+                                                                        <button
+                                                                            type="button"
+                                                                            onMouseDown={(e) => {
+                                                                                e.preventDefault();
+                                                                                addBossVipEntry(manualDigits);
+                                                                            }}
+                                                                            className={`w-full px-3 py-2 text-left ${lightBg} hover:opacity-90 flex items-center justify-between gap-2 text-xs font-bold ${text} cursor-pointer`}
+                                                                        >
+                                                                            <span className="truncate">Manuel Ekle: <span className="font-mono">{manualDigits}</span></span>
+                                                                            <Plus size={13} className="shrink-0" />
+                                                                        </button>
+                                                                    );
+                                                                }
+                                                                return null;
+                                                            })()}
+                                                        </div>
+                                                    )}
                                                 </div>
                                                 <div className="flex flex-wrap gap-1.5 pt-1">
                                                     {(bossSecretary?.vip_whitelist || []).length === 0 ? (
@@ -6765,9 +6957,9 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                         (bossSecretary?.vip_whitelist || []).map((vipNum) => (
                                                             <span
                                                                 key={vipNum}
-                                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-mono font-bold bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
+                                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
                                                             >
-                                                                {vipNum}
+                                                                <span>{resolveBossVipDisplayLabel(vipNum)}</span>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() =>
