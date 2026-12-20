@@ -63,6 +63,7 @@ export default function ReportsPanelCcAiCharts({
   getCallStatus,
   getCallDurations,
   getConversant,
+  isAiHandledCall,
   resolveCallQueueInfo,
   evaluateCallIntent,
   fcrData = null,
@@ -599,9 +600,10 @@ export default function ReportsPanelCcAiCharts({
       return <div className="p-5 flex-1"><ChartEmptyState /></div>;
     }
 
-    const aiCount = list.filter(isAiCallObj).length;
+    const checkAi = typeof isAiHandledCall === "function" ? isAiHandledCall : isAiCallObj;
+    const aiCount = list.filter(checkAi).length;
     const humanCount = list.length - aiCount;
-    const dailyTr = buildDailySeries(list, (c) => c.start_time, isAiCallObj);
+    const dailyTr = buildDailySeries(list, (c) => c.start_time, checkAi);
     const durBuckets = [
       { label: "0 – 30 sn", count: 0, color: "bg-sky-500" },
       { label: "31 – 60 sn", count: 0, color: "bg-indigo-500" },

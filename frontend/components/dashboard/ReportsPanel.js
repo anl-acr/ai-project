@@ -4311,6 +4311,38 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     };
   };
 
+  const isAiHandledCall = (call) => {
+    if (!call || isIvrAbandonedCall(call)) return false;
+    const route = resolveCallEntryRoute(call);
+    if (route?.kind === "ai" || route?.label === "AI Dış Arama") return true;
+    const hsLow = String(call.hangup_source || "").trim().toLowerCase();
+    if (hsLow.startsWith("ai_") || hsLow.startsWith("ai:")) return true;
+    if (String(call.handled_by || call.agent_type || "").toLowerCase().includes("ai")) return true;
+    const agId = String(call.agent_id || call.ai_agent_id || "").trim();
+    const agNameLow = String(call.agent_name || "").trim().toLowerCase();
+    const convLow = String(getConversant(call) || "").trim().toLowerCase();
+    if (
+      Array.isArray(aiAgents) &&
+      aiAgents.some((a) => {
+        const idStr = String(a?.id || "").trim();
+        const nmLow = String(a?.name || "").trim().toLowerCase();
+        return (agId && idStr && idStr === agId) || (nmLow && (nmLow === agNameLow || nmLow === convLow));
+      })
+    ) {
+      return true;
+    }
+    if (
+      agNameLow === "ai asistan" ||
+      agNameLow.includes("yapay zeka") ||
+      /\(ai agent\)/i.test(agNameLow) ||
+      convLow === "ai asistan" ||
+      convLow.includes("yapay zeka")
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   const fetchTrunkPackageUsage = async () => {
     try {
       const protocol = window.location.protocol === "https:" ? "https:" : "http:";
@@ -11858,6 +11890,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 getCallStatus={getCallStatus}
                 getCallDurations={getCallDurations}
                 getConversant={getConversant}
+                isAiHandledCall={isAiHandledCall}
                 resolveCallQueueInfo={resolveCallQueueInfo}
                 evaluateCallIntent={evaluateCallIntent}
                 fcrData={isFcrMode ? computeFilteredFcrReport(filteredCalls) : null}
@@ -13005,7 +13038,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         const st = getCallStatus(c);
                         return st === "Başarılı" || st === "Aktarıldı";
                       }).length;
-                      const fAiOrQueue = inboundPool.filter((c) => Boolean(c.ai_agent_id || c.is_queue_call || String(c.hangup_source || "").startsWith("queue:"))).length;
+                      const fAiOrQueue = inboundPool.filter((c) => isAiHandledCall(c) || Boolean(c.is_queue_call || String(c.hangup_source || "").startsWith("queue:"))).length;
                       const fDropped = Math.max(0, fTotal - fAnswered);
                       const pct = (n) => (fTotal > 0 ? Math.round((n / fTotal) * 100) : 0);
                       const funnelRows = [
@@ -14143,18 +14176,14 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   let humanStats = { calls: 0, duration: 0, qaScoreSum: 0, qaCount: 0 };
                   
                   filteredCalls.forEach(call => {
-                    const agent = getConversant(call) || "";
-                    const callIdInt = call.id ? parseInt(call.id.replace(/\D/g, '').slice(-1) || '0', 10) : 0;
-                    // Check if agent is in aiAgents or matches AI naming
-                    const isKnownAi = (aiAgents || []).some(ai => ai.name === agent);
-                    const isAI = isKnownAi || agent.toLowerCase().includes("ai") || agent.toLowerCase().includes("bot") || agent.toLowerCase().includes("sanal") || (callIdInt % 3 === 0);
-                    
+                    const isAI = isAiHandledCall(call);
                     const target = isAI ? aiStats : humanStats;
-                    
+                    const durs = getCallDurations(call);
+
                     target.calls++;
-                    target.duration += (call.duration_talk || 0);
-                    if (call.qa_score) {
-                      target.qaScoreSum += call.qa_score;
+                    target.duration += Number(durs.talkSecs || call.duration_talk || 0);
+                    if (call.qa_score !== null && call.qa_score !== undefined && call.qa_score !== "") {
+                      target.qaScoreSum += Number(call.qa_score);
                       target.qaCount++;
                     }
                   });
@@ -16761,20 +16790,22 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               <div className="p-5 space-y-6 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
                   const totalFiltered = filteredCalls.length;
-                  const isAiCall = (c) =>
-                    String(c.handled_by || c.agent_type || c.extension || "").toLowerCase().includes("ai") ||
-                    Boolean(c.ai_agent_id);
+                  const isAiCall = (c) => isAiHandledCall(c);
                   const aiCalls = filteredCalls.filter(isAiCall);
                   const humanCalls = filteredCalls.filter((c) => !isAiCall(c));
 
                   const calcGroupStats = (arr) => {
                     const n = arr.length;
                     if (n === 0) return { volume: 0, fcr: 0, avgDuration: 0, csat: 0, transferRate: 0 };
-                    const answered = arr.filter((c) => (c.duration_seconds || c.duration || 0) > 0);
-                    const fcrCnt = arr.filter((c) => (c.qa_score != null ? Number(c.qa_score) >= 75 : (c.duration_seconds || c.duration || 0) > 15 && !c.transferred_to)).length;
+                    const answered = arr.filter((c) => {
+                      if (isIvrAbandonedCall(c)) return false;
+                      const st = getCallStatus(c);
+                      return st === "Başarılı" || st === "Aktarıldı" || Number(getCallDurations(c).talkSecs || 0) > 0;
+                    });
+                    const fcrCnt = arr.filter((c) => (c.qa_score != null ? Number(c.qa_score) >= 75 : Number(getCallDurations(c).talkSecs || 0) > 15 && !c.transferred_to)).length;
                     const trCnt = arr.filter((c) => Boolean(c.transferred_to || c.is_transferred)).length;
-                    const avgDur = Math.round(arr.reduce((s, c) => s + Number(c.duration_seconds || c.duration || 0), 0) / n);
-                    const scored = arr.filter((c) => c.qa_score != null && Number(c.qa_score) > 0);
+                    const avgDur = Math.round(arr.reduce((s, c) => s + Number(getCallDurations(c).talkSecs || 0), 0) / n);
+                    const scored = arr.filter((c) => c.qa_score != null && c.qa_score !== "" && Number.isFinite(Number(c.qa_score)));
                     const csatVal = scored.length > 0
                       ? Number(((scored.reduce((s, c) => s + Number(c.qa_score), 0) / scored.length) / 20).toFixed(1))
                       : (answered.length > 0 ? Number(((answered.length / n) * 5).toFixed(1)) : 0);
@@ -17394,25 +17425,107 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               <div className="p-6 flex flex-col gap-6 h-full overflow-y-auto">
                 {(() => {
                   const totalFiltered = filteredCalls.length;
-                  const scoredCeo = filteredCalls.filter((c) => c.qa_score != null && Number(c.qa_score) > 0);
-                  const answeredCeo = filteredCalls.filter((c) => Number(c.duration_seconds || c.duration || 0) > 0);
-                  const aiHandledCeo = filteredCalls.filter(
-                    (c) => String(c.handled_by || c.agent_type || "").toLowerCase().includes("ai") || Boolean(c.ai_agent_id)
+                  const scoredCeo = filteredCalls.filter(
+                    (c) => c.qa_score != null && c.qa_score !== "" && Number.isFinite(Number(c.qa_score))
                   );
+                  const answeredCeo = filteredCalls.filter((c) => {
+                    if (isIvrAbandonedCall(c)) return false;
+                    const st = getCallStatus(c);
+                    return st === "Başarılı" || st === "Aktarıldı" || Number(getCallDurations(c).talkSecs || 0) > 0;
+                  });
+                  const aiHandledCeo = filteredCalls.filter((c) => isAiHandledCall(c));
+                  const aiAutonomousCeo = aiHandledCeo.filter((c) => !c.transferred_to && !c.is_transferred);
                   const aiSharePct = totalFiltered > 0 ? Math.round((aiHandledCeo.length / totalFiltered) * 100) : 0;
+                  const aiAutoPct = aiHandledCeo.length > 0 ? Math.round((aiAutonomousCeo.length / aiHandledCeo.length) * 100) : 0;
+
+                  const fcrCeo = computeFilteredFcrReport(filteredCalls);
                   const globalCsat =
                     scoredCeo.length > 0
                       ? (scoredCeo.reduce((acc, call) => acc + Number(call.qa_score), 0) / scoredCeo.length / 20).toFixed(1)
                       : "0.0";
                   const globalFcr =
-                    scoredCeo.length > 0
-                      ? ((scoredCeo.filter((c) => Number(c.qa_score) >= 75).length / scoredCeo.length) * 100).toFixed(1)
+                    fcrCeo.evaluatedCalls > 0
+                      ? String(fcrCeo.fcrRate)
                       : totalFiltered > 0
                         ? ((answeredCeo.length / totalFiltered) * 100).toFixed(1)
                         : "0.0";
-                  const aiSavings = Math.round(aiHandledCeo.length * 12.5).toLocaleString("tr-TR");
+
+                  const aiTotalTalkMin = aiHandledCeo.reduce((s, c) => s + Number(getCallDurations(c).talkSecs || 0), 0) / 60;
+                  const aiSavingsNum = Math.round(Math.max(aiHandledCeo.length * 12.5, aiTotalTalkMin * 3.65));
+                  const aiSavings = aiSavingsNum.toLocaleString("tr-TR");
                   const revenueSaved = Math.round(answeredCeo.length * 18.2).toLocaleString("tr-TR");
-                  
+
+                  const avgTalkCeoSec = answeredCeo.length > 0
+                    ? Math.round(answeredCeo.reduce((s, c) => s + Number(getCallDurations(c).talkSecs || 0), 0) / answeredCeo.length)
+                    : 0;
+                  const queueCallsCeo = filteredCalls.filter((c) => Number(getCallDurations(c).queueSecs || 0) > 0);
+                  const avgQueueWaitCeo = queueCallsCeo.length > 0
+                    ? Math.round(queueCallsCeo.reduce((s, c) => s + Number(getCallDurations(c).queueSecs || 0), 0) / queueCallsCeo.length)
+                    : 0;
+                  const positiveOrNeutralCeo = filteredCalls.filter((c) => getSentimentHeatCallDelta(c.sentiment) >= 0).length;
+                  const posNeuPct = totalFiltered > 0 ? Math.round((positiveOrNeutralCeo / totalFiltered) * 100) : 0;
+                  const negCeoCount = totalFiltered - positiveOrNeutralCeo;
+                  const missedCeoCount = Math.max(0, totalFiltered - answeredCeo.length);
+                  const missedCeoPct = totalFiltered > 0 ? Math.round((missedCeoCount / totalFiltered) * 100) : 0;
+                  const transferredCeoCount = filteredCalls.filter((c) => Boolean(c.transferred_to || c.is_transferred)).length;
+                  const transferredCeoPct = totalFiltered > 0 ? Math.round((transferredCeoCount / totalFiltered) * 100) : 0;
+                  const lowQaCeoCount = scoredCeo.filter((c) => Number(c.qa_score) < 70).length;
+
+                  const dynamicWins = [];
+                  if (aiHandledCeo.length > 0) {
+                    dynamicWins.push({
+                      title: `AI Karşılama Payı: %${aiSharePct} (${aiHandledCeo.length} Çağrı)`,
+                      desc: `Toplam ${totalFiltered} çağrının ${aiHandledCeo.length} adedi Yapay Zeka asistanlar tarafından karşılandı; bunların %${aiAutoPct}'i (${aiAutonomousCeo.length} çağrı) aktarımsız tamamlandı.`,
+                    });
+                  } else {
+                    dynamicWins.push({
+                      title: "Canlı Temsilci Odaklı Operasyon",
+                      desc: `Seçili dönemde ${answeredCeo.length} çağrı doğrudan canlı temsilciler veya dahili aboneler üzerinden yanıtlandı.`,
+                    });
+                  }
+                  dynamicWins.push({
+                    title: avgQueueWaitCeo > 0 ? `Ortalama Kuyruk Bekleme: ${avgQueueWaitCeo} sn` : `Ortalama Görüşme Süresi: ${avgTalkCeoSec} sn`,
+                    desc: avgQueueWaitCeo > 0
+                      ? `Kuyruğa giren ${queueCallsCeo.length} çağrıda ortalama bekleme süresi ${avgQueueWaitCeo} saniye, genel ortalama görüşme süresi ${avgTalkCeoSec} saniye olarak ölçüldü.`
+                      : `Yanıtlanan ${answeredCeo.length} çağrıda ortalama görüşme süresi ${avgTalkCeoSec} saniye olarak gerçekleşti.`,
+                  });
+                  dynamicWins.push({
+                    title: `Pozitif & Nötr Duygu Oranı: %${posNeuPct}`,
+                    desc: `Toplam ${totalFiltered} çağrının ${positiveOrNeutralCeo} adedi pozitif veya nötr duygu tonuyla sonuçlandı.`,
+                  });
+
+                  const dynamicActions = [];
+                  if (missedCeoCount > 0) {
+                    dynamicActions.push({
+                      title: `Cevapsız / Terk Çağrı Oranı: %${missedCeoPct} (${missedCeoCount} Çağrı)`,
+                      desc: `Seçili dönemde ${missedCeoCount} çağrı yanıtlanmadan veya IVR aşamasında kapandı. Mesai/kuyruk taşma kurallarının gözden geçirilmesi önerilir.`,
+                    });
+                  }
+                  if (lowQaCeoCount > 0) {
+                    dynamicActions.push({
+                      title: `Düşük Kalite Puanlı Görüşmeler (${lowQaCeoCount} Çağrı)`,
+                      desc: `Puanlanan ${scoredCeo.length} görüşmenin ${lowQaCeoCount} adedi 70 puanın altında kaldı. Kalite Raporları ekranından koçluk incelemesi yapılabilir.`,
+                    });
+                  }
+                  if (negCeoCount > 0) {
+                    dynamicActions.push({
+                      title: `Negatif / Öfkeli Müşteri Etkileşimi (${negCeoCount} Çağrı)`,
+                      desc: `Duygu analizinde ${negCeoCount} çağrıda olumsuz/öfkeli ton tespit edildi. Müşteri Çile Noktaları raporu üzerinden kök neden incelenebilir.`,
+                    });
+                  }
+                  if (transferredCeoCount > 0 && dynamicActions.length < 3) {
+                    dynamicActions.push({
+                      title: `Çağrı Aktarım Oranı: %${transferredCeoPct} (${transferredCeoCount} Çağrı)`,
+                      desc: `Toplam ${transferredCeoCount} çağrı başka bir dahiliye veya kuyruğa aktarıldı. İlk hatta çözüm (FCR) için yönlendirme senaryoları optimize edilebilir.`,
+                    });
+                  }
+                  if (dynamicActions.length === 0) {
+                    dynamicActions.push({
+                      title: "Kritik Operasyonel Alarm Tespit Edilmedi",
+                      desc: "Seçili dönemdeki çağrılarda yüksek cevapsız oranı, düşük QA puanı veya yoğun negatif duygu uyarısı bulunmuyor.",
+                    });
+                  }
+
                   return (
                     <div className="flex flex-col gap-8 max-w-7xl mx-auto w-full">
                       
@@ -17460,7 +17573,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             <h4 className="text-4xl font-black text-slate-800 dark:text-slate-100 mt-2">
                               <AnimatedMetricText value={globalCsat} /> <span className="text-lg text-slate-400">/ 5.0</span>
                             </h4>
-                            <p className="text-sm font-bold text-emerald-500 mt-auto">+0.2 (Geçen Ay)</p>
+                            <p className="text-xs font-semibold text-slate-500 mt-auto">
+                              {scoredCeo.length > 0 ? `${scoredCeo.length} puanlanmış çağrı ortalaması` : "Henüz QA puanlı çağrı yok"}
+                            </p>
                           </div>
 
                           <div className={"rounded-2xl p-6 border flex flex-col gap-2 shadow-sm " + borderLight + " " + lightBg}>
@@ -17471,7 +17586,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             <h4 className="text-4xl font-black text-emerald-500 mt-2">
                               <AnimatedMetricText value={`%${globalFcr}`} />
                             </h4>
-                            <p className="text-sm font-bold text-emerald-500 mt-auto">+4.5% (Geçen Ay)</p>
+                            <p className="text-xs font-semibold text-slate-500 mt-auto">
+                              {fcrCeo.evaluatedCalls > 0 ? `${fcrCeo.evaluatedCalls} dış gelen çağrı (${fcrCeo.windowDays} gün)` : `${answeredCeo.length} / ${totalFiltered} yanıtlanan`}
+                            </p>
                           </div>
 
                           <div className={"rounded-2xl p-6 border flex flex-col gap-2 shadow-sm " + borderLight + " " + lightBg}>
@@ -17482,7 +17599,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             <h4 className="text-4xl font-black text-blue-600 dark:text-blue-400 mt-2">
                               <AnimatedMetricText value={`₺${aiSavings}`} />
                             </h4>
-                            <p className="text-sm font-bold text-emerald-500 mt-auto">Aylık Tahmini Katkı</p>
+                            <p className="text-xs font-semibold text-slate-500 mt-auto">
+                              {aiHandledCeo.length} AI çağrısı (%{aiSharePct} pay)
+                            </p>
                           </div>
 
                           <div className={"rounded-2xl p-6 border flex flex-col gap-2 shadow-sm " + borderLight + " " + lightBg}>
@@ -17493,7 +17612,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             <h4 className="text-4xl font-black text-purple-600 dark:text-purple-400 mt-2">
                               <AnimatedMetricText value={`₺${revenueSaved}`} />
                             </h4>
-                            <p className="text-sm font-bold text-emerald-500 mt-auto">Kaybedilmek üzereyken çevrilen ciro</p>
+                            <p className="text-xs font-semibold text-slate-500 mt-auto">
+                              {answeredCeo.length} yanıtlanan çağrı katkısı
+                            </p>
                           </div>
                         </div>
                       )}
@@ -17509,32 +17630,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 </div>
                                 <div>
                                   <h4 className={"text-sm font-black uppercase tracking-wider " + text}>Operasyonel Başarılar (Wins)</h4>
-                                  <p className="text-xs text-slate-500">Mevcut dönemdeki en güçlü olduğunuz alanlar</p>
+                                  <p className="text-xs text-slate-500">Seçili dönem verilerinden hesaplanan güçlü yönler</p>
                                 </div>
                               </div>
                               
                               <ul className="flex flex-col gap-4 mt-2">
-                                <li className="flex gap-3">
-                                  <span className="text-emerald-500 font-bold mt-0.5">✓</span>
-                                  <div>
-                                    <p className={"text-sm font-bold " + text}>AI Karşılama Kapasitesi Mükemmel</p>
-                                    <p className="text-xs text-slate-500 mt-1">Gelen çağrıların %45'i hiçbir canlı temsilciye ulaşmadan yapay zeka IVR tarafından başarıyla çözümlendi.</p>
-                                  </div>
-                                </li>
-                                <li className="flex gap-3">
-                                  <span className="text-emerald-500 font-bold mt-0.5">✓</span>
-                                  <div>
-                                    <p className={"text-sm font-bold " + text}>Bekleme Süreleri Minimumda</p>
-                                    <p className="text-xs text-slate-500 mt-1">Ortalama bekleme süresi 18 saniyeye düşerek SLA standartlarının çok üstüne çıktı.</p>
-                                  </div>
-                                </li>
-                                <li className="flex gap-3">
-                                  <span className="text-emerald-500 font-bold mt-0.5">✓</span>
-                                  <div>
-                                    <p className={"text-sm font-bold " + text}>Müşteri Sadakati (Churn) Riski Düştü</p>
-                                    <p className="text-xs text-slate-500 mt-1">Negatif duygu ile başlayan görüşmelerin %80'i temsilcileriniz sayesinde pozitif veya nötr olarak tamamlandı.</p>
-                                  </div>
-                                </li>
+                                {dynamicWins.map((w, idx) => (
+                                  <li key={idx} className="flex gap-3">
+                                    <span className="text-emerald-500 font-bold mt-0.5">✓</span>
+                                    <div>
+                                      <p className={"text-sm font-bold " + text}>{w.title}</p>
+                                      <p className="text-xs text-slate-500 mt-1">{w.desc}</p>
+                                    </div>
+                                  </li>
+                                ))}
                               </ul>
                             </div>
                           )}
@@ -17548,32 +17657,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 </div>
                                 <div>
                                   <h4 className={"text-sm font-black uppercase tracking-wider " + text}>Gelişim & Aksiyon Alanları</h4>
-                                  <p className="text-xs text-slate-500">Dikkat edilmesi ve düzeltilmesi gereken noktalar</p>
+                                  <p className="text-xs text-slate-500">Seçili dönem verilerine göre dikkat edilmesi gereken noktalar</p>
                                 </div>
                               </div>
                               
                               <ul className="flex flex-col gap-4 mt-2">
-                                <li className="flex gap-3">
-                                  <span className="text-rose-500 font-bold mt-0.5">!</span>
-                                  <div>
-                                    <p className={"text-sm font-bold " + text}>Teknik Destekte "Sürekli Aktarım" Sorunu</p>
-                                    <p className="text-xs text-slate-500 mt-1">L1 Teknik destek çağrıları ortalama 2.4 kez başka birime aktarılıyor. First-line (İlk hat) bilgi bankasının güncellenmesi gerekli.</p>
-                                  </div>
-                                </li>
-                                <li className="flex gap-3">
-                                  <span className="text-rose-500 font-bold mt-0.5">!</span>
-                                  <div>
-                                    <p className={"text-sm font-bold " + text}>Hukuki Uyum (KVKK) Riskleri</p>
-                                    <p className="text-xs text-slate-500 mt-1">Temsilcilerin "Kayıt Onayı Hatırlatması" adımını %36 oranında atladığı tespit edildi. Sistemsel bir uyarı arayüzü eklenmeli.</p>
-                                  </div>
-                                </li>
-                                <li className="flex gap-3">
-                                  <span className="text-rose-500 font-bold mt-0.5">!</span>
-                                  <div>
-                                    <p className={"text-sm font-bold " + text}>Agresif Söz Kesme Eğilimi</p>
-                                    <p className="text-xs text-slate-500 mt-1">Satış biriminde temsilciler, müşterilerin sözünü çok fazla kesiyor. Empati eğitimi planlanmalıdır.</p>
-                                  </div>
-                                </li>
+                                {dynamicActions.map((a, idx) => (
+                                  <li key={idx} className="flex gap-3">
+                                    <span className="text-rose-500 font-bold mt-0.5">!</span>
+                                    <div>
+                                      <p className={"text-sm font-bold " + text}>{a.title}</p>
+                                      <p className="text-xs text-slate-500 mt-1">{a.desc}</p>
+                                    </div>
+                                  </li>
+                                ))}
                               </ul>
                             </div>
                           )}
