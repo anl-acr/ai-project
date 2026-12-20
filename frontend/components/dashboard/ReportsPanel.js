@@ -4319,6 +4319,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     if (hsLow.startsWith("ai_") || hsLow.startsWith("ai:")) return true;
     if (String(call.handled_by || call.agent_type || "").toLowerCase().includes("ai")) return true;
     const agId = String(call.agent_id || call.ai_agent_id || "").trim();
+    const agIdLow = agId.toLowerCase();
+    if (agIdLow.startsWith("agent-") || agIdLow.startsWith("ai-") || agIdLow.startsWith("ai_")) return true;
     const agNameLow = String(call.agent_name || "").trim().toLowerCase();
     const convLow = String(getConversant(call) || "").trim().toLowerCase();
     if (
@@ -16927,6 +16929,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           </div>
                           
                           {/* Avg Duration Comparison */}
+                          {(() => {
+                            const maxAvgDur = Math.max(60, scenarios[0].avgDuration || 0, scenarios[1].avgDuration || 0);
+                            return (
                           <div className="flex flex-col gap-2">
                             <div className="flex justify-between items-end">
                               <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Ortalama Görüşme Süresi</span>
@@ -16936,19 +16941,21 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <div className="flex items-center gap-3">
                                 <span className="text-xs font-bold w-4 text-center">A</span>
                                 <div className="flex-1 h-5 bg-slate-100 dark:bg-slate-800 rounded-r-md overflow-hidden flex items-center">
-                                  <div className="h-full bg-slate-400" style={{ width: `${(scenarios[0].avgDuration / 200) * 100}%` }}></div>
-                                  <span className="text-[10px] font-bold ml-2 text-slate-600 dark:text-slate-300">{scenarios[0].avgDuration} sn</span>
+                                  <div className="h-full bg-slate-400" style={{ width: `${Math.min(100, Math.round((scenarios[0].avgDuration / maxAvgDur) * 100))}%` }}></div>
+                                  <span className="text-[10px] font-bold ml-2 text-slate-600 dark:text-slate-300 shrink-0">{scenarios[0].avgDuration} sn</span>
                                 </div>
                               </div>
                               <div className="flex items-center gap-3">
                                 <span className="text-xs font-bold w-4 text-center text-emerald-500">B</span>
                                 <div className="flex-1 h-5 bg-emerald-50/10 dark:bg-emerald-900/10 rounded-r-md overflow-hidden flex items-center">
-                                  <div className="h-full bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.3)]" style={{ width: `${(scenarios[1].avgDuration / 200) * 100}%` }}></div>
-                                  <span className="text-[10px] font-black ml-2 text-emerald-600 dark:text-emerald-400">{scenarios[1].avgDuration} sn</span>
+                                  <div className="h-full bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.3)]" style={{ width: `${Math.min(100, Math.round((scenarios[1].avgDuration / maxAvgDur) * 100))}%` }}></div>
+                                  <span className="text-[10px] font-black ml-2 text-emerald-600 dark:text-emerald-400 shrink-0">{scenarios[1].avgDuration} sn</span>
                                 </div>
                               </div>
                             </div>
                           </div>
+                            );
+                          })()}
                           
                         </div>
                         
@@ -16983,7 +16990,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                         </td>
                                       )}
                                       {visibleColumns.volume && (
-                                        <td className="p-4 text-center font-bold text-slate-600 dark:text-slate-400">%{totalVolume > 0 ? Math.round((s.volume / totalVolume) * 100) : 0}</td>
+                                        <td className="p-4 text-center">
+                                          <div className="font-bold text-slate-700 dark:text-slate-300">%{totalVolume > 0 ? Math.round((s.volume / totalVolume) * 100) : 0}</div>
+                                          <div className="text-[10px] text-slate-400 font-medium">{s.volume} çağrı</div>
+                                        </td>
                                       )}
                                       {visibleColumns.csat && (
                                         <td className="p-4 text-center font-black text-amber-500">
@@ -17003,8 +17013,21 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               AI Önerisi ve Sonuç
                             </div>
                             <p className="text-sm font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
-                              Yapılan analiz sonucunda <strong>Senaryo {winner.id} ({winner.name})</strong> açık ara daha başarılı bulunmuştur. FCR (İlk aramada çözüm) oranını {fcrDiff} puan artırmış ve canlı temsilciye aktarım yükünü ciddi oranda azaltmıştır. 
-                              Tüm gelen çağrı trafiğini Senaryo {winner.id}'ye yönlendirmeniz tavsiye edilir.
+                              {totalVolume === 0 ? (
+                                "Seçili tarih aralığında karşılaştırma yapılacak çağrı kaydı bulunmuyor."
+                              ) : scenarios[0].volume === 0 || scenarios[1].volume === 0 ? (
+                                <>
+                                  Seçili dönemde yalnızca <strong>Senaryo {scenarios[1].volume > 0 ? "B (Yapay Zeka Asistan)" : "A (Standart / Temsilci)"}</strong> grubunda çağrı ({Math.max(scenarios[0].volume, scenarios[1].volume)} adet) tespit edildi. Sağlıklı A/B karşılaştırması için her iki kanalda da çağrı verisi oluşmalıdır.
+                                </>
+                              ) : fcrDiff === 0 ? (
+                                <>
+                                  Her iki senaryo da <strong>%{winner.fcr} FCR</strong> ile dengeli performans gösterdi (Temsilci: {scenarios[0].volume} çağrı / {scenarios[0].avgDuration} sn, AI: {scenarios[1].volume} çağrı / {scenarios[1].avgDuration} sn).
+                                </>
+                              ) : (
+                                <>
+                                  Yapılan analiz sonucunda <strong>Senaryo {winner.id} ({winner.name})</strong> FCR oranında <strong>+{fcrDiff} puan</strong> öne geçti (Temsilci: {scenarios[0].volume} çağrı • %{scenarios[0].fcr} FCR, AI Asistan: {scenarios[1].volume} çağrı • %{scenarios[1].fcr} FCR).
+                                </>
+                              )}
                             </p>
                           </div>
                         </div>
