@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Plus, Trash2, Edit2, Check, X, Coffee, Save, CheckCircle } from "lucide-react";
+import { Plus, Trash2, Edit2, Check, X, Coffee, Save, CheckCircle, Palette } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
 
@@ -322,20 +322,52 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
 
               <div>
                 <label className="block text-[9px] font-semibold text-slate-400 dark:text-slate-500 mb-1">
-                  Veya Özel Renk Kodu (HEX)
+                  Veya Renk Paleti / Özel Renk Kodu (HEX)
                 </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="#ff0000"
-                    value={customColor}
-                    onChange={(e) => setCustomColor(e.target.value)}
-                    className="flex-1 text-xs px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none"
-                  />
-                  {customColor && (
-                    <div className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-800" style={{ backgroundColor: customColor }} />
-                  )}
-                </div>
+                {(() => {
+                  const rawHex = String(customColor || color || "#f59e0b").trim();
+                  const effectiveHex = /^#[0-9a-fA-F]{6}$/.test(rawHex) ? rawHex : (color || "#f59e0b");
+                  return (
+                    <div className="flex items-center gap-2">
+                      <label
+                        title={`Renk Paletinden Özel Renk Seç (${effectiveHex})`}
+                        className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-primary/60 cursor-pointer shrink-0 shadow-sm transition-all"
+                      >
+                        <Palette size={13} className={text} />
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                          style={{ backgroundColor: effectiveHex }}
+                        />
+                        <span className="text-[10px] font-extrabold text-slate-700 dark:text-slate-200">
+                          Palet
+                        </span>
+                        <input
+                          type="color"
+                          value={effectiveHex}
+                          onChange={(e) => {
+                            const picked = e.target.value;
+                            setColor(picked);
+                            setCustomColor(picked);
+                          }}
+                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                        />
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="#f59e0b"
+                        value={customColor}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setCustomColor(v);
+                          if (/^#[0-9a-fA-F]{6}$/.test(v.trim())) {
+                            setColor(v.trim());
+                          }
+                        }}
+                        className="flex-1 text-xs font-mono px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      />
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -414,21 +446,36 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
                           <span>Mola Havuzu</span>
                         </label>
                         <div className="flex items-center gap-2">
-                          <input
-                            type="color"
-                            value={editColor}
-                            onChange={(e) => setEditColor(e.target.value)}
-                            className="w-8 h-8 rounded cursor-pointer border-0"
-                          />
+                          <label
+                            title={`Renk Paletinden Renk Seç (${editColor || "#f59e0b"})`}
+                            className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-primary/60 cursor-pointer shrink-0 shadow-sm transition-all"
+                          >
+                            <Palette size={12} className={text} />
+                            <span
+                              className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+                              style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(String(editColor || "")) ? editColor : "#f59e0b" }}
+                            />
+                            <span className="text-[10px] font-extrabold text-slate-700 dark:text-slate-200">
+                              Palet
+                            </span>
+                            <input
+                              type="color"
+                              value={/^#[0-9a-fA-F]{6}$/.test(String(editColor || "")) ? editColor : "#f59e0b"}
+                              onChange={(e) => setEditColor(e.target.value)}
+                              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                            />
+                          </label>
                           <button
                             onClick={() => saveEdit(b.id)}
-                            className="p-1.5 bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 rounded-lg hover:scale-105"
+                            className="p-1.5 bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 rounded-lg hover:scale-105 cursor-pointer"
+                            title="Kaydet"
                           >
                             <Check size={14} />
                           </button>
                           <button
                             onClick={cancelEdit}
-                            className="p-1.5 bg-slate-50 dark:bg-slate-800 text-slate-500 rounded-lg hover:scale-105"
+                            className="p-1.5 bg-slate-50 dark:bg-slate-800 text-slate-500 rounded-lg hover:scale-105 cursor-pointer"
+                            title="İptal"
                           >
                             <X size={14} />
                           </button>
