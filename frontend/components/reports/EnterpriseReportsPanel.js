@@ -1419,36 +1419,19 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
               )}
 
               {reportType === "repeat-callers" && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                      Minimum Tekrar Arama Sayısı
-                    </label>
-                    <select
-                      value={minRepeatCalls}
-                      onChange={(e) => setMinRepeatCalls(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 font-bold"
-                    >
-                      <option value={2}>2 ve üzeri arayanlar (2+)</option>
-                      <option value={3}>3 ve üzeri arayanlar (3+)</option>
-                      <option value={5}>5 ve üzeri kronik arayanlar (5+)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                      Gerçek FCR Penceresi (Gün)
-                    </label>
-                    <select
-                      value={fcrWindowDays}
-                      onChange={(e) => setFcrWindowDays(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 font-bold"
-                    >
-                      <option value={3}>3 Gün İçinde Tekrar</option>
-                      <option value={7}>7 Gün İçinde Tekrar (Standart)</option>
-                      <option value={14}>14 Gün İçinde Tekrar</option>
-                      <option value={30}>30 Gün İçinde Tekrar</option>
-                    </select>
-                  </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                    Minimum Tekrar Arama Sayısı
+                  </label>
+                  <select
+                    value={minRepeatCalls}
+                    onChange={(e) => setMinRepeatCalls(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 font-bold"
+                  >
+                    <option value={2}>2 ve üzeri arayanlar (2+)</option>
+                    <option value={3}>3 ve üzeri arayanlar (3+)</option>
+                    <option value={5}>5 ve üzeri kronik arayanlar (5+)</option>
+                  </select>
                 </div>
               )}
 
@@ -2616,24 +2599,16 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
           {/* ============================================================== */}
           {reportType === "repeat-callers" && (
             <div className="space-y-5">
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-                <KpiCard
-                  label={`Gerçek FCR (${summary.fcr_window_days || fcrWindowDays} Gün)`}
-                  value={`%${summary.true_fcr_pct ?? 0}`}
-                  sub={`${summary.fcr_resolved_calls || 0} / ${summary.fcr_total_evaluated_calls || 0} ilk çağrıda çözüldü`}
-                  icon={CheckCircle2}
-                  alert={(summary.true_fcr_pct ?? 100) < 70 && (summary.fcr_total_evaluated_calls || 0) > 0}
-                  theme={{ lightBg, lightText }}
-                />
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <KpiCard label="Tekil Dış Arayan" value={summary.unique_external_callers || 0} sub="Farklı telefon numarası" icon={Users} theme={{ lightBg, lightText }} />
                 <KpiCard label={`Tekrar Arayan (${minRepeatCalls}+)`} value={`${summary.repeat_callers_count || 0} (%${summary.repeat_rate_pct || 0})`} sub={`Toplam ${summary.total_repeat_calls || 0} çağrı üretti`} icon={Repeat} theme={{ lightBg, lightText }} />
-                <KpiCard label="Kronik Arayan (5+ Çağrı)" value={summary.critical_repeat_count || 0} sub={`Pencere içi tekrar: ${summary.fcr_repeat_within_window_count || 0}`} icon={AlertTriangle} alert={summary.critical_repeat_count > 0} theme={{ lightBg, lightText }} />
-                <KpiCard label="Sonuç Kodu Çözülmedi" value={summary.fcr_disposition_unresolved_count || 0} sub={`Son çağrısı cevapsız: ${summary.unresolved_repeat_count || 0}`} icon={PhoneMissed} alert={(summary.fcr_disposition_unresolved_count || 0) > 0 || summary.unresolved_repeat_count > 0} theme={{ lightBg, lightText }} />
+                <KpiCard label="Kronik Arayan (5+ Çağrı)" value={summary.critical_repeat_count || 0} sub="Yüksek tekrar riski taşıyan numaralar" icon={AlertTriangle} alert={summary.critical_repeat_count > 0} theme={{ lightBg, lightText }} />
+                <KpiCard label="Son Çağrısı Cevapsız" value={summary.unresolved_repeat_count || 0} sub="Geri dönüş bekleyen tekrar arayanlar" icon={PhoneMissed} alert={summary.unresolved_repeat_count > 0} theme={{ lightBg, lightText }} />
               </div>
 
               <DataTable
                 ariaLabel="Tekrar Eden Arayanlar Tablosu"
-                headers={["Telefon Numarası", "Rehber Kaydı", "Toplam Arama", "Cevaplanan", "Cevapsız", "Toplam Konuşma", "Farklı Temsilci", "Son Arama", "Son Durum", "Risk Seviyesi"]}
+                headers={["Telefon Numarası", "Rehber Kaydı", "Toplam Arama", "Cevaplanan", "Cevapsız", "Toplam Konuşma", "Farklı Temsilci", "Son Temsilci", "Son Arama", "Son Durum", "Risk Seviyesi"]}
                 rows={(data?.items || []).filter((r) => matchSearch(r, ["phone_number", "contact_name", "last_agent", "targets"]))}
                 renderRow={(r) => (
                   <tr key={r.phone_number} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
@@ -2644,6 +2619,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                     <td className="px-4 py-3 text-center text-rose-500 font-semibold">{r.missed_count}</td>
                     <td className="px-4 py-3">{formatDuration(r.talk_seconds)}</td>
                     <td className="px-4 py-3 text-center">{r.distinct_agents}</td>
+                    <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-300">{r.last_agent || "-"}</td>
                     <td className="px-4 py-3 whitespace-nowrap">{r.last_call}</td>
                     <td className="px-4 py-3">
                       {r.is_unresolved ? (

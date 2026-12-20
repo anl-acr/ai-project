@@ -491,6 +491,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [filterWordcloudKeyword, setFilterWordcloudKeyword] = useState("");
   const [filterFcrStatusesSelected, setFilterFcrStatusesSelected] = useState([]);
   const [filterFcrSentimentsSelected, setFilterFcrSentimentsSelected] = useState([]);
+  const [fcrWindowDays, setFcrWindowDays] = useState(7);
+  const [fcrActiveSubTab, setFcrActiveSubTab] = useState("agents"); // "agents" | "queues"
   const [filterMissedQueuesSelected, setFilterMissedQueuesSelected] = useState([]);
   const [filterMissedCallbackSelected, setFilterMissedCallbackSelected] = useState([]);
   const [filterTrunksSelected, setFilterTrunksSelected] = useState([]);
@@ -1245,52 +1247,244 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   };
 
   const computeFilteredFcrReport = (callsList) => {
-    const fcrData = {};
+    const windowDays = Math.max(1, Math.min(60, Number(fcrWindowDays) || 7));
+    const windowMs = windowDays * 24 * 60 * 60 * 1000;
+    const UNRESOLVED_DISP_PATTERNS = [
+      "tekrar ara", "geri ara", "callback", "çözülmedi", "cozulmedi",
+      "beklemede", "takip", "şikayet", "sikayet", "iptal", "devam", "aktar"
+    ];
+    const cleanPhoneKey = (rawVal) => {
+      const s = String(rawVal || "").trim();
+      const d = s.replace(/\D/g, "");
+      if (d.length < 7) return "";
+      return d.length >= 10 ? d.slice(-10) : d;
+    };
+
+    // Build full external inbound caller timestamp index from all loaded calls for accurate rolling FCR window
+    const callerTimestamps = new Map();
+    const referencePool = Array.isArray(calls) && calls.length > 0 ? calls : (callsList || []);
+    referencePool.forEach((c) => {
+      const dir = getCallDirection(c);
+      if (dir !== "Gelen") return;
+      const key = cleanPhoneKey(c.caller_number);
+      const dt = parseCallDateObj(c.start_time);
+      if (!key || !dt) return;
+      const ms = dt.getTime();
+      if (!callerTimestamps.has(key)) callerTimestamps.set(key, []);
+      callerTimestamps.get(key).push(ms);
+    });
+
+    const agentMap = new Map();
+    const queueMap = new Map();
+    const sentCounts = { positive: 0, neutral: 0, negative: 0 };
+
+    let evaluatedCalls = 0;
+    let fcrResolved = 0;
+    let repeatFailures = 0;
+    let dispFailures = 0;
+
     (callsList || []).forEach((call) => {
-      const num = getCustomerNumber(call) || "Bilinmeyen Numara";
-      if (!fcrData[num]) {
-        fcrData[num] = {
-          caller: num,
-          callCount: 0,
-          lastAgent: "",
-          totalDuration: 0,
-          sentiment: "neutral",
-        };
+      const dir = getCallDirection(call);
+      if (dir !== "Gelen") return;
+
+      const callerKey = cleanPhoneKey(call.caller_number);
+      if (!callerKey) return;
+
+      // Real FCR evaluates answered calls only (IVR abandoned & missed calls are NOT FCR successes)
+      if (isIvrAbandonedCall(call)) return;
+      const statusLbl = getCallStatus(call);
+      const durs = getCallDurations(call);
+      const talkSec = Math.max(0, Number(durs.talkSecs || call.duration_talk || 0));
+      const isAnswered = statusLbl === "Başarılı" || statusLbl === "Aktarıldı" || talkSec > 0;
+      if (!isAnswered) return;
+
+      const dt = parseCallDateObj(call.start_time);
+      const callMs = dt ? dt.getTime() : 0;
+      const tsList = callerTimestamps.get(callerKey) || [];
+      const repeatedWithinWindow =
+        callMs > 0 &&
+        tsList.some((tMs) => tMs > callMs + 60000 && tMs <= callMs + windowMs);
+
+      const dispLow = String(call.agent_topic || "").trim().toLowerCase();
+      const dispUnresolved = Boolean(dispLow) && UNRESOLVED_DISP_PATTERNS.some((p) => dispLow.includes(p));
+      const isFcrSuccess = !repeatedWithinWindow && !dispUnresolved;
+
+      const sentKey = normalizeFcrSentimentKey(call.sentiment);
+      if (filterFcrSentimentsSelected.length > 0 && !filterFcrSentimentsSelected.includes(sentKey)) {
+        return;
       }
-      fcrData[num].callCount++;
-      fcrData[num].lastAgent = getConversant(call) || "Bilinmiyor";
-      fcrData[num].totalDuration += call.duration_talk || 0;
-      fcrData[num].sentiment = normalizeFcrSentimentKey(call.sentiment);
+      if (filterFcrStatusesSelected.length > 0) {
+        const stKey = isFcrSuccess ? "success" : "repeat";
+        if (!filterFcrStatusesSelected.includes(stKey)) return;
+      }
+
+      evaluatedCalls += 1;
+      if (isFcrSuccess) fcrResolved += 1;
+      if (repeatedWithinWindow) repeatFailures += 1;
+      if (dispUnresolved) dispFailures += 1;
+      sentCounts[sentKey] = (sentCounts[sentKey] || 0) + 1;
+
+      // Agent Scorecard Bucket
+      const rawAgentName = getConversant(call) || "Bilinmiyor";
+      const agentName = normalizeAgentName(rawAgentName) || "Bilinmiyor";
+      const hsRaw = String(call.hangup_source || "").trim();
+      const answeredQueueExt = hsRaw.includes(":answered:")
+        ? hsRaw.split(":answered:")[1]?.split(":")[0]?.trim() || ""
+        : "";
+      const directExtCandidate = String(call.agent_extension || answeredQueueExt || "").trim();
+      const matchedHumanUser = (Array.isArray(users) ? users : []).find((u) => {
+        const uExt = String(u.extension || "").trim();
+        const uFull = normalizeAgentName(u.full_name || u.name || "").toLowerCase();
+        if (directExtCandidate && uExt === directExtCandidate) return true;
+        if (String(call.callee_number || "").trim() && uExt === String(call.callee_number || "").trim()) return true;
+        return Boolean(agentName && uFull && uFull === agentName.toLowerCase());
+      });
+      const matchedAiAgent = (Array.isArray(aiAgents) ? aiAgents : []).find((a) => {
+        const aName = normalizeAgentName(a.name || "").toLowerCase();
+        const aId = String(a.id || "").trim();
+        return (
+          (call.ai_agent_id && aId === String(call.ai_agent_id).trim()) ||
+          (agentName && aName && aName === agentName.toLowerCase())
+        );
+      });
+      const isAiAgent =
+        !matchedHumanUser &&
+        (Boolean(matchedAiAgent) ||
+          Boolean(call.ai_agent_id) ||
+          /\(ai agent\)/i.test(rawAgentName) ||
+          agentName.toLowerCase().includes("ai ") ||
+          agentName.toLowerCase().includes("asistan") ||
+          agentName.toLowerCase().includes("operatör"));
+      const agentExt = matchedHumanUser
+        ? String(matchedHumanUser.extension || directExtCandidate || "").trim()
+        : isAiAgent
+          ? "AI"
+          : directExtCandidate;
+      const agentKey = agentExt && !isAiAgent ? `ext:${agentExt}` : `name:${agentName.toLowerCase()}`;
+
+      if (!agentMap.has(agentKey)) {
+        agentMap.set(agentKey, {
+          key: agentKey,
+          agentName,
+          extension: agentExt,
+          isAi: isAiAgent,
+          evaluatedCalls: 0,
+          fcrResolved: 0,
+          repeatFailures: 0,
+          dispFailures: 0,
+          totalTalkSec: 0,
+          positiveCount: 0,
+          neutralCount: 0,
+          negativeCount: 0,
+        });
+      }
+      const agRow = agentMap.get(agentKey);
+      agRow.evaluatedCalls += 1;
+      if (isFcrSuccess) agRow.fcrResolved += 1;
+      if (repeatedWithinWindow) agRow.repeatFailures += 1;
+      if (dispUnresolved) agRow.dispFailures += 1;
+      agRow.totalTalkSec += talkSec;
+      if (sentKey === "positive") agRow.positiveCount += 1;
+      else if (sentKey === "negative") agRow.negativeCount += 1;
+      else agRow.neutralCount += 1;
+
+      // Queue Scorecard Bucket (only true ACD queue calls; otherwise Direct / Non-Queue)
+      const transferredStr = String(call.transferred_to || "").trim();
+      const calleeStr = String(call.callee_number || "").trim();
+      const matchesConfiguredQueue =
+        Array.isArray(queues) &&
+        queues.some((q) => {
+          const qExtStr = String(q.extension || "").trim();
+          const qIdStr = String(q.id || "").trim();
+          return (
+            (transferredStr && (qExtStr === transferredStr || qIdStr === transferredStr)) ||
+            (calleeStr && (qExtStr === calleeStr || qIdStr === calleeStr))
+          );
+        });
+      const isQ = Boolean(
+        call.is_queue_call ||
+          call.queue_name ||
+          call.queue_extension ||
+          call.queue_id ||
+          hsRaw.startsWith("queue:") ||
+          matchesConfiguredQueue
+      );
+      const qInfo = isQ ? resolveCallQueueInfo(call) : null;
+      const qName = isQ && qInfo?.queueName ? qInfo.queueName : "Doğrudan / Kuyruk Dışı";
+      const qExt = isQ && qInfo?.queueId ? String(qInfo.queueId) : "-";
+      const qKey = isQ ? `q:${qInfo?.queueId || qName}` : "direct";
+
+      if (!queueMap.has(qKey)) {
+        queueMap.set(qKey, {
+          key: qKey,
+          queueName: qName,
+          queueExt: qExt,
+          isDirect: !isQ,
+          evaluatedCalls: 0,
+          fcrResolved: 0,
+          repeatFailures: 0,
+          dispFailures: 0,
+          totalTalkSec: 0,
+          positiveCount: 0,
+          neutralCount: 0,
+          negativeCount: 0,
+        });
+      }
+      const qRow = queueMap.get(qKey);
+      qRow.evaluatedCalls += 1;
+      if (isFcrSuccess) qRow.fcrResolved += 1;
+      if (repeatedWithinWindow) qRow.repeatFailures += 1;
+      if (dispUnresolved) qRow.dispFailures += 1;
+      qRow.totalTalkSec += talkSec;
+      if (sentKey === "positive") qRow.positiveCount += 1;
+      else if (sentKey === "negative") qRow.negativeCount += 1;
+      else qRow.neutralCount += 1;
     });
 
-    const callerList = Object.values(fcrData)
-      .map((c) => ({
-        ...c,
-        fcrStatusKey: c.callCount === 1 ? "success" : "repeat",
-        fcrStatusLabel: c.callCount === 1 ? "Başarılı" : "Başarısız (Tekrar Aramış)",
-        sentimentLabel: c.sentiment === "positive" ? "Pozitif" : c.sentiment === "negative" ? "Negatif" : "Nötr",
-      }))
-      .filter((c) => {
-        if (filterFcrStatusesSelected.length > 0 && !filterFcrStatusesSelected.includes(c.fcrStatusKey)) {
-          return false;
-        }
-        if (filterFcrSentimentsSelected.length > 0 && !filterFcrSentimentsSelected.includes(c.sentiment)) {
-          return false;
-        }
-        return true;
-      })
-      .sort((a, b) => b.callCount - a.callCount);
+    const finalizeRow = (r) => {
+      const fcrRateRow = r.evaluatedCalls > 0 ? Math.round((r.fcrResolved / r.evaluatedCalls) * 100) : 0;
+      const avgTalkSec = r.evaluatedCalls > 0 ? Math.round(r.totalTalkSec / r.evaluatedCalls) : 0;
+      const failedCalls = Math.max(0, r.evaluatedCalls - r.fcrResolved);
+      let dominantSentiment = "neutral";
+      if (r.positiveCount >= r.negativeCount && r.positiveCount > r.neutralCount) dominantSentiment = "positive";
+      else if (r.negativeCount > r.positiveCount && r.negativeCount >= r.neutralCount) dominantSentiment = "negative";
+      const sentimentLabel =
+        dominantSentiment === "positive" ? "Pozitif" : dominantSentiment === "negative" ? "Negatif" : "Nötr";
+      return {
+        ...r,
+        failedCalls,
+        fcrRate: fcrRateRow,
+        avgTalkSec,
+        dominantSentiment,
+        sentimentLabel,
+      };
+    };
 
-    let fcrSuccess = 0;
-    let repeatCallers = 0;
-    const totalCallers = callerList.length;
-    callerList.forEach((c) => {
-      if (c.callCount === 1) fcrSuccess++;
-      else repeatCallers++;
-    });
-    const fcrRate = totalCallers > 0 ? Math.round((fcrSuccess / totalCallers) * 100) : 0;
+    const agentScorecard = Array.from(agentMap.values())
+      .map(finalizeRow)
+      .sort((a, b) => (b.fcrRate !== a.fcrRate ? b.fcrRate - a.fcrRate : b.evaluatedCalls - a.evaluatedCalls));
 
-    return { callerList, totalCallers, fcrSuccess, repeatCallers, fcrRate };
+    const queueScorecard = Array.from(queueMap.values())
+      .map(finalizeRow)
+      .sort((a, b) => (b.evaluatedCalls !== a.evaluatedCalls ? b.evaluatedCalls - a.evaluatedCalls : b.fcrRate - a.fcrRate));
+
+    const fcrRate = evaluatedCalls > 0 ? Math.round((fcrResolved / evaluatedCalls) * 100) : 0;
+    const totalFailed = Math.max(0, evaluatedCalls - fcrResolved);
+    const topAgent = agentScorecard.length > 0 ? agentScorecard[0] : null;
+
+    return {
+      windowDays,
+      evaluatedCalls,
+      fcrSuccess: fcrResolved,
+      totalFailed,
+      repeatFailures,
+      dispFailures,
+      fcrRate,
+      topAgent,
+      agentScorecard,
+      queueScorecard,
+      sentCounts,
+    };
   };
 
   const normalizeTrKeyword = (val) =>
@@ -2152,12 +2346,13 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       sentiment: "Duygu Etkisi"
     },
     fcr: {
-      caller: "Numara",
-      callCount: "Arama Sayısı",
-      fcrStatus: "FCR Durumu",
-      lastAgent: "Son Temsilci",
-      totalDuration: "Top. Görüşme",
-      sentiment: "Duygu Durumu"
+      agent: "Temsilci / Kuyruk",
+      evaluated: "Değerlendirilen",
+      resolved: "İlk Aramada Çözülen",
+      failed: "Tekrar / Çözülmedi",
+      fcrRate: "FCR Oranı (%)",
+      avgDuration: "Ort. Konuşma",
+      sentiment: "Duygu Özeti"
     },
     roi: {
       aiCard: "Yapay Zeka (AI) Kartı",
@@ -3347,13 +3542,19 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     }
 
     if (viewMode === "fcr") {
+      const fcrRes = computeFilteredFcrReport(filteredCalls);
+      const isQueueTab = fcrActiveSubTab === "queues";
+      const rowsSrc = isQueueTab ? fcrRes.queueScorecard : fcrRes.agentScorecard;
       const headers = [
-        ...(visibleColumns.caller ? ["Numara"] : []),
-        ...(visibleColumns.callCount ? ["Arama Sayısı"] : []),
-        ...(visibleColumns.fcrStatus ? ["FCR Durumu"] : []),
-        ...(visibleColumns.lastAgent ? ["Son Temsilci"] : []),
-        ...(visibleColumns.totalDuration ? ["Top. Görüşme"] : []),
-        ...(visibleColumns.sentiment ? ["Duygu Durumu"] : []),
+        isQueueTab ? "Kuyruk" : "Temsilci",
+        isQueueTab ? "Kuyruk No" : "Dahili / Tür",
+        "Değerlendirilen Çağrı",
+        "İlk Aramada Çözülen",
+        `Pencere İçi Tekrar (${fcrRes.windowDays} Gün)`,
+        "Sonuç Kodu Çözülmedi",
+        "FCR Oranı (%)",
+        "Ort. Konuşma",
+        "Baskın Duygu"
       ];
       csvContent += headers.join(";") + "\n";
 
@@ -3364,15 +3565,18 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         return `${m}:${s}`;
       };
 
-      const { callerList } = computeFilteredFcrReport(filteredCalls);
-      callerList.forEach((c) => {
-        const row = [];
-        if (visibleColumns.caller) row.push(c.caller);
-        if (visibleColumns.callCount) row.push(c.callCount);
-        if (visibleColumns.fcrStatus) row.push(c.fcrStatusLabel);
-        if (visibleColumns.lastAgent) row.push(c.lastAgent);
-        if (visibleColumns.totalDuration) row.push(fmtSec(c.totalDuration));
-        if (visibleColumns.sentiment) row.push(c.sentimentLabel);
+      rowsSrc.forEach((r) => {
+        const row = [
+          isQueueTab ? r.queueName : r.agentName,
+          isQueueTab ? r.queueExt : (r.isAi ? "AI Temsilci" : (r.extension || "-")),
+          r.evaluatedCalls,
+          r.fcrResolved,
+          r.repeatFailures,
+          r.dispFailures,
+          `%${r.fcrRate}`,
+          fmtSec(r.avgTalkSec),
+          r.sentimentLabel
+        ];
         csvContent += row.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";") + "\n";
       });
 
@@ -3380,7 +3584,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `fcr_raporu_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
+      link.setAttribute("download", `fcr_${isQueueTab ? "kuyruk" : "temsilci"}_karnesi_${fcrRes.windowDays}gun_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -4210,6 +4414,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     setFilterWordcloudKeyword("");
     setFilterFcrStatusesSelected([]);
     setFilterFcrSentimentsSelected([]);
+    setFcrWindowDays(7);
     setFilterMissedQueuesSelected([]);
     setFilterMissedCallbackSelected([]);
     setFilterTrafficStartHour("");
@@ -10332,8 +10537,24 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   </>
                 ) : viewMode === "fcr" ? (
                   <>
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">
+                        Gerçek FCR Tekrar Penceresi (Gün)
+                      </label>
+                      <select
+                        value={fcrWindowDays}
+                        onChange={(e) => setFcrWindowDays(Number(e.target.value) || 7)}
+                        className="w-full px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100"
+                      >
+                        <option value={1}>1 Gün İçinde Tekrar</option>
+                        <option value={3}>3 Gün İçinde Tekrar</option>
+                        <option value={7}>7 Gün İçinde Tekrar (Standart)</option>
+                        <option value={14}>14 Gün İçinde Tekrar</option>
+                        <option value={30}>30 Gün İçinde Tekrar</option>
+                      </select>
+                    </div>
                     <DualListBox 
-                      title="Kullanıcılar"
+                      title="Temsilciler / AI Asistanlar"
                       availableItems={uniqueConversants.map(c => ({ id: c, name: c }))}
                       selectedIds={filterAgentsSelected}
                       onChangeSelectedIds={setFilterAgentsSelected}
@@ -10372,7 +10593,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       )}
                     />
                     <div className="flex flex-col gap-1">
-                      <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">Numara Ara</label>
+                      <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">Arayan Numara Filtresi</label>
                       <input
                         type="text"
                         placeholder="örn. 0532..."
@@ -13300,89 +13521,285 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 })()}
               </div>
             ) : isFcrMode ? (
-              /* FCR Report Mode */
-              <div className="overflow-x-auto p-4 flex flex-col gap-6">
+              /* FCR Report Mode — Agent & Queue True FCR Scorecard */
+              <div className="overflow-x-auto p-5 flex flex-col gap-5 flex-1">
                 {(() => {
-                  const { callerList, totalCallers, repeatCallers, fcrRate } = computeFilteredFcrReport(filteredCalls);
-                  
+                  const {
+                    windowDays,
+                    evaluatedCalls,
+                    fcrSuccess,
+                    repeatFailures,
+                    dispFailures,
+                    fcrRate,
+                    topAgent,
+                    agentScorecard,
+                    queueScorecard,
+                  } = computeFilteredFcrReport(filteredCalls);
+
                   const formatSec = (secs) => {
                     if (!secs || isNaN(secs)) return "00:00";
-                    const m = Math.floor(secs / 60).toString().padStart(2, '0');
-                    const s = Math.floor(secs % 60).toString().padStart(2, '0');
+                    const m = Math.floor(secs / 60).toString().padStart(2, "0");
+                    const s = Math.floor(secs % 60).toString().padStart(2, "0");
                     return `${m}:${s}`;
                   };
-                  
+
+                  const activeRows = fcrActiveSubTab === "queues" ? queueScorecard : agentScorecard;
+
                   return (
                     <>
                       {/* KPI Header */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-2">
-                        <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
-                          <p className={"text-xs font-bold uppercase tracking-wider " + text}>Genel FCR Oranı</p>
-                          <h4 className={"text-4xl font-black " + (fcrRate >= 80 ? "text-emerald-500" : fcrRate >= 50 ? "text-amber-500" : "text-rose-500")}>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className={"rounded-2xl p-5 border flex flex-col gap-1.5 " + borderLight + " " + lightBg}>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className={"text-[11px] font-bold uppercase tracking-wider " + text}>
+                              Genel Gerçek FCR ({windowDays} Gün)
+                            </p>
+                            <CheckCircle size={16} className="text-emerald-500 shrink-0" />
+                          </div>
+                          <h4 className={"text-3xl font-black " + (fcrRate >= 80 ? "text-emerald-500" : fcrRate >= 60 ? "text-amber-500" : "text-rose-500")}>
                             <AnimatedMetricText value={`%${fcrRate}`} />
                           </h4>
-                          <p className="text-sm font-medium text-slate-500">İlk temasta çözülen vakalar</p>
+                          <p className="text-xs font-medium text-slate-500">
+                            {fcrSuccess} / {evaluatedCalls} yanıtlanan çağrı ilk temasta çözüldü
+                          </p>
                         </div>
-                        <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
-                          <p className={"text-xs font-bold uppercase tracking-wider " + text}>Tekil Arayan (Müşteri)</p>
-                          <h4 className="text-4xl font-black text-slate-800 dark:text-slate-100"><AnimatedMetricText value={totalCallers} /></h4>
-                          <p className="text-sm font-medium text-slate-500">Benzersiz arayan numaralar</p>
+
+                        <div className={"rounded-2xl p-5 border flex flex-col gap-1.5 " + borderLight + " " + lightBg}>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className={"text-[11px] font-bold uppercase tracking-wider " + text}>En Yüksek FCR Temsilci</p>
+                            <Award size={16} className="text-amber-500 shrink-0" />
+                          </div>
+                          <h4 className="text-xl font-black text-slate-800 dark:text-slate-100 truncate">
+                            {topAgent ? topAgent.agentName : "—"}
+                          </h4>
+                          <p className="text-xs font-medium text-slate-500">
+                            {topAgent ? `%${topAgent.fcrRate} FCR (${topAgent.fcrResolved}/${topAgent.evaluatedCalls} çağrı)` : "Değerlendirilen çağrı yok"}
+                          </p>
                         </div>
-                        <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
-                          <p className={"text-xs font-bold uppercase tracking-wider " + text}>Mükerrer Arayan</p>
-                          <h4 className="text-4xl font-black text-rose-500"><AnimatedMetricText value={repeatCallers} /></h4>
-                          <p className="text-sm font-medium text-slate-500">1'den fazla kez arayanlar</p>
+
+                        <div className={"rounded-2xl p-5 border flex flex-col gap-1.5 " + borderLight + " " + lightBg}>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className={"text-[11px] font-bold uppercase tracking-wider " + text}>Pencere İçi Tekrar Çağrı</p>
+                            <RefreshCw size={16} className="text-rose-500 shrink-0" />
+                          </div>
+                          <h4 className="text-3xl font-black text-rose-500">
+                            <AnimatedMetricText value={repeatFailures} />
+                          </h4>
+                          <p className="text-xs font-medium text-slate-500">
+                            {windowDays} gün içinde tekrar arayan vakalar
+                          </p>
+                        </div>
+
+                        <div className={"rounded-2xl p-5 border flex flex-col gap-1.5 " + borderLight + " " + lightBg}>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className={"text-[11px] font-bold uppercase tracking-wider " + text}>Sonuç Kodu Çözülmedi</p>
+                            <AlertTriangle size={16} className="text-amber-500 shrink-0" />
+                          </div>
+                          <h4 className="text-3xl font-black text-amber-500">
+                            <AnimatedMetricText value={dispFailures} />
+                          </h4>
+                          <p className="text-xs font-medium text-slate-500">
+                            Takip / geri arama / çözülmedi etiketli çağrılar
+                          </p>
                         </div>
                       </div>
-                      
-                      {/* Repeat Callers Table */}
-                      <h4 className="text-sm font-bold uppercase tracking-wider mt-2 text-slate-700 dark:text-slate-300">Müşteri Bazlı FCR Durumu</h4>
-                      <div className="w-full overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+
+                      {/* Sub-tab & FCR Window Toolbar */}
+                      <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFcrActiveSubTab("agents");
+                              setCurrentPage(1);
+                            }}
+                            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                              fcrActiveSubTab === "agents"
+                                ? `${bg} ${hover} text-white ${border} shadow-sm`
+                                : "bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-primary"
+                            }`}
+                          >
+                            Temsilci Bazlı FCR Karnesi ({agentScorecard.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFcrActiveSubTab("queues");
+                              setCurrentPage(1);
+                            }}
+                            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                              fcrActiveSubTab === "queues"
+                                ? `${bg} ${hover} text-white ${border} shadow-sm`
+                                : "bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-primary"
+                            }`}
+                          >
+                            Kuyruk Bazlı FCR Karnesi ({queueScorecard.length})
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mr-1">
+                            FCR Penceresi:
+                          </span>
+                          {[1, 3, 7, 14, 30].map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              onClick={() => setFcrWindowDays(d)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                                windowDays === d
+                                  ? `${bg} text-white ${border} shadow-2xs`
+                                  : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-primary"
+                              }`}
+                            >
+                              {d}G
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Agent / Queue FCR Scorecard Table */}
+                      <div className="w-full overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
                         <table className="w-full text-left border-collapse min-w-[900px]">
                           <thead>
                             <tr className={"border-b border-slate-200 dark:border-slate-800 " + lightBg}>
-                              {visibleColumns.caller && <th className={"p-4 text-xs font-bold uppercase tracking-wider " + text}>Numara</th>}
-                              {visibleColumns.callCount && <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text}>Arama Sayısı</th>}
-                              {visibleColumns.fcrStatus && <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text}>FCR Durumu</th>}
-                              {visibleColumns.lastAgent && <th className={"p-4 text-xs font-bold uppercase tracking-wider " + text}>Son Temsilci</th>}
-                              {visibleColumns.totalDuration && <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text}>Top. Görüşme</th>}
-                              {visibleColumns.sentiment && <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text}>Duygu Durumu</th>}
+                              {visibleColumns.agent !== false && (
+                                <th className={"p-4 text-xs font-bold uppercase tracking-wider " + text}>
+                                  {fcrActiveSubTab === "queues" ? "Kuyruk (ACD)" : "Temsilci / AI Asistan"}
+                                </th>
+                              )}
+                              {visibleColumns.evaluated !== false && (
+                                <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text}>Değerlendirilen</th>
+                              )}
+                              {visibleColumns.resolved !== false && (
+                                <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text}>İlk Aramada Çözülen</th>
+                              )}
+                              {visibleColumns.failed !== false && (
+                                <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text}>Tekrar / Çözülmedi</th>
+                              )}
+                              {visibleColumns.fcrRate !== false && (
+                                <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text}>FCR Oranı (%)</th>
+                              )}
+                              {visibleColumns.avgDuration !== false && (
+                                <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text}>Ort. Konuşma</th>
+                              )}
+                              {visibleColumns.sentiment !== false && (
+                                <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text}>Duygu Özeti</th>
+                              )}
                             </tr>
                           </thead>
                           <tbody>
-                            {callerList.length === 0 ? (
+                            {activeRows.length === 0 ? (
                               <tr>
-                                <td colSpan="6" className="p-8 text-center text-slate-500 dark:text-slate-400 font-medium">Bu filtrelere uygun çağrı bulunamadı.</td>
+                                <td colSpan="7" className="p-8 text-center text-slate-500 dark:text-slate-400 font-medium text-xs">
+                                  Seçili tarih aralığında FCR değerlendirmesine giren yanıtlanmış dış çağrı bulunamadı.
+                                </td>
                               </tr>
                             ) : (
-                              paginateRows(callerList).paged.map((c, idx) => (
-                                <tr key={idx} className={"border-b " + borderLight + " transition-colors duration-150 " + hover}>
-                                  {visibleColumns.caller && <td className="p-4 font-bold text-slate-800 dark:text-slate-200">{c.caller}</td>}
-                                  {visibleColumns.callCount && <td className="p-4 text-center font-bold text-slate-700 dark:text-slate-300">{c.callCount}</td>}
-                                  {visibleColumns.fcrStatus && (
-                                    <td className="p-4 text-center">
-                                      {c.callCount === 1 ? (
-                                        <span className="inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100">Başarılı</span>
-                                      ) : (
-                                        <span className="inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100">Başarısız (Tekrar Aramış)</span>
-                                      )}
-                                    </td>
-                                  )}
-                                  {visibleColumns.lastAgent && <td className="p-4 font-semibold text-slate-700 dark:text-slate-300">{c.lastAgent}</td>}
-                                  {visibleColumns.totalDuration && <td className="p-4 text-center font-medium text-slate-600 dark:text-slate-400">{formatSec(c.totalDuration)}</td>}
-                                  {visibleColumns.sentiment && (
-                                    <td className="p-4 text-center">
-                                      <span className={`inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border ${c.sentiment === 'positive' ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100' : c.sentiment === 'negative' ? 'bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100' : 'bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100'}`}>
-                                        {c.sentimentLabel}
-                                      </span>
-                                    </td>
-                                  )}
-                                </tr>
-                              ))
+                              paginateRows(activeRows).paged.map((r) => {
+                                const rateTone =
+                                  r.fcrRate >= 80
+                                    ? "text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/50"
+                                    : r.fcrRate >= 60
+                                    ? "text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/50"
+                                    : "text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/50";
+                                const barTone =
+                                  r.fcrRate >= 80 ? "bg-emerald-500" : r.fcrRate >= 60 ? "bg-amber-500" : "bg-rose-500";
+                                return (
+                                  <tr key={r.key} className={"border-b " + borderLight + " transition-colors duration-150 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"}>
+                                    {visibleColumns.agent !== false && (
+                                      <td className="p-4">
+                                        {fcrActiveSubTab === "queues" ? (
+                                          <div className="flex items-center gap-2.5">
+                                            <div className={`w-8 h-8 rounded-xl border ${borderLight} ${lightBg} ${text} flex items-center justify-center shrink-0`}>
+                                              <Users size={14} />
+                                            </div>
+                                            <div>
+                                              <div className="font-bold text-slate-800 dark:text-slate-100 text-xs">{r.queueName}</div>
+                                              <div className="text-[10px] font-mono text-slate-400">
+                                                {r.isDirect ? "Kuyruk Dışı" : `Kuyruk: ${r.queueExt}`}
+                                              </div>
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <div className="flex items-center gap-2.5">
+                                            <img
+                                              src={getAgentAvatarUrl(r.agentName, r.extension, "", r.isAi)}
+                                              alt={r.agentName}
+                                              className="w-8 h-8 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0 bg-slate-100 dark:bg-slate-800"
+                                            />
+                                            <div>
+                                              <div className="font-bold text-slate-800 dark:text-slate-100 text-xs flex items-center gap-1.5">
+                                                <span>{r.agentName}</span>
+                                                {r.isAi && (
+                                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/50">
+                                                    AI
+                                                  </span>
+                                                )}
+                                              </div>
+                                              <div className="text-[10px] font-mono text-slate-400">
+                                                {r.isAi ? "Yapay Zeka Asistanı" : r.extension ? `Dahili: ${r.extension}` : "Temsilci"}
+                                              </div>
+                                            </div>
+                                          </div>
+                                        )}
+                                      </td>
+                                    )}
+                                    {visibleColumns.evaluated !== false && (
+                                      <td className="p-4 text-center font-extrabold text-slate-700 dark:text-slate-200 text-xs">
+                                        {r.evaluatedCalls}
+                                      </td>
+                                    )}
+                                    {visibleColumns.resolved !== false && (
+                                      <td className="p-4 text-center font-extrabold text-emerald-600 dark:text-emerald-400 text-xs">
+                                        {r.fcrResolved}
+                                      </td>
+                                    )}
+                                    {visibleColumns.failed !== false && (
+                                      <td className="p-4 text-center">
+                                        <div className="inline-flex flex-col items-center">
+                                          <span className={`font-extrabold text-xs ${r.failedCalls > 0 ? "text-rose-500" : "text-slate-400"}`}>
+                                            {r.failedCalls}
+                                          </span>
+                                          {(r.repeatFailures > 0 || r.dispFailures > 0) && (
+                                            <span className="text-[9.5px] text-slate-400 font-medium">
+                                              {r.repeatFailures} tekrar • {r.dispFailures} kod
+                                            </span>
+                                          )}
+                                        </div>
+                                      </td>
+                                    )}
+                                    {visibleColumns.fcrRate !== false && (
+                                      <td className="p-4 text-center">
+                                        <div className="inline-flex flex-col items-center gap-1 min-w-[100px]">
+                                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-black border ${rateTone}`}>
+                                            %{r.fcrRate}
+                                          </span>
+                                          <div className="w-24 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                            <div className={`h-full rounded-full ${barTone}`} style={{ width: `${Math.min(100, r.fcrRate)}%` }} />
+                                          </div>
+                                        </div>
+                                      </td>
+                                    )}
+                                    {visibleColumns.avgDuration !== false && (
+                                      <td className="p-4 text-center font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                        {formatSec(r.avgTalkSec)}
+                                      </td>
+                                    )}
+                                    {visibleColumns.sentiment !== false && (
+                                      <td className="p-4 text-center">
+                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold border ${r.dominantSentiment === "positive" ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-200/70" : r.dominantSentiment === "negative" ? "bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-200/70" : "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-200/70"}`}>
+                                          {r.sentimentLabel}
+                                        </span>
+                                      </td>
+                                    )}
+                                  </tr>
+                                );
+                              })
                             )}
                           </tbody>
                         </table>
-                        {renderPaginationBar(callerList.length, "müşteri")}
+                        {renderPaginationBar(activeRows.length, fcrActiveSubTab === "queues" ? "kuyruk" : "temsilci")}
                       </div>
                     </>
                   );

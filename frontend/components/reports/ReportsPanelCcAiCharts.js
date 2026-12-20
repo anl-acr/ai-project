@@ -520,45 +520,23 @@ export default function ReportsPanelCcAiCharts({
     );
   }
 
-  // 6. İLK ARAMADA ÇÖZÜM — FCR (fcr)
+  // 6. İLK ARAMADA ÇÖZÜM — FCR KARNESİ (fcr)
   if (viewMode === "fcr") {
-    const callers = fcrData?.callerList || [];
-    if (callers.length === 0) {
+    const evaluated = Number(fcrData?.evaluatedCalls || 0);
+    const agentList = fcrData?.agentScorecard || [];
+    const queueList = fcrData?.queueScorecard || [];
+    const sentCounts = fcrData?.sentCounts || { positive: 0, neutral: 0, negative: 0 };
+    const winDays = fcrData?.windowDays || 7;
+
+    if (evaluated === 0) {
       return <div className="p-5 flex-1"><ChartEmptyState /></div>;
     }
-
-    const freqBuckets = [
-      { label: "1 Arama (İlk Aramada Çözüldü)", count: 0, color: "bg-emerald-500" },
-      { label: "2 Arama (Tekrar)", count: 0, color: "bg-amber-500" },
-      { label: "3 – 4 Arama (Sık Tekrar)", count: 0, color: "bg-orange-500" },
-      { label: "5+ Arama (Kritik Tekrar)", count: 0, color: "bg-rose-500" },
-    ];
-    const sentCounts = { positive: 0, neutral: 0, negative: 0 };
-    const agentFcrMap = new Map();
-
-    callers.forEach((c) => {
-      const cnt = Number(c.callCount || 1);
-      if (cnt <= 1) freqBuckets[0].count += 1;
-      else if (cnt === 2) freqBuckets[1].count += 1;
-      else if (cnt <= 4) freqBuckets[2].count += 1;
-      else freqBuckets[3].count += 1;
-
-      sentCounts[c.sentiment || "neutral"] = (sentCounts[c.sentiment || "neutral"] || 0) + 1;
-
-      const ag = c.lastAgent || "Bilinmiyor";
-      const cur = agentFcrMap.get(ag) || { name: ag, total: 0, ok: 0 };
-      cur.total += 1;
-      if (cnt <= 1) cur.ok += 1;
-      agentFcrMap.set(ag, cur);
-    });
-
-    const agentList = Array.from(agentFcrMap.values()).sort((a, b) => b.total - a.total);
 
     return (
       <ReportChartGrid>
         <DonutChartCard
-          title="İlk Aramada Çözüm (FCR) Oranı"
-          subtitle="Tek aramada çözülen vs. tekrar arayan müşteri oranı"
+          title={`Gerçek FCR Oranı (${winDays} Gün Pencere)`}
+          subtitle="İlk temasta çözülen vs. tekrar arayan / çözülmedi etiketli çağrılar"
           badge={`FCR: %${fcrData?.fcrRate || 0}`}
           badgeTone="emerald"
           centerValue={`%${fcrData?.fcrRate || 0}`}
@@ -566,39 +544,47 @@ export default function ReportsPanelCcAiCharts({
           centerColorClass="text-emerald-600 dark:text-emerald-400"
           segments={[
             { label: "İlk Aramada Çözüldü", value: fcrData?.fcrSuccess || 0, color: "#10b981", dot: "bg-emerald-500" },
-            { label: "Tekrar Aradı", value: fcrData?.repeatCallers || 0, color: "#f43f5e", dot: "bg-rose-500" },
+            { label: `${winDays} Gün İçinde Tekrar`, value: fcrData?.repeatFailures || 0, color: "#f43f5e", dot: "bg-rose-500" },
+            { label: "Sonuç Kodu Çözülmedi", value: fcrData?.dispFailures || 0, color: "#f59e0b", dot: "bg-amber-500" },
           ]}
         />
-        <BucketDistributionCard
-          title="Müşteri Arama Frekansı Dilimleri"
-          subtitle="Aynı müşterinin dönem içi tekrar arama yoğunluğu"
-          badge={`${callers.length} Tekil Arayan`}
-          buckets={freqBuckets}
-          totalOverride={callers.length}
-        />
         <HorizontalRankCard
-          title="Temsilci Bazlı FCR Performansı"
-          subtitle="İlk aramada çözülen (yeşil) vs. tekrar eden (kırmızı)"
+          title="Temsilci Bazlı FCR Karnesi"
+          subtitle="İlk aramada çözülen (yeşil) vs. başarısız (kırmızı)"
           primaryBarClass="bg-emerald-500"
           secondaryBarClass="bg-rose-400/85"
           items={agentList.slice(0, 8).map((a) => ({
-            key: a.name,
-            label: a.name,
-            value: a.total,
-            primaryValue: a.ok,
-            valueText: `%${a.total > 0 ? Math.round((a.ok / a.total) * 100) : 0}`,
-            subText: `(${a.ok}/${a.total} müşteri)`,
+            key: a.key || a.agentName,
+            label: a.agentName,
+            value: a.evaluatedCalls,
+            primaryValue: a.fcrResolved,
+            valueText: `%${a.fcrRate}`,
+            subText: `(${a.fcrResolved}/${a.evaluatedCalls} çağrı)`,
+          }))}
+        />
+        <HorizontalRankCard
+          title="Kuyruk Bazlı FCR Performansı"
+          subtitle="Kuyruk ve doğrudan hat bazlı ilk aramada çözüm oranı"
+          primaryBarClass="bg-emerald-500"
+          secondaryBarClass="bg-rose-400/85"
+          items={queueList.slice(0, 8).map((q) => ({
+            key: q.key || q.queueName,
+            label: q.queueName,
+            value: q.evaluatedCalls,
+            primaryValue: q.fcrResolved,
+            valueText: `%${q.fcrRate}`,
+            subText: `(${q.fcrResolved}/${q.evaluatedCalls} çağrı)`,
           }))}
         />
         <DonutChartCard
-          title="FCR Müşteri Duygu Dağılımı"
-          subtitle="Arayanların son görüşme duygu sınıflandırması"
-          centerValue={callers.length}
-          centerLabel="Müşteri"
+          title="FCR Değerlendirilen Çağrı Duygu Dağılımı"
+          subtitle="İlk aramada çözüm kapsamındaki görüşmelerin duygu analizi"
+          centerValue={evaluated}
+          centerLabel="Çağrı"
           segments={[
-            { label: "Pozitif", value: sentCounts.positive, color: "#10b981", dot: "bg-emerald-500" },
-            { label: "Nötr", value: sentCounts.neutral, color: "#64748b", dot: "bg-slate-400" },
-            { label: "Negatif", value: sentCounts.negative, color: "#f43f5e", dot: "bg-rose-500" },
+            { label: "Pozitif", value: sentCounts.positive || 0, color: "#10b981", dot: "bg-emerald-500" },
+            { label: "Nötr", value: sentCounts.neutral || 0, color: "#64748b", dot: "bg-slate-400" },
+            { label: "Negatif", value: sentCounts.negative || 0, color: "#f43f5e", dot: "bg-rose-500" },
           ]}
         />
       </ReportChartGrid>
