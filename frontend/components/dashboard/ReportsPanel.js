@@ -1495,88 +1495,198 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       .toLowerCase()
       .trim();
 
-  const getFilteredWordcloudItems = (callsList, rawKeyword) => {
-    const len = Array.isArray(callsList) ? callsList.length : 0;
-    const baseItems = [
-      { text: "İptal", word: "İptal", count: 120 + (len % 50), color: "text-rose-500", size: "text-5xl", trend: "+12%", trendColor: "text-rose-500", sentiment: "Negatif", sentimentColor: "bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100", defaultTable: true },
-      { text: "Fatura", word: "Fatura", count: 95 + (len % 30), color: "text-slate-700 dark:text-slate-200", size: "text-4xl", trend: "+4%", trendColor: "text-amber-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100", defaultTable: false },
-      { text: "Sipariş", word: "Sipariş", count: 80 + (len % 20), color: "text-blue-500", size: "text-3xl", trend: "+5%", trendColor: "text-emerald-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100", defaultTable: true },
-      { text: "Teşekkürler", word: "Teşekkürler", count: 70 + (len % 15), color: "text-emerald-500", size: "text-3xl", trend: "+8%", trendColor: "text-emerald-500", sentiment: "Pozitif", sentimentColor: "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100", defaultTable: true },
-      { text: "Kargo", word: "Kargo", count: 65, color: "text-amber-500", size: "text-2xl", trend: "-2%", trendColor: "text-rose-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100", defaultTable: true },
-      { text: "Gecikme", word: "Gecikme", count: 50, color: "text-rose-400", size: "text-2xl", trend: "+6%", trendColor: "text-rose-500", sentiment: "Negatif", sentimentColor: "bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100", defaultTable: false },
-      { text: "İade", word: "İade", count: 45, color: "text-orange-500", size: "text-2xl", trend: "+3%", trendColor: "text-rose-500", sentiment: "Negatif", sentimentColor: "bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100", defaultTable: false },
-      { text: "Memnuniyet", word: "Memnuniyet", count: 40, color: "text-emerald-400", size: "text-xl", trend: "+9%", trendColor: "text-emerald-500", sentiment: "Pozitif", sentimentColor: "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100", defaultTable: false },
-      { text: "Ücret", word: "Ücret", count: 35, color: "text-slate-600 dark:text-slate-300", size: "text-xl", trend: "+1%", trendColor: "text-amber-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100", defaultTable: false },
-      { text: "Destek", word: "Destek", count: 30, color: "text-blue-400", size: "text-xl", trend: "+4%", trendColor: "text-emerald-500", sentiment: "Pozitif", sentimentColor: "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100", defaultTable: false },
-      { text: "Şikayet", word: "Şikayet", count: 25, color: "text-rose-600", size: "text-lg", trend: "-15%", trendColor: "text-emerald-500", sentiment: "Negatif", sentimentColor: "bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100", defaultTable: true },
-      { text: "Kampanya", word: "Kampanya", count: 20, color: "text-purple-500", size: "text-lg", trend: "+7%", trendColor: "text-emerald-500", sentiment: "Pozitif", sentimentColor: "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100", defaultTable: false },
-      { text: "Adres", word: "Adres", count: 15, color: "text-slate-500", size: "text-base", trend: "0%", trendColor: "text-slate-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100", defaultTable: false },
-      { text: "Taksit", word: "Taksit", count: 10, color: "text-slate-500", size: "text-base", trend: "+2%", trendColor: "text-emerald-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100", defaultTable: false },
-    ];
+  const [wordcloudApiData, setWordcloudApiData] = useState(null);
+  const [wordcloudLoading, setWordcloudLoading] = useState(false);
+  const [wordcloudSpeakerFilter, setWordcloudSpeakerFilter] = useState("all"); // "all" | "customer" | "agent"
 
-    const trimmed = String(rawKeyword || "").trim();
-    if (!trimmed) {
-      return {
-        cloudWords: baseItems,
-        trendRows: baseItems.filter((item) => item.defaultTable),
-      };
+  const fetchWordcloudReport = async (showSpin = false, speakerOverride = null) => {
+    try {
+      if (showSpin) setWordcloudLoading(true);
+      const protocol = typeof window !== "undefined" && window.location.protocol === "https:" ? "https:" : "http:";
+      const activeTenantId = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
+      const spk = speakerOverride || wordcloudSpeakerFilter || "all";
+      const params = new URLSearchParams();
+      params.append("tenant_id", activeTenantId);
+      params.append("speaker", spk);
+      if (filterStartDate) params.append("start_date", filterStartDate);
+      if (filterEndDate) params.append("end_date", filterEndDate);
+      if (filterStartTime && filterStartTime !== "00:00") params.append("start_time", filterStartTime);
+      if (filterEndTime && filterEndTime !== "23:59") params.append("end_time", filterEndTime);
+      const res = await fetch(`${protocol}//${backendHost}/api/reports/wordcloud?${params.toString()}`, {
+        headers: { "X-Tenant-ID": activeTenantId }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setWordcloudApiData(data);
+      }
+    } catch (err) {
+      console.error("[Wordcloud] Veriler yüklenemedi:", err);
+    } finally {
+      if (showSpin) setWordcloudLoading(false);
     }
+  };
 
-    const terms = trimmed
-      .split(",")
-      .map((t) => normalizeTrKeyword(t))
-      .filter(Boolean);
+  useEffect(() => {
+    if (viewMode === "wordcloud" || viewMode === "pano") {
+      fetchWordcloudReport(viewMode === "wordcloud");
+    }
+  }, [viewMode, filterStartDate, filterEndDate, filterStartTime, filterEndTime, wordcloudSpeakerFilter, backendHost]);
 
-    const matchedBase = baseItems.filter((item) => {
-      const normWord = normalizeTrKeyword(item.word);
-      return terms.some((t) => normWord.includes(t));
-    });
+  const getFilteredWordcloudItems = (callsList, rawKeyword) => {
+    const apiWords = Array.isArray(wordcloudApiData?.words) ? wordcloudApiData.words : null;
+    const rawList = [];
 
-    const dynamicExtras = [];
-    terms.forEach((t) => {
-      const alreadyMatched = matchedBase.some((m) => normalizeTrKeyword(m.word).includes(t));
-      if (!alreadyMatched && Array.isArray(callsList)) {
-        let hitCount = 0;
-        let posHits = 0;
-        let negHits = 0;
-        callsList.forEach((c) => {
-          const hay = normalizeTrKeyword(`${c.summary || ""} ${c.agent_topic || ""} ${c.agent_notes || ""}`);
-          if (hay.includes(t)) {
-            hitCount++;
-            const delta = getSentimentHeatCallDelta(c.sentiment);
-            if (delta > 0) posHits++;
-            else if (delta < 0) negHits++;
+    if (apiWords !== null) {
+      apiWords.forEach((w) => {
+        rawList.push({
+          word: w.word || w.text || "",
+          count: Number(w.count || 0),
+          callCount: Number(w.call_count || 0),
+          trend: w.trend || "0%",
+          trendPct: w.trend_pct,
+          sentiment: w.sentiment || "Nötr",
+          posCalls: Number(w.pos_calls || 0),
+          negCalls: Number(w.neg_calls || 0),
+          neuCalls: Number(w.neu_calls || 0),
+        });
+      });
+    } else if (Array.isArray(callsList) && callsList.length > 0) {
+      // Lightweight fallback from real call summaries/topics while API loads (NO demo words)
+      const localStop = new Set([
+        "bir", "ve", "ile", "için", "ama", "çok", "daha", "olan", "olarak", "gibi", "kadar",
+        "müşteri", "temsilci", "görüşme", "görüşmede", "çağrı", "tarafından", "tamamlandı",
+        "algılanmadı", "herhangi", "konuşma", "sesli", "ifade", "kaydedilmedi", "bilgilendirme",
+        "yapılarak", "şeklinde", "talepte", "bulundu", "konusunda", "merhaba", "yardımcı", "olabilirim"
+      ]);
+      const counts = new Map();
+      callsList.forEach((c) => {
+        const rawTxt = `${c.agent_topic || ""} ${c.agent_notes || ""} ${c.summary || ""}`;
+        const low = normalizeTrKeyword(rawTxt);
+        if (!low || low.includes("herhangi bir konuşma algılanmadı") || low.includes("herhangi bir konusma algilanmadi")) return;
+        const toks = rawTxt
+          .replace(/İ/g, "i")
+          .replace(/I/g, "ı")
+          .toLowerCase()
+          .match(/[a-zçğıöşü]{4,}/g) || [];
+        const delta = getSentimentHeatCallDelta(c.sentiment);
+        const seen = new Set();
+        toks.forEach((tok) => {
+          if (localStop.has(tok)) return;
+          if (!counts.has(tok)) {
+            counts.set(tok, { count: 0, callCount: 0, pos: 0, neg: 0, neu: 0 });
+          }
+          const e = counts.get(tok);
+          e.count += 1;
+          if (!seen.has(tok)) {
+            seen.add(tok);
+            e.callCount += 1;
+            if (delta > 0) e.pos += 1;
+            else if (delta < 0) e.neg += 1;
+            else e.neu += 1;
           }
         });
-        if (hitCount > 0) {
-          const displayWord = t.charAt(0).toLocaleUpperCase("tr-TR") + t.slice(1);
-          const sentLabel = posHits > negHits ? "Pozitif" : negHits > posHits ? "Negatif" : "Nötr";
-          const sentCls =
-            sentLabel === "Pozitif"
-              ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100"
-              : sentLabel === "Negatif"
-              ? "bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100"
-              : "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100";
-          dynamicExtras.push({
-            text: displayWord,
-            word: displayWord,
-            count: hitCount,
-            color: "text-primary",
-            size: hitCount >= 10 ? "text-4xl" : hitCount >= 5 ? "text-3xl" : "text-2xl",
+      });
+      Array.from(counts.entries())
+        .sort((a, b) => b[1].count - a[1].count)
+        .slice(0, 35)
+        .forEach(([tok, st]) => {
+          const disp = tok.charAt(0).toLocaleUpperCase("tr-TR") + tok.slice(1);
+          const sentLabel = st.neg > st.pos ? "Negatif" : st.pos > st.neg ? "Pozitif" : "Nötr";
+          rawList.push({
+            word: disp,
+            count: st.count,
+            callCount: st.callCount,
             trend: "0%",
-            trendColor: "text-slate-500",
+            trendPct: 0,
             sentiment: sentLabel,
-            sentimentColor: sentCls,
-            defaultTable: true,
+            posCalls: st.pos,
+            negCalls: st.neg,
+            neuCalls: st.neu,
           });
-        }
-      }
+        });
+    }
+
+    const trimmed = String(rawKeyword || "").trim();
+    const terms = trimmed
+      ? trimmed.split(",").map((t) => normalizeTrKeyword(t)).filter(Boolean)
+      : [];
+
+    const filteredRaw = terms.length > 0
+      ? rawList.filter((item) => {
+          const nw = normalizeTrKeyword(item.word);
+          return terms.some((t) => nw.includes(t));
+        })
+      : rawList;
+
+    const maxCount = Math.max(1, ...filteredRaw.map((x) => x.count));
+    const neutralPalette = [
+      "text-slate-700 dark:text-slate-200",
+      "text-blue-500 dark:text-blue-400",
+      "text-indigo-500 dark:text-indigo-400",
+      "text-amber-500 dark:text-amber-400",
+      "text-purple-500 dark:text-purple-400",
+      "text-cyan-600 dark:text-cyan-400",
+    ];
+
+    const styled = filteredRaw.map((item, idx) => {
+      const ratio = item.count / maxCount;
+      const size =
+        ratio >= 0.85
+          ? "text-4xl md:text-5xl"
+          : ratio >= 0.6
+          ? "text-3xl md:text-4xl"
+          : ratio >= 0.4
+          ? "text-2xl md:text-3xl"
+          : ratio >= 0.22
+          ? "text-xl md:text-2xl"
+          : ratio >= 0.12
+          ? "text-lg"
+          : "text-base";
+
+      const isNeg = item.sentiment === "Negatif";
+      const isPos = item.sentiment === "Pozitif";
+      const color = isNeg
+        ? "text-rose-500 dark:text-rose-400"
+        : isPos
+        ? "text-emerald-500 dark:text-emerald-400"
+        : neutralPalette[idx % neutralPalette.length];
+
+      const sentimentColor = isPos
+        ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/40"
+        : isNeg
+        ? "bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-900/40"
+        : "bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 border-amber-100 dark:border-amber-900/40";
+
+      const trendColor =
+        item.trend === "Yeni"
+          ? "text-indigo-600 dark:text-indigo-400"
+          : typeof item.trendPct === "number" && item.trendPct > 0
+          ? isNeg
+            ? "text-rose-500"
+            : "text-emerald-600 dark:text-emerald-400"
+          : typeof item.trendPct === "number" && item.trendPct < 0
+          ? isNeg
+            ? "text-emerald-600 dark:text-emerald-400"
+            : "text-rose-500"
+          : "text-slate-500 dark:text-slate-400";
+
+      return {
+        text: item.word,
+        word: item.word,
+        count: item.count,
+        callCount: item.callCount,
+        color,
+        size,
+        trend: item.trend,
+        trendColor,
+        sentiment: item.sentiment,
+        sentimentColor,
+      };
     });
 
-    const combined = [...matchedBase, ...dynamicExtras];
     return {
-      cloudWords: combined,
-      trendRows: combined,
+      cloudWords: styled.slice(0, 35),
+      trendRows: styled.slice(0, 20),
     };
   };
 
@@ -12860,61 +12970,67 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 {(showTopics || showFriction) && (
                   <div className={`grid grid-cols-1 ${showTopics && showFriction ? "lg:grid-cols-2" : ""} gap-6`}>
                     
-                    {/* Konu Trendleri Word Cloud (Kelime Bulutu) */}
-                    {showTopics && (
+                    {/* Konu Trendleri Word Cloud (Kelime Bulutu - Gerçek Transkript & Özet Verisi) */}
+                    {showTopics && (() => {
+                      const panoCloud = getFilteredWordcloudItems(filteredCalls, "").cloudWords.slice(0, 12);
+                      return (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
                         <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-400 uppercase tracking-wider">Konu Trendleri (Kelime Bulutu)</h4>
-                        <div className="h-44 bg-slate-50/45 dark:bg-slate-955/20 border border-slate-100 dark:border-slate-850 rounded-2xl p-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-4 relative overflow-hidden">
-                          <span className="text-3xl font-black text-primary dark:text-purple-400 animate-pulse">Kargo Gecikti</span>
-                          <span className="text-2xl font-extrabold text-primary dark:text-indigo-400">İade Talebi</span>
-                          <span className="text-xl font-bold text-slate-750 dark:text-slate-200">Fatura Hatası</span>
-                          <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">AI Agent</span>
-                          <span className="text-sm font-semibold text-primary">Sözleşme Onayı</span>
-                          <span className="text-lg font-bold text-primary">Üyelik İptali</span>
-                          <span className="text-xs font-semibold text-primary">Kurye Şikayeti</span>
-                          <span className="text-2xl font-black text-primary">Ödeme Hatası</span>
-                          <span className="text-xs font-bold text-slate-500">Kampanyalar</span>
-                          <span className="text-sm font-semibold text-indigo-400">Yeni Sipariş</span>
+                        <div className="h-44 bg-slate-50/45 dark:bg-slate-955/20 border border-slate-100 dark:border-slate-850 rounded-2xl p-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2.5 relative overflow-hidden">
+                          {panoCloud.length === 0 ? (
+                            <span className="text-xs font-medium text-slate-400 dark:text-slate-500 text-center">
+                              Seçili dönem için konuşma metni / transkript verisi bulunamadı.
+                            </span>
+                          ) : (
+                            panoCloud.map((w, idx) => (
+                              <span
+                                key={w.word || idx}
+                                title={`${w.word}: ${w.count} geçiş (${w.callCount || 0} çağrı)`}
+                                className={`${idx === 0 ? "text-2xl font-black" : idx <= 2 ? "text-xl font-extrabold" : idx <= 5 ? "text-base font-bold" : "text-xs font-semibold"} ${w.color}`}
+                              >
+                                {w.word}
+                              </span>
+                            ))
+                          )}
                         </div>
                       </div>
-                    )}
+                      );
+                    })()}
 
-                    {/* Customer Friction Funnel (Huni Grafiği) */}
-                    {showFriction && (
+                    {/* Customer Friction Funnel (Huni Grafiği - Gerçek Çağrı Akış Verisi) */}
+                    {showFriction && (() => {
+                      const inboundPool = (filteredCalls || []).filter((c) => getCallDirection(c) === "Gelen");
+                      const fTotal = inboundPool.length;
+                      const fAnswered = inboundPool.filter((c) => {
+                        const st = getCallStatus(c);
+                        return st === "Başarılı" || st === "Aktarıldı";
+                      }).length;
+                      const fAiOrQueue = inboundPool.filter((c) => Boolean(c.ai_agent_id || c.is_queue_call || String(c.hangup_source || "").startsWith("queue:"))).length;
+                      const fDropped = Math.max(0, fTotal - fAnswered);
+                      const pct = (n) => (fTotal > 0 ? Math.round((n / fTotal) * 100) : 0);
+                      const funnelRows = [
+                        { label: "Gelen Çağrı", count: fTotal, p: fTotal > 0 ? 100 : 0, cls: "bg-primary/90", mr: "0%" },
+                        { label: "IVR / AI / Kuyruk", count: fAiOrQueue, p: pct(fAiOrQueue), cls: "bg-primary/75", mr: "10%" },
+                        { label: "Yanıtlanan", count: fAnswered, p: pct(fAnswered), cls: "bg-emerald-500/85", mr: "20%" },
+                        { label: "Terk / Cevapsız", count: fDropped, p: pct(fDropped), cls: "bg-rose-500/80", mr: "30%" },
+                      ];
+                      return (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
                         <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-400 uppercase tracking-wider">Müşteri Çile Noktaları (Friction Funnel)</h4>
                         <div className="flex flex-col gap-3 py-1">
-                          <div className="flex items-center gap-3">
-                            <span className="w-20 text-[10px] font-extrabold text-slate-500 uppercase text-right">IVR Giriş</span>
-                            <div className="flex-1 h-7 bg-primary/90 text-white rounded-lg flex items-center justify-between px-3 text-[10px] font-black tracking-wide shadow-sm">
-                              <span>1000 Kişi</span>
-                              <span>%100</span>
+                          {funnelRows.map((row) => (
+                            <div key={row.label} className="flex items-center gap-3">
+                              <span className="w-24 text-[10px] font-extrabold text-slate-500 uppercase text-right shrink-0">{row.label}</span>
+                              <div className={`flex-1 h-7 ${row.cls} text-white rounded-lg flex items-center justify-between px-3 text-[10px] font-black tracking-wide shadow-sm`} style={{ marginRight: row.mr }}>
+                                <span>{row.count} Çağrı</span>
+                                <span>%{row.p}</span>
+                              </div>
                             </div>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span className="w-20 text-[10px] font-extrabold text-slate-500 uppercase text-right">Menü Tuşlama</span>
-                            <div className="flex-1 h-7 bg-primary/80 text-white rounded-lg flex items-center justify-between px-3 text-[10px] font-black tracking-wide shadow-sm" style={{ marginRight: "10%" }}>
-                              <span>600 Kişi</span>
-                              <span>%60</span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span className="w-20 text-[10px] font-extrabold text-slate-500 uppercase text-right">AI Bağlantısı</span>
-                            <div className="flex-1 h-7 bg-purple-400/70 text-white rounded-lg flex items-center justify-between px-3 text-[10px] font-black tracking-wide shadow-sm" style={{ marginRight: "20%" }}>
-                              <span>300 Kişi</span>
-                              <span>%30</span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span className="w-20 text-[10px] font-extrabold text-slate-500 uppercase text-right">Terk (Drop)</span>
-                            <div className="flex-1 h-7 bg-primary/80 text-white rounded-lg flex items-center justify-between px-3 text-[10px] font-black tracking-wide shadow-sm" style={{ marginRight: "35%" }}>
-                              <span>100 Kişi</span>
-                              <span>%10</span>
-                            </div>
-                          </div>
+                          ))}
                         </div>
                       </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 )}
 
@@ -13576,8 +13692,43 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 </div>
               </div>
             ) : isWordcloudMode ? (
-              /* Word Cloud & Trends Mode */
-              <div className="p-6 flex flex-col gap-6 h-full overflow-y-auto">
+              /* Word Cloud & Trends Mode (100% Real Transcript & Topic Data) */
+              <div className="p-6 flex flex-col gap-5 h-full overflow-y-auto">
+                {/* Speaker Scope & Live Summary Strip */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="inline-flex items-center p-1 rounded-xl bg-slate-100/80 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 gap-1">
+                    {[
+                      { id: "all", label: "Tüm Konuşmalar" },
+                      { id: "customer", label: "Sadece Müşteri" },
+                      { id: "agent", label: "Sadece Temsilci / AI" },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setWordcloudSpeakerFilter(opt.id)}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                          wordcloudSpeakerFilter === opt.id
+                            ? `${bg} text-white shadow-sm`
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    {wordcloudLoading && <RefreshCw size={12} className="animate-spin text-primary" />}
+                    <span>
+                      Analiz Edilen: <strong className="text-slate-800 dark:text-slate-200">{wordcloudApiData?.analyzed_calls ?? 0}</strong> çağrı
+                      {wordcloudApiData?.transcript_calls != null ? ` (${wordcloudApiData.transcript_calls} transkriptli)` : ""}
+                    </span>
+                    <span className="text-slate-300 dark:text-slate-700">•</span>
+                    <span>
+                      Tekil Kelime: <strong className="text-slate-800 dark:text-slate-200">{wordcloudApiData?.unique_words ?? 0}</strong>
+                    </span>
+                  </div>
+                </div>
+
                 {filterWordcloudKeyword.trim() && (
                   <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60">
                     <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -13600,44 +13751,52 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 )}
 
                 {(() => {
-                  if (filteredCalls.length === 0) {
+                  const { cloudWords, trendRows } = getFilteredWordcloudItems(filteredCalls, filterWordcloudKeyword);
+
+                  if (wordcloudLoading && cloudWords.length === 0) {
                     return (
-                      <div className={"w-full min-h-[300px] rounded-2xl flex flex-wrap items-center justify-center p-8 gap-4 border " + borderLight + " " + lightBg}>
-                        <div className="text-slate-500 font-medium">Bu filtrelere uygun çağrı bulunamadı.</div>
+                      <div className={"w-full min-h-[280px] rounded-2xl flex flex-col items-center justify-center p-8 gap-3 border " + borderLight + " " + lightBg}>
+                        <RefreshCw size={22} className="animate-spin text-primary" />
+                        <div className="text-xs font-semibold text-slate-500">Gerçek görüşme transkriptleri taranıyor...</div>
                       </div>
                     );
                   }
 
-                  const { cloudWords, trendRows } = getFilteredWordcloudItems(filteredCalls, filterWordcloudKeyword);
-
                   if (cloudWords.length === 0) {
                     return (
-                      <div className={"w-full min-h-[300px] rounded-2xl flex flex-col items-center justify-center p-8 gap-3 border " + borderLight + " " + lightBg}>
-                        <div className="text-slate-500 font-medium">
-                          &ldquo;{filterWordcloudKeyword.trim()}&rdquo; anahtar kelimesine uygun sonuç bulunamadı.
+                      <div className={"w-full min-h-[280px] rounded-2xl flex flex-col items-center justify-center p-8 gap-3 border text-center " + borderLight + " " + lightBg}>
+                        <div className="text-slate-600 dark:text-slate-300 font-bold text-sm">
+                          {filterWordcloudKeyword.trim()
+                            ? `“${filterWordcloudKeyword.trim()}” anahtar kelimesine uygun konuşma kaydı bulunamadı.`
+                            : "Seçili tarih ve konuşmacı filtresinde anlamlı konuşma metni / transkript verisi bulunamadı."}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setFilterWordcloudKeyword("")}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${lightBg} ${text} ${borderLight} ${hover} hover:text-white`}
-                        >
-                          Tüm Kelimeleri Göster
-                        </button>
+                        <p className="text-xs text-slate-400 max-w-md">
+                          Kelime bulutu yalnızca gerçek çağrı transkriptleri, özetleri ve temsilci notlarından üretilir. Daha geniş bir tarih aralığı seçebilir veya filtreyi temizleyebilirsiniz.
+                        </p>
+                        {filterWordcloudKeyword.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => setFilterWordcloudKeyword("")}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${lightBg} ${text} ${borderLight} ${hover} hover:text-white`}
+                          >
+                            Tüm Kelimeleri Göster
+                          </button>
+                        )}
                       </div>
                     );
                   }
 
                   return (
                     <>
-                      <div className={"w-full min-h-[300px] rounded-2xl flex flex-wrap items-center justify-center p-8 gap-4 border " + borderLight + " " + lightBg}>
+                      <div className={"w-full min-h-[260px] rounded-2xl flex flex-wrap items-center justify-center p-8 gap-x-5 gap-y-4 border " + borderLight + " " + lightBg}>
                         {cloudWords.map((w, idx) => {
                           const isExactFiltered = normalizeTrKeyword(filterWordcloudKeyword) === normalizeTrKeyword(w.text);
                           return (
                             <span
-                              key={idx}
+                              key={w.word || idx}
                               onClick={() => setFilterWordcloudKeyword(isExactFiltered ? "" : w.text)}
-                              className={`${w.size} ${w.color} font-bold opacity-80 hover:opacity-100 transition-all hover:scale-110 cursor-pointer`}
-                              title={`${w.text}: ${w.count} geçiş (Filtrelemek için tıklayın)`}
+                              className={`${w.size} ${w.color} font-bold opacity-85 hover:opacity-100 transition-all hover:scale-110 cursor-pointer select-none`}
+                              title={`${w.text}: ${w.count} geçiş • ${w.callCount || 0} çağrı (Filtrelemek için tıklayın)`}
                             >
                               {w.text}
                             </span>
@@ -13659,9 +13818,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             </thead>
                             <tbody>
                               {trendRows.map((item, idx) => (
-                                <tr key={idx} className={"border-b " + borderLight + " transition-colors duration-150 " + hover}>
+                                <tr
+                                  key={item.word || idx}
+                                  onClick={() => setFilterWordcloudKeyword(normalizeTrKeyword(filterWordcloudKeyword) === normalizeTrKeyword(item.word) ? "" : item.word)}
+                                  className={"border-b " + borderLight + " transition-colors duration-150 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/40"}
+                                >
                                   {visibleColumns.word && <td className="p-4 font-bold text-slate-800 dark:text-slate-200">{item.word}</td>}
-                                  {visibleColumns.count && <td className="p-4 text-center font-bold text-slate-700 dark:text-slate-300">{item.count}</td>}
+                                  {visibleColumns.count && (
+                                    <td className="p-4 text-center">
+                                      <div className="font-bold text-slate-700 dark:text-slate-300">{item.count}</div>
+                                      {item.callCount > 0 && (
+                                        <div className="text-[10px] text-slate-400 font-medium">{item.callCount} çağrıda</div>
+                                      )}
+                                    </td>
+                                  )}
                                   {visibleColumns.trend && <td className={`p-4 text-center font-bold ${item.trendColor}`}>{item.trend}</td>}
                                   {visibleColumns.sentiment && (
                                     <td className="p-4 text-center">

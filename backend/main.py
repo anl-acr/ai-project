@@ -51514,6 +51514,297 @@ async def get_intent_analysis_report(
     }
 
 
+_WORDCLOUD_TR_STOPWORDS = {
+    "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz", "sıfır",
+    "ve", "veya", "ya", "da", "de", "ki", "ile", "için", "ama", "fakat", "lakin",
+    "ancak", "çünkü", "eğer", "ise", "hem", "ne", "nasıl", "neden", "niçin", "niye",
+    "kim", "kime", "kimi", "kimin", "hangi", "hangisi", "nere", "nerede", "nereye",
+    "nereden", "zaman", "kadar", "gibi", "göre", "karşı", "doğru", "sonra", "önce",
+    "beri", "üzere", "rağmen", "dolayı", "hakkında", "üzerine", "üzerinde", "içinde",
+    "dışında", "altında", "yanında", "arasında", "olarak", "olan", "olup", "oldu",
+    "olur", "olsun", "olacak", "oluyor", "olmuş", "olabilir", "olabilirim", "olayım",
+    "olmadı", "olmaz", "olmak", "var", "yok", "değil", "mı", "mi", "mu", "mü",
+    "misiniz", "mısınız", "musunuz", "müsünüz", "misin", "mısın", "musun", "müsün",
+    "ben", "sen", "biz", "siz", "onlar", "benim", "senin", "onun", "bizim", "sizin",
+    "onların", "bana", "sana", "ona", "bize", "size", "onlara", "beni", "seni", "onu",
+    "bizi", "sizi", "bende", "sende", "onda", "bizde", "sizde", "benden", "senden",
+    "bu", "şu", "bunlar", "şunlar", "bunu", "şunu", "buna", "şuna", "bunda", "şunda",
+    "böyle", "şöyle", "öyle", "burada", "şurada", "orada", "buraya", "oraya", "buradan",
+    "oradan", "şimdi", "hemen", "zaten", "henüz", "hala", "hâlâ", "yine", "tekrar",
+    "daha", "çok", "fazla", "az", "biraz", "pek", "en", "hiç", "her", "tüm", "bütün",
+    "bazı", "birkaç", "diğer", "başka", "aynı", "kendi", "kendim", "kendisi", "şey",
+    "şeyi", "şeyler", "yani", "hani", "işte", "diye", "falan", "filan", "tabi", "tabii",
+    "evet", "hayır", "tamam", "peki", "olur", "lütfen", "rica", "efendim", "bey", "hanım",
+    "merhaba", "selam", "alo", "iyi", "günler", "akşamlar", "sabahlar", "hoş", "geldiniz",
+    "yardımcı", "istiyorum", "isterim", "istedim", "istiyor", "ediyorum", "ediyor",
+    "ettim", "etti", "ederim", "edeceğim", "edebilir", "yapıyorum", "yapıyor", "yaptım",
+    "yaptı", "yapmak", "yapacağım", "yapabilir", "diyorum", "dedim", "dedi", "demek",
+    "bakıyorum", "bakayım", "baktım", "alıyorum", "aldım", "almak", "veriyorum", "verdim",
+    "geldi", "geliyor", "gitti", "gidiyor", "bilmiyorum", "biliyorum", "anlıyorum", "anladım",
+    "görüyorum", "gördüm", "söyledim", "söylüyor", "söyler", "söylermisiniz", "söyleyebilir",
+    "müşteri", "temsilci", "temsilcisi", "asistan", "yapay", "zeka", "görüşme", "görüşmede",
+    "görüşmek", "çağrı", "tarafından", "kişinin", "istediğiniz", "adını", "soyadını",
+    "şeklinde", "bilgilendirme", "yapılarak", "tamamlandı", "algılanmadı", "kaydedilmedi",
+    "talepte", "bulundu", "konusunda", "ifadesiyle", "sürdürdü", "devamında", "herhangi",
+    "sesli", "ifade", "telefon", "hattı", "hattına", "numara", "numarası", "birim",
+    "sanırım", "galiba", "belki", "acaba", "lütfen", "buyurun", "bekleyin", "saniye",
+    "dakika", "dakikada", "bugün", "yarın", "dün", "şimdilik", "sadece", "yalnızca",
+    "the", "and", "for", "with", "that", "this", "from", "have", "you", "are", "was",
+}
+
+_WORDCLOUD_BOILERPLATE_PHRASES = (
+    "herhangi bir konuşma algılanmadı",
+    "görüşmede müşteri tarafından sesli bir ifade kaydedilmedi",
+    "görüşme tamamlandı",
+    "transkript çıkarılamadı",
+    "dahili görüşme",
+    "kayıt bulunamadı",
+    "konuşma tespit edilmedi",
+)
+
+
+def _wc_tr_lower(text: str) -> str:
+    return (
+        str(text or "")
+        .replace("İ", "i")
+        .replace("I", "ı")
+        .replace("Ş", "ş")
+        .replace("Ğ", "ğ")
+        .replace("Ü", "ü")
+        .replace("Ö", "ö")
+        .replace("Ç", "ç")
+        .lower()
+    )
+
+
+def _wc_tr_title(word: str) -> str:
+    if not word:
+        return ""
+    first = word[0]
+    first_up = {"i": "İ", "ı": "I", "ş": "Ş", "ğ": "Ğ", "ü": "Ü", "ö": "Ö", "ç": "Ç"}.get(first, first.upper())
+    return first_up + word[1:]
+
+
+def _wc_sentiment_bucket(raw_sentiment: Optional[str]) -> str:
+    s = _wc_tr_lower(raw_sentiment).strip()
+    if any(k in s for k in ("pozitif", "memnun", "mutlu", "olumlu", "positive")):
+        return "positive"
+    if any(k in s for k in ("negatif", "olumsuz", "öfkeli", "ofkeli", "kızgın", "kizgin", "şikayet", "negative")):
+        return "negative"
+    return "neutral"
+
+
+def _wc_is_boilerplate(text: str) -> bool:
+    low = _wc_tr_lower(text).strip()
+    if not low:
+        return True
+    return any(p in low for p in _WORDCLOUD_BOILERPLATE_PHRASES)
+
+
+def _wc_extract_tokens(text: str) -> list[str]:
+    low = _wc_tr_lower(text)
+    tokens = re.findall(r"[a-zçğıöşü]{3,}", low)
+    return [t for t in tokens if t not in _WORDCLOUD_TR_STOPWORDS and len(t) <= 32]
+
+
+@app.get("/api/reports/wordcloud")
+async def get_wordcloud_report(
+    request: Request,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    start_time: Optional[str] = None,
+    end_time: Optional[str] = None,
+    speaker: Optional[str] = "all",
+    tenant_id: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Real Transcript + Call Topic/Summary Word Cloud & Topic Trends endpoint.
+    Computes genuine word frequency, distinct call coverage, period-over-period trend %,
+    and sentiment impact directly from PostgreSQL Transcript and Call records.
+    """
+    u_info = get_user_info(request)
+    eff_tenant = tenant_id or u_info.get("tenant_id") or "tenant-default"
+    speaker_mode = (speaker or "all").strip().lower()
+    if speaker_mode not in ("all", "customer", "agent"):
+        speaker_mode = "all"
+
+    now_utc = datetime.datetime.utcnow()
+    now_tr = now_utc + datetime.timedelta(hours=3)
+
+    try:
+        s_str = (start_date or "").strip() or (now_tr - datetime.timedelta(days=30)).strftime("%Y-%m-%d")
+        e_str = (end_date or "").strip() or now_tr.strftime("%Y-%m-%d")
+        s_hh, s_mm = 0, 0
+        if start_time and ":" in start_time:
+            parts = start_time.strip().split(":")
+            s_hh = max(0, min(23, int(parts[0])))
+            s_mm = max(0, min(59, int(parts[1])))
+        e_hh, e_mm = 23, 59
+        if end_time and ":" in end_time:
+            parts = end_time.strip().split(":")
+            e_hh = max(0, min(23, int(parts[0])))
+            e_mm = max(0, min(59, int(parts[1])))
+        s_dt_tr = datetime.datetime.strptime(s_str[:10], "%Y-%m-%d").replace(hour=s_hh, minute=s_mm, second=0, microsecond=0)
+        e_dt_tr = datetime.datetime.strptime(e_str[:10], "%Y-%m-%d").replace(hour=e_hh, minute=e_mm, second=59, microsecond=999999)
+    except Exception:
+        s_dt_tr = (now_tr - datetime.timedelta(days=30)).replace(hour=0, minute=0, second=0, microsecond=0)
+        e_dt_tr = now_tr.replace(hour=23, minute=59, second=59, microsecond=999999)
+
+    window_start_utc = s_dt_tr - datetime.timedelta(hours=3)
+    window_end_utc = e_dt_tr - datetime.timedelta(hours=3)
+    span_delta = max(datetime.timedelta(hours=1), window_end_utc - window_start_utc)
+    prev_end_utc = window_start_utc - datetime.timedelta(microseconds=1)
+    prev_start_utc = prev_end_utc - span_delta
+
+    async def _load_window_stats(w_start, w_end):
+        stmt_c = select(Call).where(Call.start_time >= w_start, Call.start_time <= w_end)
+        if not is_default_tenant(eff_tenant):
+            stmt_c = stmt_c.where(Call.tenant_id == eff_tenant)
+        calls_rows = list((await db.execute(stmt_c)).scalars().all())
+        c_ids = [c.id for c in calls_rows if c.id]
+
+        tr_by_call: dict[str, list[Transcript]] = {}
+        if c_ids:
+            stmt_t = select(Transcript).where(Transcript.call_id.in_(c_ids)).order_by(Transcript.timestamp.asc())
+            for tr in (await db.execute(stmt_t)).scalars().all():
+                tr_by_call.setdefault(tr.call_id, []).append(tr)
+
+        word_stats: dict[str, dict[str, Any]] = {}
+        analyzed_calls = 0
+        transcript_calls = 0
+
+        for c in calls_rows:
+            turns = tr_by_call.get(c.id, [])
+            texts_to_parse: list[str] = []
+
+            if turns:
+                matched_turns = []
+                for t in turns:
+                    spk = str(t.speaker or "customer").strip().lower()
+                    if speaker_mode == "customer" and spk != "customer":
+                        continue
+                    if speaker_mode == "agent" and spk not in ("ai", "agent", "human"):
+                        continue
+                    txt = (t.text or "").strip()
+                    if txt:
+                        matched_turns.append(txt)
+                if matched_turns:
+                    transcript_calls += 1
+                    texts_to_parse.extend(matched_turns)
+
+            # Always include agent_topic & agent_notes when speaker_mode != customer
+            if speaker_mode != "customer":
+                for extra_field in (getattr(c, "agent_topic", None), getattr(c, "agent_notes", None)):
+                    if extra_field and not _wc_is_boilerplate(extra_field):
+                        texts_to_parse.append(str(extra_field))
+
+            # If no transcripts exist for this call, use meaningful AI summary (only in "all" mode)
+            if not texts_to_parse and speaker_mode == "all":
+                summ = str(getattr(c, "summary", None) or "").strip()
+                if summ and not _wc_is_boilerplate(summ):
+                    texts_to_parse.append(summ)
+
+            if not texts_to_parse:
+                continue
+
+            call_tokens: list[str] = []
+            for seg in texts_to_parse:
+                call_tokens.extend(_wc_extract_tokens(seg))
+
+            if not call_tokens:
+                continue
+
+            analyzed_calls += 1
+            sent_bucket = _wc_sentiment_bucket(getattr(c, "sentiment", None))
+            seen_in_call: set[str] = set()
+
+            for tok in call_tokens:
+                entry = word_stats.get(tok)
+                if entry is None:
+                    entry = {
+                        "count": 0,
+                        "call_count": 0,
+                        "pos_calls": 0,
+                        "neg_calls": 0,
+                        "neu_calls": 0,
+                    }
+                    word_stats[tok] = entry
+                entry["count"] += 1
+                if tok not in seen_in_call:
+                    seen_in_call.add(tok)
+                    entry["call_count"] += 1
+                    if sent_bucket == "positive":
+                        entry["pos_calls"] += 1
+                    elif sent_bucket == "negative":
+                        entry["neg_calls"] += 1
+                    else:
+                        entry["neu_calls"] += 1
+
+        return len(calls_rows), analyzed_calls, transcript_calls, word_stats
+
+    total_calls, analyzed_calls, transcript_calls, cur_stats = await _load_window_stats(window_start_utc, window_end_utc)
+    _, _, _, prev_stats = await _load_window_stats(prev_start_utc, prev_end_utc)
+
+    sorted_items = sorted(
+        cur_stats.items(),
+        key=lambda kv: (-kv[1]["count"], -kv[1]["call_count"], kv[0]),
+    )
+
+    words_out = []
+    total_mentions = sum(v["count"] for _, v in sorted_items)
+    for tok, st in sorted_items[:45]:
+        prev_cnt = prev_stats.get(tok, {}).get("count", 0)
+        cur_cnt = st["count"]
+        if prev_cnt > 0:
+            pct = int(round(((cur_cnt - prev_cnt) / prev_cnt) * 100))
+            trend_str = f"+{pct}%" if pct > 0 else f"{pct}%"
+            trend_pct = pct
+        else:
+            trend_str = "Yeni" if cur_cnt > 0 else "0%"
+            trend_pct = None
+
+        pos_c = st["pos_calls"]
+        neg_c = st["neg_calls"]
+        if neg_c > pos_c and neg_c >= st["neu_calls"]:
+            sent_label = "Negatif"
+        elif pos_c > neg_c and pos_c >= st["neu_calls"]:
+            sent_label = "Pozitif"
+        elif neg_c > pos_c and neg_c > 0:
+            sent_label = "Negatif"
+        elif pos_c > neg_c and pos_c > 0:
+            sent_label = "Pozitif"
+        else:
+            sent_label = "Nötr"
+
+        display_w = _wc_tr_title(tok)
+        words_out.append({
+            "word": display_w,
+            "text": display_w,
+            "key": tok,
+            "count": cur_cnt,
+            "call_count": st["call_count"],
+            "prev_count": prev_cnt,
+            "trend_pct": trend_pct,
+            "trend": trend_str,
+            "sentiment": sent_label,
+            "pos_calls": pos_c,
+            "neg_calls": neg_c,
+            "neu_calls": st["neu_calls"],
+        })
+
+    return {
+        "status": "success",
+        "speaker": speaker_mode,
+        "total_calls": total_calls,
+        "analyzed_calls": analyzed_calls,
+        "transcript_calls": transcript_calls,
+        "unique_words": len(sorted_items),
+        "total_mentions": total_mentions,
+        "words": words_out,
+    }
+
+
 _DIRECTORY_DB_USERS_CACHE: dict[str, dict[str, Any]] = {}
 
 
