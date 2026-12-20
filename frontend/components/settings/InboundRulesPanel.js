@@ -33,14 +33,55 @@ import { useTheme } from "../../utils/theme";
 import { getBackendHost } from "../../utils/apiHost";
 
 const WEEK_DAYS_SHORT = [
-  { code: "Mon", label: "Pzt" },
-  { code: "Tue", label: "Sal" },
-  { code: "Wed", label: "Çar" },
-  { code: "Thu", label: "Per" },
-  { code: "Fri", label: "Cum" },
-  { code: "Sat", label: "Cmt" },
-  { code: "Sun", label: "Paz" }
+  { code: "Mon", label: "Pzt", fullLabel: "Pazartesi", isWeekend: false },
+  { code: "Tue", label: "Sal", fullLabel: "Salı", isWeekend: false },
+  { code: "Wed", label: "Çar", fullLabel: "Çarşamba", isWeekend: false },
+  { code: "Thu", label: "Per", fullLabel: "Perşembe", isWeekend: false },
+  { code: "Fri", label: "Cum", fullLabel: "Cuma", isWeekend: false },
+  { code: "Sat", label: "Cmt", fullLabel: "Cumartesi", isWeekend: true },
+  { code: "Sun", label: "Paz", fullLabel: "Pazar", isWeekend: true }
 ];
+
+const buildCustomDaySchedules = (csRaw = {}) => {
+  const legacyDays = Array.isArray(csRaw?.days) && csRaw.days.length > 0
+    ? csRaw.days
+    : ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const fallbackStart = csRaw?.start_time || "09:00";
+  const fallbackEnd = csRaw?.end_time || "18:00";
+  const rawMap = csRaw?.day_schedules && typeof csRaw.day_schedules === "object" ? csRaw.day_schedules : null;
+  const out = {};
+  WEEK_DAYS_SHORT.forEach((d) => {
+    if (rawMap && rawMap[d.code] && typeof rawMap[d.code] === "object") {
+      out[d.code] = {
+        enabled: Boolean(rawMap[d.code].enabled),
+        start: rawMap[d.code].start || fallbackStart,
+        end: rawMap[d.code].end || (d.code === "Sat" && !rawMap[d.code].enabled ? "13:00" : fallbackEnd)
+      };
+    } else {
+      const isEn = legacyDays.includes(d.code);
+      out[d.code] = {
+        enabled: isEn,
+        start: fallbackStart,
+        end: d.code === "Sat" && !isEn ? "13:00" : fallbackEnd
+      };
+    }
+  });
+  return out;
+};
+
+const formatCustomScheduleSummary = (cs = {}) => {
+  const ds = buildCustomDaySchedules(cs);
+  const enabledDays = WEEK_DAYS_SHORT.filter((d) => ds[d.code]?.enabled);
+  if (enabledDays.length === 0) {
+    return { short: "Özel (Kapalı)", tooltip: "Tüm günler kapalı" };
+  }
+  const uniqueWindows = [...new Set(enabledDays.map((d) => `${ds[d.code].start}-${ds[d.code].end}`))];
+  const tooltip = enabledDays.map((d) => `${d.label}: ${ds[d.code].start}-${ds[d.code].end}`).join(" | ");
+  if (uniqueWindows.length === 1) {
+    return { short: `Özel (${uniqueWindows[0]})`, tooltip };
+  }
+  return { short: `Özel (Gün Bazlı • ${enabledDays.length} gün)`, tooltip };
+};
 
 const DEFAULT_EXTENSION_MATCH = {
   strategy: "suffix", // "suffix" | "mapping"
@@ -72,6 +113,7 @@ const DEFAULT_TIME_CONDITION = {
     days: ["Mon", "Tue", "Wed", "Thu", "Fri"],
     start_time: "09:00",
     end_time: "18:00",
+    day_schedules: buildCustomDaySchedules({ days: ["Mon", "Tue", "Wed", "Thu", "Fri"], start_time: "09:00", end_time: "18:00" }),
     lunch_enabled: false,
     lunch_start: "12:30",
     lunch_end: "13:30"
@@ -683,7 +725,11 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
     sync_outbound_caller_id: false,
     time_condition: {
       ...DEFAULT_TIME_CONDITION,
-      custom_schedule: { ...DEFAULT_TIME_CONDITION.custom_schedule, days: [...DEFAULT_TIME_CONDITION.custom_schedule.days] },
+      custom_schedule: {
+        ...DEFAULT_TIME_CONDITION.custom_schedule,
+        days: [...DEFAULT_TIME_CONDITION.custom_schedule.days],
+        day_schedules: buildCustomDaySchedules(DEFAULT_TIME_CONDITION.custom_schedule)
+      },
       lunch_route: { ...DEFAULT_TIME_CONDITION.lunch_route },
       after_hours_route: { ...DEFAULT_TIME_CONDITION.after_hours_route },
       holiday_route: { ...DEFAULT_TIME_CONDITION.holiday_route }
@@ -818,11 +864,19 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
         time_condition: {
           ...DEFAULT_TIME_CONDITION,
           ...tcRaw,
-          custom_schedule: {
-            ...DEFAULT_TIME_CONDITION.custom_schedule,
-            ...csRaw,
-            days: Array.isArray(csRaw.days) && csRaw.days.length > 0 ? csRaw.days : [...DEFAULT_TIME_CONDITION.custom_schedule.days]
-          },
+          custom_schedule: (() => {
+            const ds = buildCustomDaySchedules(csRaw);
+            const enabledDays = WEEK_DAYS_SHORT.filter((d) => ds[d.code]?.enabled).map((d) => d.code);
+            const firstEn = enabledDays.length > 0 ? ds[enabledDays[0]] : null;
+            return {
+              ...DEFAULT_TIME_CONDITION.custom_schedule,
+              ...csRaw,
+              days: enabledDays,
+              start_time: firstEn?.start || csRaw.start_time || "09:00",
+              end_time: firstEn?.end || csRaw.end_time || "18:00",
+              day_schedules: ds
+            };
+          })(),
           lunch_route: { ...DEFAULT_TIME_CONDITION.lunch_route, ...(tcRaw.lunch_route || {}) },
           after_hours_route: { ...DEFAULT_TIME_CONDITION.after_hours_route, ...(tcRaw.after_hours_route || {}) },
           holiday_route: { ...DEFAULT_TIME_CONDITION.holiday_route, ...(tcRaw.holiday_route || {}) }
@@ -867,6 +921,28 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
         custom_schedule: { ...prev.time_condition.custom_schedule, ...fields }
       }
     }));
+  };
+
+  const applyCustomDaySchedules = (nextDaySchedules) => {
+    const enabledDays = WEEK_DAYS_SHORT.filter((d) => nextDaySchedules[d.code]?.enabled).map((d) => d.code);
+    const firstEn = enabledDays.length > 0 ? nextDaySchedules[enabledDays[0]] : null;
+    patchCustomSchedule({
+      day_schedules: nextDaySchedules,
+      days: enabledDays,
+      ...(firstEn ? { start_time: firstEn.start, end_time: firstEn.end } : {})
+    });
+  };
+
+  const updateCustomDaySchedule = (dayCode, patch) => {
+    const cur = buildCustomDaySchedules(formData.time_condition.custom_schedule);
+    const next = {
+      ...cur,
+      [dayCode]: {
+        ...cur[dayCode],
+        ...patch
+      }
+    };
+    applyCustomDaySchedules(next);
   };
 
   // Compute live preview of DID <-> Extension pairs & outbound CallerID sync count
@@ -1142,7 +1218,7 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
       const tc = rule.time_condition || {};
       const tcLabel = tc.enabled
         ? tc.source === "custom"
-          ? `Özel (${tc.custom_schedule?.start_time || "09:00"}-${tc.custom_schedule?.end_time || "18:00"})`
+          ? formatCustomScheduleSummary(tc.custom_schedule).tooltip
           : "Merkezi Mesai"
         : "Kapalı";
 
@@ -1455,15 +1531,19 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                           </div>
                         </td>
                         <td className="py-3 px-4">
-                          {tc.enabled ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200/70 dark:border-amber-500/20">
-                              <Clock size={11} />
-                              {tc.source === "custom"
-                                ? `Özel (${tc.custom_schedule?.start_time || "09:00"}-${tc.custom_schedule?.end_time || "18:00"})`
-                                : "Merkezi Mesai"}
-                              {(tc.lunch_behavior === "separate" || tc.custom_schedule?.lunch_enabled) && " + Öğle"}
-                            </span>
-                          ) : (
+                          {tc.enabled ? (() => {
+                            const csSummary = tc.source === "custom" ? formatCustomScheduleSummary(tc.custom_schedule) : null;
+                            return (
+                              <span
+                                title={csSummary ? csSummary.tooltip : "Merkezi Sistem Mesai Saatleri"}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200/70 dark:border-amber-500/20"
+                              >
+                                <Clock size={11} />
+                                {tc.source === "custom" ? csSummary.short : "Merkezi Mesai"}
+                                {(tc.lunch_behavior === "separate" || tc.custom_schedule?.lunch_enabled) && " + Öğle"}
+                              </span>
+                            );
+                          })() : (
                             <span className="text-[11px] text-slate-400">7/24 Açık</span>
                           )}
                         </td>
@@ -2190,115 +2270,180 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                       </div>
                     )}
 
-                    {/* Custom Schedule Controls */}
-                    {formData.time_condition.source === "custom" && (
-                      <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 space-y-4">
-                        <div>
-                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-2">
-                            Çalışma Günleri
-                          </label>
-                          <div className="flex flex-wrap gap-1.5">
-                            {WEEK_DAYS_SHORT.map(d => {
-                              const active = (formData.time_condition.custom_schedule.days || []).includes(d.code);
+                    {/* Custom Schedule Controls — Gün Bazlı Haftalık Plan */}
+                    {formData.time_condition.source === "custom" && (() => {
+                      const daySched = buildCustomDaySchedules(formData.time_condition.custom_schedule);
+                      return (
+                        <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                                Haftalık Çalışma Saatleri (Gün Bazlı)
+                              </label>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                Her gün için ayrı başlangıç ve bitiş saati tanımlayabilir, çalışılmayan günleri kapatabilirsiniz.
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = {};
+                                  WEEK_DAYS_SHORT.forEach((d) => {
+                                    next[d.code] = { enabled: !d.isWeekend, start: "09:00", end: d.code === "Sat" ? "13:00" : "18:00" };
+                                  });
+                                  applyCustomDaySchedules(next);
+                                }}
+                                className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400 transition-colors cursor-pointer"
+                              >
+                                Hafta İçi 09:00-18:00
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = {};
+                                  WEEK_DAYS_SHORT.forEach((d) => {
+                                    if (d.code === "Sat") next[d.code] = { enabled: true, start: "09:00", end: "13:00" };
+                                    else if (d.code === "Sun") next[d.code] = { enabled: false, start: "09:00", end: "18:00" };
+                                    else next[d.code] = { enabled: true, start: "09:00", end: "18:00" };
+                                  });
+                                  applyCustomDaySchedules(next);
+                                }}
+                                className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400 transition-colors cursor-pointer"
+                              >
+                                Cmt Yarım Gün
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const mon = daySched.Mon || { start: "09:00", end: "18:00" };
+                                  const next = { ...daySched };
+                                  ["Mon", "Tue", "Wed", "Thu", "Fri"].forEach((code) => {
+                                    next[code] = { ...next[code], enabled: true, start: mon.start, end: mon.end };
+                                  });
+                                  applyCustomDaySchedules(next);
+                                }}
+                                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${lightBg} ${text} border ${border} hover:opacity-90 transition-opacity cursor-pointer`}
+                                title="Pazartesi saatlerini Salı-Cuma günlerine kopyala"
+                              >
+                                Pzt&apos;yi Hafta İçine Uygula
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            {WEEK_DAYS_SHORT.map((d) => {
+                              const cfg = daySched[d.code] || { enabled: false, start: "09:00", end: "18:00" };
+                              const isOpen = Boolean(cfg.enabled);
                               return (
-                                <button
+                                <div
                                   key={d.code}
-                                  type="button"
-                                  onClick={() => {
-                                    const prev = formData.time_condition.custom_schedule.days || [];
-                                    const next = active ? prev.filter(x => x !== d.code) : [...prev, d.code];
-                                    if (next.length > 0) patchCustomSchedule({ days: next });
-                                  }}
-                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                                    active
-                                      ? `${bg} text-white ${border}`
-                                      : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                                  className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-3 py-2 rounded-xl border transition-all ${
+                                    isOpen
+                                      ? "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700/80"
+                                      : "bg-slate-100/60 dark:bg-slate-900/30 border-slate-200/60 dark:border-slate-800/70 opacity-75"
                                   }`}
                                 >
-                                  {d.label}
-                                </button>
+                                  <div className="flex items-center gap-2.5 min-w-[140px]">
+                                    <button
+                                      type="button"
+                                      onClick={() => updateCustomDaySchedule(d.code, { enabled: !isOpen })}
+                                      className={`w-11 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
+                                        isOpen
+                                          ? `${bg} text-white ${border}`
+                                          : "bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                                      }`}
+                                    >
+                                      {d.label}
+                                    </button>
+                                    <span className={`text-xs font-bold ${isOpen ? "text-slate-800 dark:text-white" : "text-slate-400 dark:text-slate-500"}`}>
+                                      {d.fullLabel}
+                                    </span>
+                                  </div>
+
+                                  {isOpen ? (
+                                    <div className="flex items-center gap-2 flex-1 justify-end">
+                                      <input
+                                        type="time"
+                                        aria-label={`${d.fullLabel} başlangıç saati`}
+                                        value={cfg.start || "09:00"}
+                                        onChange={(e) => updateCustomDaySchedule(d.code, { start: e.target.value })}
+                                        className={`w-32 text-xs font-mono font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                                      />
+                                      <span className="text-xs font-bold text-slate-400">—</span>
+                                      <input
+                                        type="time"
+                                        aria-label={`${d.fullLabel} bitiş saati`}
+                                        value={cfg.end || "18:00"}
+                                        onChange={(e) => updateCustomDaySchedule(d.code, { end: e.target.value })}
+                                        className={`w-32 text-xs font-mono font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                                      />
+                                    </div>
+                                  ) : (
+                                    <div className="flex-1 text-right">
+                                      <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                                        Kapalı (Mesai Dışı)
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
                               );
                             })}
                           </div>
-                        </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                              Mesai Başlangıç
-                            </label>
-                            <input
-                              type="time"
-                              value={formData.time_condition.custom_schedule.start_time}
-                              onChange={(e) => patchCustomSchedule({ start_time: e.target.value })}
-                              className={`w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                              Mesai Bitiş
-                            </label>
-                            <input
-                              type="time"
-                              value={formData.time_condition.custom_schedule.end_time}
-                              onChange={(e) => patchCustomSchedule({ end_time: e.target.value })}
-                              className={`w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-6 pt-2 border-t border-slate-200/70 dark:border-slate-800">
-                          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(formData.time_condition.custom_schedule.lunch_enabled)}
-                              onChange={(e) => patchCustomSchedule({ lunch_enabled: e.target.checked })}
-                              className="w-4 h-4 rounded border-slate-300"
-                            />
-                            <Coffee size={13} className={text} />
-                            Öğle Arası Uygula
-                          </label>
-
-                          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(formData.time_condition.check_system_holidays)}
-                              onChange={(e) => patchTimeCondition({ check_system_holidays: e.target.checked })}
-                              className="w-4 h-4 rounded border-slate-300"
-                            />
-                            <Calendar size={13} className={text} />
-                            Sistem Resmi Tatillerini Kontrol Et
-                          </label>
-                        </div>
-
-                        {formData.time_condition.custom_schedule.lunch_enabled && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                                Öğle Arası Başlangıç
-                              </label>
+                          <div className="flex flex-wrap items-center gap-6 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                            <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
                               <input
-                                type="time"
-                                value={formData.time_condition.custom_schedule.lunch_start}
-                                onChange={(e) => patchCustomSchedule({ lunch_start: e.target.value })}
-                                className={`w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                                type="checkbox"
+                                checked={Boolean(formData.time_condition.custom_schedule.lunch_enabled)}
+                                onChange={(e) => patchCustomSchedule({ lunch_enabled: e.target.checked })}
+                                className="w-4 h-4 rounded border-slate-300"
                               />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                                Öğle Arası Bitiş
-                              </label>
+                              <Coffee size={13} className={text} />
+                              Öğle Arası Uygula
+                            </label>
+
+                            <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
                               <input
-                                type="time"
-                                value={formData.time_condition.custom_schedule.lunch_end}
-                                onChange={(e) => patchCustomSchedule({ lunch_end: e.target.value })}
-                                className={`w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                                type="checkbox"
+                                checked={Boolean(formData.time_condition.check_system_holidays)}
+                                onChange={(e) => patchTimeCondition({ check_system_holidays: e.target.checked })}
+                                className="w-4 h-4 rounded border-slate-300"
                               />
-                            </div>
+                              <Calendar size={13} className={text} />
+                              Sistem Resmi Tatillerini Kontrol Et
+                            </label>
                           </div>
-                        )}
-                      </div>
-                    )}
+
+                          {formData.time_condition.custom_schedule.lunch_enabled && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                                  Öğle Arası Başlangıç
+                                </label>
+                                <input
+                                  type="time"
+                                  value={formData.time_condition.custom_schedule.lunch_start}
+                                  onChange={(e) => patchCustomSchedule({ lunch_start: e.target.value })}
+                                  className={`w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                                  Öğle Arası Bitiş
+                                </label>
+                                <input
+                                  type="time"
+                                  value={formData.time_condition.custom_schedule.lunch_end}
+                                  onChange={(e) => patchCustomSchedule({ lunch_end: e.target.value })}
+                                  className={`w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* After-Hours Route */}
                     <TimeRouteEditor

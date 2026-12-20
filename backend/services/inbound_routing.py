@@ -234,10 +234,36 @@ def normalize_inbound_rule_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         tc_source = "system_work_hours"
 
     raw_cs = raw_tc.get("custom_schedule") if isinstance(raw_tc.get("custom_schedule"), dict) else {}
-    valid_days = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
-    cs_days = [d for d in (raw_cs.get("days") or ["Mon", "Tue", "Wed", "Thu", "Fri"]) if d in valid_days]
-    if not cs_days:
-        cs_days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+    ordered_days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    valid_days = set(ordered_days)
+    default_start = str(raw_cs.get("start_time") or "09:00").strip() or "09:00"
+    default_end = str(raw_cs.get("end_time") or "18:00").strip() or "18:00"
+    legacy_days = [d for d in (raw_cs.get("days") or ["Mon", "Tue", "Wed", "Thu", "Fri"]) if d in valid_days]
+    if not legacy_days and not isinstance(raw_cs.get("day_schedules"), dict):
+        legacy_days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+
+    raw_day_sched = raw_cs.get("day_schedules") if isinstance(raw_cs.get("day_schedules"), dict) else None
+    day_schedules: Dict[str, Dict[str, Any]] = {}
+    for d_code in ordered_days:
+        if raw_day_sched is not None and isinstance(raw_day_sched.get(d_code), dict):
+            d_raw = raw_day_sched[d_code]
+            d_enabled = bool(d_raw.get("enabled", False))
+            d_start = str(d_raw.get("start") or default_start).strip() or default_start
+            d_end = str(d_raw.get("end") or ("13:00" if d_code == "Sat" and not d_enabled else default_end)).strip() or default_end
+        else:
+            d_enabled = d_code in legacy_days
+            d_start = default_start
+            d_end = "13:00" if (d_code == "Sat" and not d_enabled) else default_end
+        day_schedules[d_code] = {
+            "enabled": d_enabled,
+            "start": d_start,
+            "end": d_end,
+        }
+
+    cs_days = [d for d in ordered_days if day_schedules[d]["enabled"]]
+    first_enabled_day = next((day_schedules[d] for d in ordered_days if day_schedules[d]["enabled"]), None)
+    synced_start = first_enabled_day["start"] if first_enabled_day else default_start
+    synced_end = first_enabled_day["end"] if first_enabled_day else default_end
 
     lunch_beh = str(raw_tc.get("lunch_behavior") or "same_as_after_hours").strip().lower()
     if lunch_beh not in ("same_as_after_hours", "separate"):
@@ -253,8 +279,9 @@ def normalize_inbound_rule_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         "check_system_holidays": raw_tc.get("check_system_holidays", True) is not False,
         "custom_schedule": {
             "days": cs_days,
-            "start_time": str(raw_cs.get("start_time") or "09:00").strip(),
-            "end_time": str(raw_cs.get("end_time") or "18:00").strip(),
+            "start_time": synced_start,
+            "end_time": synced_end,
+            "day_schedules": day_schedules,
             "lunch_enabled": bool(raw_cs.get("lunch_enabled", False)),
             "lunch_start": str(raw_cs.get("lunch_start") or "12:30").strip(),
             "lunch_end": str(raw_cs.get("lunch_end") or "13:30").strip(),
@@ -617,33 +644,44 @@ def evaluate_inbound_time_condition(
             cur_min = local_now.hour * 60 + local_now.minute
 
             cs = tc_cfg.get("custom_schedule") if isinstance(tc_cfg.get("custom_schedule"), dict) else {}
-            allowed_days = cs.get("days") if isinstance(cs.get("days"), list) and cs.get("days") else ["Mon", "Tue", "Wed", "Thu", "Fri"]
-            s_str = str(cs.get("start_time") or "09:00").strip()
-            e_str = str(cs.get("end_time") or "18:00").strip()
+            default_s = str(cs.get("start_time") or "09:00").strip() or "09:00"
+            default_e = str(cs.get("end_time") or "18:00").strip() or "18:00"
+            day_schedules = cs.get("day_schedules") if isinstance(cs.get("day_schedules"), dict) else None
+
+            if day_schedules and isinstance(day_schedules.get(cur_day), dict):
+                cur_cfg = day_schedules[cur_day]
+                is_day_open = bool(cur_cfg.get("enabled", False))
+                s_str = str(cur_cfg.get("start") or default_s).strip() or default_s
+                e_str = str(cur_cfg.get("end") or default_e).strip() or default_e
+            else:
+                allowed_days = cs.get("days") if isinstance(cs.get("days"), list) and cs.get("days") else ["Mon", "Tue", "Wed", "Thu", "Fri"]
+                is_day_open = cur_day in allowed_days
+                s_str = default_s
+                e_str = default_e
+
             s_min = _parse_hhmm_minutes(s_str, 540)
             e_min = _parse_hhmm_minutes(e_str, 1080)
 
-            if cur_day not in allowed_days:
+            if not is_day_open:
                 state = "after_hours"
-                reason = f"Özel Plan Mesai Dışı ({cur_day_tr})"
+                reason = f"Özel Plan Mesai Dışı ({cur_day_tr} Kapalı)"
             else:
-                if cs.get("lunch_enabled"):
-                    ls_str = str(cs.get("lunch_start") or "12:30").strip()
-                    le_str = str(cs.get("lunch_end") or "13:30").strip()
-                    ls_min = _parse_hhmm_minutes(ls_str, 750)
-                    le_min = _parse_hhmm_minutes(le_str, 810)
-                    if ls_min <= cur_min < le_min:
-                        state = "lunch"
-                        reason = f"Özel Plan Öğle Arası ({ls_str} - {le_str})"
-
-                if state != "lunch":
-                    in_window = (s_min <= cur_min < e_min) if s_min <= e_min else (cur_min >= s_min or cur_min < e_min)
-                    if in_window:
+                in_window = (s_min <= cur_min < e_min) if s_min <= e_min else (cur_min >= s_min or cur_min < e_min)
+                if not in_window:
+                    state = "after_hours"
+                    reason = f"Özel Plan Mesai Dışı ({cur_day_tr} {s_str} - {e_str})"
+                else:
+                    if cs.get("lunch_enabled"):
+                        ls_str = str(cs.get("lunch_start") or "12:30").strip()
+                        le_str = str(cs.get("lunch_end") or "13:30").strip()
+                        ls_min = _parse_hhmm_minutes(ls_str, 750)
+                        le_min = _parse_hhmm_minutes(le_str, 810)
+                        if ls_min <= cur_min < le_min:
+                            state = "lunch"
+                            reason = f"Özel Plan Öğle Arası ({ls_str} - {le_str})"
+                    if state != "lunch":
                         state = "open"
                         reason = f"Özel Plan Mesai İçi ({cur_day_tr} {s_str} - {e_str})"
-                    else:
-                        state = "after_hours"
-                        reason = f"Özel Plan Mesai Dışı ({cur_day_tr} {s_str} - {e_str})"
 
     if state == "open":
         return {
