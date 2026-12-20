@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Plus, Trash2, Search, Volume2, Info, X, Check, FileAudio, PlayCircle, StopCircle, Download, Play, Square, Edit2, Bot, Sparkles, Music, ShieldCheck, RotateCcw } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import LicenseQuotaModal from "../common/LicenseQuotaModal";
+import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
 import { useLicenseQuotaGuard } from "../../utils/useLicenseQuotaGuard";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
@@ -869,9 +870,11 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
               const isTtsItem = Boolean(ann.text || ann.source === "tts" || /^tts_[0-9a-f]{6,}/i.test(ann.original_filename || ""));
               const subFileLabel = !isTtsItem && ann.original_filename && ann.original_filename !== displayName ? ann.original_filename : "";
               const totalDur = durations[ann.id] || ann.duration || 0;
-              const isPlayingThis = playingId === ann.id;
-              const progressRatio = isPlayingThis && totalDur > 0 ? Math.min(1, currentTime / totalDur) : 0;
               const shortVoiceLabel = ann.voice ? String(ann.voice).split("(")[0].trim() : "";
+              const audioVer = encodeURIComponent(String(ann.updated_at || ann.created_at || "1"));
+              const audioSrc = ann.filename
+                ? `${API_BASE}/api/uploads/announcements/${ann.filename}?v=${audioVer}`
+                : "";
               const RowIcon = normType === "moh" ? Music : normType === "system" ? ShieldCheck : FileAudio;
               const typeBadgeLabel =
                 normType === "moh"
@@ -887,11 +890,11 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
                   : "Özel Anons";
 
               return (
-              <div key={ann.id} className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800/80 rounded-[24px] p-4 flex flex-col sm:flex-row sm:items-center gap-4 hover:shadow-md transition-all shadow-sm">
+              <div key={ann.id} className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl px-4 py-3.5 flex flex-col md:flex-row md:items-center gap-3.5 hover:shadow-md transition-all shadow-sm">
                 
-                <div className="flex items-center gap-4 min-w-0 sm:w-[40%] shrink-0">
-                  <div className={`w-14 h-14 rounded-[18px] ${lightBg} flex items-center justify-center shrink-0`}>
-                    <RowIcon size={25} className={text} aria-hidden="true" />
+                <div className="flex items-center gap-3.5 min-w-0 md:w-[32%] lg:w-[30%] shrink-0">
+                  <div className={`w-11 h-11 rounded-xl ${lightBg} ${text} border ${borderLight} flex items-center justify-center shrink-0`}>
+                    <RowIcon size={20} aria-hidden="true" />
                   </div>
                   <div className="flex flex-col min-w-0 pr-2">
                     <h4 className="font-bold text-[14px] text-slate-800 dark:text-white truncate" title={displayName}>
@@ -941,47 +944,30 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
                   </div>
                 </div>
                 
-                <div className="flex items-center gap-4 flex-1 min-w-0 pb-2 sm:pb-0">
-                  <button
-                    type="button"
-                    onClick={() => playAudio(ann)}
-                    aria-label={isPlayingThis ? `${displayName} durdur` : `${displayName} dinle`}
-                    className={`w-[42px] h-[42px] rounded-full flex items-center justify-center shrink-0 shadow-md transition-transform active:scale-95 cursor-pointer ${bg} text-white`}
-                    title={isPlayingThis ? "Durdur" : "Dinle"}
-                  >
-                    {isPlayingThis ? <Square size={16} fill="currentColor" /> : <Play size={18} fill="currentColor" className="ml-1" />}
-                  </button>
-                  
-                  <div className="hidden sm:flex items-center justify-between h-8 flex-1 min-w-0 mx-2" aria-hidden="true">
-                    {waveformBars.map((h, i) => {
-                      const barRatio = i / waveformBars.length;
-                      const isActiveBar = isPlayingThis && (totalDur <= 0 || barRatio <= progressRatio);
-                      return (
-                        <div 
-                          key={i} 
-                          className={`w-1 mx-[1px] rounded-full ${bg} transition-all duration-150`} 
-                          style={{ height: `${h * 10}%`, opacity: isActiveBar ? 0.9 : 0.25 }} 
-                        />
+                {/* Expanded Inline Studio Waveform Player (Web Telefon Sesli Posta ile Birebir Tasarım) */}
+                <div className="flex-1 min-w-0">
+                  <WaveformAudioPlayer
+                    variant="studio"
+                    barCount={72}
+                    showDownload={false}
+                    src={audioSrc}
+                    initialDuration={totalDur || ann.duration_formatted || 0}
+                    onDurationLoaded={(sec) => {
+                      setDurations((prev) =>
+                        prev[ann.id] === sec ? prev : { ...prev, [ann.id]: sec }
                       );
-                    })}
-                  </div>
-                  
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <span className={`text-[11px] font-bold ${text} font-mono tracking-wider opacity-90`}>
-                      {isPlayingThis
-                        ? `${formatDuration(currentTime)} / ${totalDur > 0 ? formatDuration(totalDur) : (ann.duration_formatted || "00:00")}`
-                        : (totalDur > 0 ? formatDuration(totalDur) : (ann.duration_formatted || "00:00"))}
-                    </span>
-                    <Volume2 size={16} className={`${text} opacity-80`} aria-hidden="true" />
-                  </div>
+                    }}
+                    title={displayName}
+                    className="w-full"
+                  />
                 </div>
                 
-                <div className="flex items-center gap-1 sm:border-l border-slate-100 dark:border-slate-800 sm:pl-4 shrink-0 justify-end">
+                <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap justify-end">
                   {canWrite && normType === "moh" && !ann.is_active_moh && (
                     <button
                       type="button"
                       onClick={() => handleSetActiveMoh(ann.id)}
-                      className={`px-3 py-1.5 mr-1 rounded-xl text-[11px] font-extrabold border ${borderLight} ${lightBg} ${text} hover:opacity-90 transition-all cursor-pointer flex items-center gap-1`}
+                      className={`h-9 px-3 mr-0.5 rounded-xl text-[11px] font-extrabold border ${borderLight} ${lightBg} ${text} hover:opacity-90 transition-all cursor-pointer flex items-center gap-1`}
                       title="Çağrı beklemeye alındığında bu müziği çal"
                     >
                       <Check size={13} />
@@ -991,32 +977,37 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
                   {canWrite && (
                     <button
                       type="button"
-                      onClick={() => openEditModal(ann)}
+                      onClick={() => {
+                        if (typeof window !== "undefined") {
+                          window.dispatchEvent(new CustomEvent("aida-waveform-play", { detail: { id: "ann_modal_open" } }));
+                        }
+                        openEditModal(ann);
+                      }}
                       aria-label={`${displayName} düzenle`}
-                      className={`p-2.5 text-slate-400 hover:${text} hover:${lightBg} rounded-xl transition-colors cursor-pointer`}
+                      className="h-9 w-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0 cursor-pointer"
                       title={ann.is_builtin ? "Sistem Sesini Özelleştir / Düzenle" : "Düzenle"}
                     >
-                      <Edit2 size={18} />
+                      <Edit2 size={15} />
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => handleDownload(ann)}
                     aria-label={`${displayName} indir`}
-                    className={`p-2.5 text-slate-400 hover:${text} hover:${lightBg} rounded-xl transition-colors cursor-pointer`}
+                    className="h-9 w-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0 cursor-pointer"
                     title="Ses Dosyasını İndir"
                   >
-                    <Download size={18} />
+                    <Download size={15} />
                   </button>
                   {canDelete && (!ann.is_builtin || ann.is_customized) && (
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(ann)}
                       aria-label={ann.is_builtin ? `${displayName} varsayılana sıfırla` : `${displayName} sil`}
-                      className="p-2.5 text-rose-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20 rounded-xl transition-colors cursor-pointer"
+                      className="h-9 w-9 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex items-center justify-center transition-all shrink-0 cursor-pointer"
                       title={ann.is_builtin ? "Varsayılan Sistem Sesine Sıfırla" : "Sil"}
                     >
-                      {ann.is_builtin ? <RotateCcw size={18} /> : <Trash2 size={18} />}
+                      {ann.is_builtin ? <RotateCcw size={15} /> : <Trash2 size={15} />}
                     </button>
                   )}
                 </div>
