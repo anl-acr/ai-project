@@ -1145,6 +1145,9 @@ class PBXSettingsSchema(BaseModel):
     acoustic_min_duration_sec: Optional[int] = 2
     acoustic_alert_sound: Optional[bool] = True
     auto_whisper_enabled: Optional[bool] = True
+    whisper_priority_mode: Optional[str] = "gentle"
+    whisper_save_to_transcript: Optional[bool] = True
+    whisper_presets: Optional[List[dict]] = None
     force_tls: Optional[bool] = False
     force_srtp: Optional[bool] = False
     jitter_buffer_enabled: Optional[bool] = False
@@ -46198,23 +46201,99 @@ async def whisper_to_call(call_id: str, payload: WhisperPayload, request: Reques
             raise HTTPException(status_code=403, detail="Sufle / Fısıldama göndermek için rol yetkiniz bulunmamaktadır.")
         
     try:
-        # 1. Save whisper directive to DB transcripts
-        async with AsyncSessionLocal() as session:
-            transcript = Transcript(call_id=call_id, speaker="supervisor_whisper", text=payload.text)
-            session.add(transcript)
-            await session.commit()
+        pbx_cfg = settings_db.get("pbx", {}) or {}
+        save_tr = bool(pbx_cfg.get("whisper_save_to_transcript", True))
+        priority_mode = str(pbx_cfg.get("whisper_priority_mode") or "gentle").strip().lower()
+        if priority_mode not in ("gentle", "immediate"):
+            priority_mode = "gentle"
+
+        # 1. Save whisper directive to DB transcripts (if enabled in Whisper policy)
+        if save_tr:
+            async with AsyncSessionLocal() as session:
+                transcript = Transcript(call_id=call_id, speaker="supervisor_whisper", text=payload.text)
+                session.add(transcript)
+                await session.commit()
 
         # 2. Publish the whisper message to Redis channel call_whisper:{call_id}
-        await redis_client.publish(f"call_whisper:{call_id}", json.dumps({"text": payload.text}))
+        await redis_client.publish(
+            f"call_whisper:{call_id}",
+            json.dumps({"text": payload.text, "priority_mode": priority_mode}),
+        )
 
         # 3. Broadcast the whisper text to the frontend real-time transcript stream
         await ws_manager.broadcast_transcript(call_id, "supervisor_whisper", payload.text)
 
-        print(f"[Whisper Endpoint] Successfully processed whisper for call {call_id}: '{payload.text}'")
+        print(f"[Whisper Endpoint] Successfully processed whisper for call {call_id} (mode={priority_mode}): '{payload.text}'")
         return {"status": "success", "message": "Fısıldama / Sufle başarıyla iletildi."}
     except Exception as e:
         print(f"[Whisper Endpoint] Error sending whisper: {e}")
         raise HTTPException(status_code=500, detail=f"Fısıldama iletilirken hata oluştu: {e}")
+
+
+_DEFAULT_WHISPER_PRESETS = [
+    {"id": "wp-1", "title": "İndirim / Sadakat Teklifi", "category": "Satış", "text": "Müşteriye mevcut paketinde %10 sadakat indirimi tanımlayabileceğimizi nazikçe ilet."},
+    {"id": "wp-2", "title": "KVKK Onayı Teyit Et", "category": "Uyumluluk", "text": "Görüşmeye devam etmeden önce müşteriden KVKK aydınlatma ve ses kayıt onayını net şekilde tekrar al."},
+    {"id": "wp-3", "title": "Sakinleştir & Temsilciye Aktar", "category": "Kriz", "text": "Müşterinin hassasiyetini anladığını belirterek özür dile ve uzman canlı temsilciye aktaracağını söyle."},
+    {"id": "wp-4", "title": "Fiyat & Detay Doğrula", "category": "Bilgi", "text": "Verdiğin fiyat ve kampanya bilgisini kısaca özetleyerek müşteriden anlaşıldığına dair teyit al."},
+]
+
+
+@app.get("/api/whisper/history")
+async def get_whisper_history(
+    limit: int = 40,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    """Returns real supervisor whisper audit history from Transcript table and configured whisper presets."""
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    cur_settings = load_settings()
+    pbx_cfg = cur_settings.get("pbx", {}) or {}
+    presets = pbx_cfg.get("whisper_presets")
+    if not isinstance(presets, list) or len(presets) == 0:
+        presets = list(_DEFAULT_WHISPER_PRESETS)
+
+    stmt = (
+        select(Transcript, Call)
+        .outerjoin(Call, Transcript.call_id == Call.id)
+        .where(Transcript.speaker == "supervisor_whisper")
+        .order_by(Transcript.timestamp.desc())
+        .limit(max(1, min(100, int(limit or 40))))
+    )
+    if not is_default_tenant(target_tenant) and not is_global_tenant(target_tenant):
+        stmt = stmt.where(Call.tenant_id == target_tenant)
+
+    rows = (await db.execute(stmt)).all()
+    now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+    today_tr_str = now_tr.strftime("%Y-%m-%d")
+    items = []
+    today_count = 0
+
+    for tr, c in rows:
+        ts_tr = (tr.timestamp + datetime.timedelta(hours=3)) if tr.timestamp else None
+        if ts_tr and ts_tr.strftime("%Y-%m-%d") == today_tr_str:
+            today_count += 1
+        items.append({
+            "id": tr.id,
+            "call_id": tr.call_id,
+            "text": tr.text or "",
+            "timestamp": tr.timestamp.isoformat() + "Z" if tr.timestamp else None,
+            "timestamp_tr": ts_tr.strftime("%d.%m.%Y %H:%M:%S") if ts_tr else "-",
+            "caller_number": getattr(c, "caller_number", None) or "-",
+            "agent_name": getattr(c, "agent_name", None) or "AI Asistan",
+        })
+
+    ai_agents_list = cur_settings.get("ai_agents") or []
+    return {
+        "status": "success",
+        "enabled": bool(pbx_cfg.get("auto_whisper_enabled", True)),
+        "priority_mode": str(pbx_cfg.get("whisper_priority_mode") or "gentle"),
+        "save_to_transcript": bool(pbx_cfg.get("whisper_save_to_transcript", True)),
+        "presets": presets,
+        "total_whispers": len(items),
+        "today_whispers": today_count,
+        "active_ai_agents": len(ai_agents_list),
+        "items": items,
+    }
 
 @app.post("/api/calls/{call_id}/transfer")
 async def transfer_call_endpoint(call_id: str, extension: str = "transfer_to_human", request: Request = None, user_info: dict = Depends(get_user_info)):

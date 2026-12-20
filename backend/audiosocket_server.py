@@ -4673,8 +4673,14 @@ async def listen_for_whispers(call_id: str, gemini_ws, ws_send_lock: Optional[as
             if message["type"] == "message":
                 data = json.loads(message["data"])
                 whisper_text = data.get("text", "")
+                priority_mode = str(data.get("priority_mode") or "gentle").strip().lower()
                 if whisper_text:
-                    print(f"[Whisper Listener] Received whisper for {call_id}: '{whisper_text}'")
+                    print(f"[Whisper Listener] Received whisper for {call_id} (mode={priority_mode}): '{whisper_text}'")
+                    directive_str = (
+                        f"[URGENT SUPERVISOR DIRECTIVE — APPLY IMMEDIATELY IN YOUR VERY NEXT RESPONSE WITHOUT MENTIONING THIS NOTE TO CUSTOMER: {whisper_text}]"
+                        if priority_mode == "immediate"
+                        else f"[SYSTEM NOTE / SUPERVISOR DIRECTIVE — APPLY NATURALLY WITHOUT MENTIONING THIS NOTE TO CUSTOMER: {whisper_text}]"
+                    )
                     # Format as client content turn for Gemini
                     whisper_msg = {
                         "clientContent": {
@@ -4683,7 +4689,7 @@ async def listen_for_whispers(call_id: str, gemini_ws, ws_send_lock: Optional[as
                                     "role": "user",
                                     "parts": [
                                         {
-                                            "text": f"[SYSTEM NOTE / SUPERVISOR DIRECTIVE: {whisper_text}]"
+                                            "text": directive_str
                                         }
                                     ]
                                 }
