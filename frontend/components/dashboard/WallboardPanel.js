@@ -187,6 +187,7 @@ export const DEFAULT_MAIN_WIDGETS = [
 export const DEFAULT_THRESHOLDS = {
   maxQueueWaiters: 3,
   minServiceLevel: 80,
+  serviceLevelSeconds: 20,
   maxCallDurationSec: 300,
   maxBreakDurationSec: 900
 };
@@ -489,7 +490,9 @@ export function normalizeWallboardLayout(saved) {
         .map((c) => ({ id: String(c.id), enabled: c.enabled !== false }));
     }
     if (saved.thresholds && typeof saved.thresholds === "object") {
-      thresholds = { ...DEFAULT_THRESHOLDS, ...saved.thresholds };
+      const mergedThr = { ...DEFAULT_THRESHOLDS, ...saved.thresholds };
+      mergedThr.serviceLevelSeconds = Math.min(300, Math.max(5, Number(mergedThr.serviceLevelSeconds) || 20));
+      thresholds = mergedThr;
     }
     if (saved.statusColors && typeof saved.statusColors === "object") {
       statusColors = {
@@ -532,7 +535,7 @@ export function WallboardStudioSettings({
   draftLayout = null,
   onDraftLayoutChange = null
 }) {
-  const { bg, hover, text, lightBg, borderLight } = useTheme();
+  const { bg, hover, text, border, lightBg, borderLight } = useTheme();
   const effectiveUid = String(
     currentUser?.id ||
       currentUserId ||
@@ -1320,61 +1323,135 @@ export function WallboardStudioSettings({
 
       {/* Tab 2: KPI Cards Selection & Ordering */}
       {customizerTab === "cards" && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-          {kpiCards.map((c, idx) => (
-            <div
-              key={c.id}
-              draggable
-              onDragStart={() => setDraggedKpiIndex(idx)}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={() => handleKpiDrop(idx)}
-              className={`p-3 rounded-2xl border flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
-                c.enabled
-                  ? "bg-slate-50/80 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800"
-                  : "bg-slate-50/30 dark:bg-slate-950/20 border-slate-200/40 dark:border-slate-800/40 opacity-60"
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <GripVertical size={14} className="text-slate-400 shrink-0" />
-                <div className="truncate">
-                  <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">{c.label}</p>
-                  <p className="text-[9px] font-bold text-slate-400 uppercase">{c.unit}</p>
-                </div>
-              </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 items-start">
+          {kpiCards.map((c, idx) => {
+            const isSlCard = c.id === "service_level";
+            const currentSlSec = Math.min(300, Math.max(5, Number(thresholds?.serviceLevelSeconds) || 20));
+            const updateSlSec = (rawVal) => {
+              const clamped = Math.min(300, Math.max(5, parseInt(rawVal, 10) || 20));
+              const next = { ...thresholds, serviceLevelSeconds: clamped };
+              setThresholds(next);
+              syncLayout({ thresholds: next });
+            };
+            return (
+              <div
+                key={c.id}
+                draggable
+                onDragStart={() => setDraggedKpiIndex(idx)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => handleKpiDrop(idx)}
+                className={`p-3 rounded-2xl border flex flex-col gap-2.5 cursor-grab active:cursor-grabbing ${
+                  c.enabled
+                    ? "bg-slate-50/80 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800"
+                    : "bg-slate-50/30 dark:bg-slate-950/20 border-slate-200/40 dark:border-slate-800/40 opacity-60"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <GripVertical size={14} className="text-slate-400 shrink-0" />
+                    <div className="truncate">
+                      <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">{c.label}</p>
+                      <p className="text-[9px] font-bold text-slate-400 uppercase">
+                        {isSlCard ? `SL ${currentSlSec} SN • %` : c.unit}
+                      </p>
+                    </div>
+                  </div>
 
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  disabled={idx === 0}
-                  onClick={() => moveKpiCard(idx, -1)}
-                  className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 disabled:opacity-30"
-                  title="Sola Taşı"
-                >
-                  <ArrowLeft size={11} />
-                </button>
-                <button
-                  type="button"
-                  disabled={idx === kpiCards.length - 1}
-                  onClick={() => moveKpiCard(idx, 1)}
-                  className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 disabled:opacity-30"
-                  title="Sağa Taşı"
-                >
-                  <ArrowRight size={11} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleKpiCard(c.id)}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
-                    c.enabled
-                      ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
-                      : "bg-slate-200 dark:bg-slate-800 text-slate-500"
-                  }`}
-                >
-                  {c.enabled ? "Açık" : "Gizli"}
-                </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => moveKpiCard(idx, -1)}
+                      className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 disabled:opacity-30 cursor-pointer"
+                      title="Sola Taşı"
+                    >
+                      <ArrowLeft size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === kpiCards.length - 1}
+                      onClick={() => moveKpiCard(idx, 1)}
+                      className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 disabled:opacity-30 cursor-pointer"
+                      title="Sağa Taşı"
+                    >
+                      <ArrowRight size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleKpiCard(c.id)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+                        c.enabled
+                          ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
+                          : "bg-slate-200 dark:bg-slate-800 text-slate-500"
+                      }`}
+                    >
+                      {c.enabled ? "Açık" : "Gizli"}
+                    </button>
+                  </div>
+                </div>
+
+                {isSlCard && c.enabled && (
+                  <div
+                    draggable={false}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
+                    className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2 cursor-default"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                        SL Hedef Süresi (5–300 sn)
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min="5"
+                          max="300"
+                          value={thresholds?.serviceLevelSeconds ?? 20}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === "") {
+                              setThresholds((prev) => ({ ...prev, serviceLevelSeconds: "" }));
+                              return;
+                            }
+                            const num = parseInt(raw, 10);
+                            if (!Number.isNaN(num)) {
+                              const next = { ...thresholds, serviceLevelSeconds: num };
+                              setThresholds(next);
+                              if (num >= 5 && num <= 300) {
+                                syncLayout({ thresholds: next });
+                              }
+                            }
+                          }}
+                          onBlur={(e) => updateSlSec(e.target.value)}
+                          className="w-16 px-2 py-1 text-center text-[11px] font-mono font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-white focus:outline-none focus:border-primary"
+                        />
+                        <span className="text-[10px] font-bold text-slate-400">sn</span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {[10, 15, 20, 30, 60, 120].map((sec) => {
+                        const isSel = currentSlSec === sec;
+                        return (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() => updateSlSec(sec)}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                              isSel
+                                ? `${bg} text-white ${border} shadow-2xs`
+                                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-primary"
+                            }`}
+                          >
+                            SL {sec}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -1547,6 +1624,37 @@ export function WallboardStudioSettings({
                         value={thresholds.minServiceLevel}
                         onChange={(e) => {
                           const next = { ...thresholds, minServiceLevel: Math.max(1, Number(e.target.value) || 80) };
+                          setThresholds(next);
+                          syncLayout({ thresholds: next });
+                        }}
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                        SL Hedef Süresi (5–300 Sn)
+                      </label>
+                      <input
+                        type="number"
+                        min="5"
+                        max="300"
+                        value={thresholds.serviceLevelSeconds ?? 20}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === "") {
+                            setThresholds((prev) => ({ ...prev, serviceLevelSeconds: "" }));
+                            return;
+                          }
+                          const num = parseInt(raw, 10);
+                          if (!Number.isNaN(num)) {
+                            const next = { ...thresholds, serviceLevelSeconds: num };
+                            setThresholds(next);
+                            if (num >= 5 && num <= 300) syncLayout({ thresholds: next });
+                          }
+                        }}
+                        onBlur={(e) => {
+                          const clamped = Math.min(300, Math.max(5, parseInt(e.target.value, 10) || 20));
+                          const next = { ...thresholds, serviceLevelSeconds: clamped };
                           setThresholds(next);
                           syncLayout({ thresholds: next });
                         }}
@@ -1729,7 +1837,7 @@ export function WallboardStudioSettings({
 }
 
 export default function WallboardPanel({ backendHost = "localhost:8000", currentUser: propCurrentUser = null }) {
-  const { bg, hover, text, lightBg, borderLight } = useTheme();
+  const { bg, hover, text, border, lightBg, borderLight } = useTheme();
   const [authorized, setAuthorized] = useState(true);
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
@@ -2119,11 +2227,13 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
     return () => clearInterval(interval);
   }, []);
 
+  const effectiveSlSeconds = Math.min(300, Math.max(5, Number(thresholds?.serviceLevelSeconds) || 20));
+
   useEffect(() => {
     const fetchWallboardData = async () => {
       try {
         const [wbRes, agentsRes] = await Promise.all([
-          fetch(`${API_BASE}/api/reports/wallboard`, { cache: "no-store" }),
+          fetch(`${API_BASE}/api/reports/wallboard?sl_seconds=${effectiveSlSeconds}`, { cache: "no-store" }),
           fetch(`${API_BASE}/api/reports/agents`, { cache: "no-store" })
         ]);
 
@@ -2151,7 +2261,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
     fetchWallboardData();
     const interval = setInterval(fetchWallboardData, 2000);
     return () => clearInterval(interval);
-  }, []);
+  }, [effectiveSlSeconds]);
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -2429,14 +2539,15 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
         };
       case "service_level":
         return {
-          title: "SERVİS SEVİYESİ",
+          title: `SERVİS SEVİYESİ (SL ${effectiveSlSeconds})`,
           value: `${serviceLevel}%`,
-          badge: `${avgHoldTime}s`,
+          unit: `≤ ${effectiveSlSeconds} sn`,
+          badge: `Ort. ${avgHoldTime}s`,
           icon: <Clock size={14} />,
           iconClass: "bg-amber-50 dark:bg-amber-950/20 text-amber-500",
           barClass: "from-amber-500 to-orange-500",
           alarm: isSlAlarm,
-          alarmText: `SL < %${thresholds.minServiceLevel}`
+          alarmText: `SL${effectiveSlSeconds} < %${thresholds.minServiceLevel}`
         };
       case "available_agents":
         return {

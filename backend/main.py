@@ -46297,12 +46297,19 @@ async def get_system_stats():
     }
 
 @app.get("/api/reports/wallboard")
-async def get_wallboard_stats(user_info: dict = Depends(get_user_info)):
+async def get_wallboard_stats(
+    sl_seconds: Optional[int] = 20,
+    user_info: dict = Depends(get_user_info)
+):
     from backend.database.models import Call
     from backend.services.ami_manager import active_channels
     import datetime
 
     target_tenant = user_info.get("tenant_id") or "tenant-default"
+    try:
+        sl_target_sec = min(300, max(5, int(sl_seconds if sl_seconds is not None else 20)))
+    except (ValueError, TypeError):
+        sl_target_sec = 20
 
     def _with_call_tenant(stmt):
         if is_global_tenant(target_tenant):
@@ -46370,31 +46377,40 @@ async def get_wallboard_stats(user_info: dict = Depends(get_user_info)):
                     continue
             missed_calls_count += 1
 
-        # Service Level (percentage of answered calls out of net non-short-abandoned today calls)
-        net_today_calls = max(0, total_today_calls - short_abandoned_count)
-        if net_today_calls > 0:
-            service_level = (ai_resolved_count / net_today_calls) * 100.0
-        else:
-            service_level = 100.0
-
-        # Average Hold / Duration for completed calls today
+        # Answered / Completed calls today (for SL X seconds & average duration)
         completed_calls_stmt = _with_call_tenant(
             select(Call).where(
                 Call.start_time >= today_start_utc,
-                Call.status == "completed"
+                Call.status.in_(["completed", "transferred"])
             )
         )
         comp_res = await session.execute(completed_calls_stmt)
         completed_calls = comp_res.scalars().all()
 
-        if completed_calls:
-            durations = [
-                _resolve_authoritative_talk_seconds(c)
-                for c in completed_calls if c.end_time and c.start_time
-            ]
-            avg_hold_time = round(sum(durations) / len(durations)) if durations else 0
+        answered_within_sl = 0
+        durations = []
+        for c in completed_calls:
+            talk_sec = _resolve_authoritative_talk_seconds(c) if (c.end_time and c.start_time) else 0
+            if c.end_time and c.start_time:
+                durations.append(talk_sec)
+            if c.answered_at and c.start_time:
+                wait_sec = max(0, int((c.answered_at - c.start_time).total_seconds()))
+            elif c.end_time and c.start_time:
+                wall_sec = max(0, int((c.end_time - c.start_time).total_seconds()))
+                wait_sec = max(0, wall_sec - talk_sec)
+            else:
+                wait_sec = 0
+            if wait_sec <= sl_target_sec:
+                answered_within_sl += 1
+
+        # Service Level (SL X sn): percentage of net today calls answered within sl_target_sec
+        net_today_calls = max(0, total_today_calls - short_abandoned_count)
+        if net_today_calls > 0:
+            service_level = min(100.0, (answered_within_sl / net_today_calls) * 100.0)
         else:
-            avg_hold_time = 0
+            service_level = 100.0
+
+        avg_hold_time = round(sum(durations) / len(durations)) if durations else 0
 
         # Active Calls Count (strictly scoped to tenant for secondary tenants)
         active_calls_stmt = _with_call_tenant(select(func.count(Call.id)).where(Call.status.in_(["in_progress", "ongoing"])))
@@ -46433,6 +46449,9 @@ async def get_wallboard_stats(user_info: dict = Depends(get_user_info)):
             "totalTodayCalls": total_today_calls,
             "avgHoldTime": avg_hold_time,
             "serviceLevel": round(service_level, 1),
+            "serviceLevelSeconds": sl_target_sec,
+            "answeredWithinSl": answered_within_sl,
+            "netTodayCalls": net_today_calls,
             "recentLogs": recent_logs
         }
 
