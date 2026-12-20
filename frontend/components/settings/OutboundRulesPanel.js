@@ -1205,47 +1205,6 @@ export default function OutboundRulesPanel({ backendHost }) {
                     />
                   </div>
                 </div>
-
-                {/* CallerID Eşleşmesi & Numara Formatı (Transit / Çoklu Hat Seçimi) */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-4 rounded-xl bg-emerald-50/40 dark:bg-emerald-950/15 border border-emerald-200/70 dark:border-emerald-900/40">
-                  <div className="md:col-span-2">
-                    <label htmlFor="outbound-rule-cid-patterns" className="block text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-1.5">
-                      Arayan Numara (CallerID / DID) Eşleşmesi (Opsiyonel — Transit & Hat Seçimi)
-                    </label>
-                    <input
-                      id="outbound-rule-cid-patterns"
-                      type="text"
-                      name="caller_id_patterns_text"
-                      value={formData.caller_id_patterns_text}
-                      onChange={handleChange}
-                      autoCorrect="off"
-                      spellCheck={false}
-                      placeholder="Örn: 02121112233, 02121112234 veya 0212555. (Boş = Tüm Arayanlar)"
-                      className={`w-full text-sm font-mono px-4 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white transition-all`}
-                    />
-                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                      Diğer santralden gelen dış aramalarda <code className="font-mono">From/PAI</code> içinde bu numaralarla eşleşen çağrılar (0212 / 90212 / +90212 otomatik eşlenir) doğrudan bu kuralın dış hattından çıkarılır. Önek (Prefix) kullanmak için arama düzenine <code className="font-mono">91.</code> yazıp <code className="font-mono">Çıkar: 2</code> verebilirsiniz.
-                    </p>
-                  </div>
-                  <div>
-                    <label htmlFor="outbound-rule-num-fmt" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                      Operatöre Giden Numara Formatı
-                    </label>
-                    <select
-                      id="outbound-rule-num-fmt"
-                      name="number_format_mode"
-                      value={formData.number_format_mode || "auto"}
-                      onChange={handleChange}
-                      className={`w-full text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white transition-all`}
-                    >
-                      <option value="auto">Otomatik (90... E.164)</option>
-                      <option value="passthrough">Aynen İlet (Değiştirme)</option>
-                    </select>
-                    <p className="text-[10px] text-slate-400 mt-1">
-                      Operatör <code className="font-mono">0532...</code> bekliyorsa <strong>Aynen İlet</strong> seçin.
-                    </p>
-                  </div>
-                </div>
               </div>
 
               {/* Arama Düzeni Section */}
@@ -1658,6 +1617,47 @@ export default function OutboundRulesPanel({ backendHost }) {
                       )}
                     </div>
                   )}
+                </div>
+              </div>
+
+              {/* CallerID Eşleşmesi & Numara Formatı (Transit / Çoklu Hat Seçimi) */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-4 rounded-xl bg-emerald-50/40 dark:bg-emerald-950/15 border border-emerald-200/70 dark:border-emerald-900/40">
+                <div className="md:col-span-2">
+                  <label htmlFor="outbound-rule-cid-patterns" className="block text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-1.5">
+                    Arayan Numara (CallerID / DID) Eşleşmesi (Opsiyonel — Transit & Hat Seçimi)
+                  </label>
+                  <input
+                    id="outbound-rule-cid-patterns"
+                    type="text"
+                    name="caller_id_patterns_text"
+                    value={formData.caller_id_patterns_text}
+                    onChange={handleChange}
+                    autoCorrect="off"
+                    spellCheck={false}
+                    placeholder="Örn: 02121112233, 02121112234 veya 0212555. (Boş = Tüm Arayanlar)"
+                    className={`w-full text-sm font-mono px-4 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white transition-all`}
+                  />
+                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                    Diğer santralden gelen dış aramalarda <code className="font-mono">From/PAI</code> içinde bu numaralarla eşleşen çağrılar (0212 / 90212 / +90212 otomatik eşlenir) doğrudan bu kuralın dış hattından çıkarılır. Önek (Prefix) kullanmak için arama düzenine <code className="font-mono">91.</code> yazıp <code className="font-mono">Çıkar: 2</code> verebilirsiniz.
+                  </p>
+                </div>
+                <div>
+                  <label htmlFor="outbound-rule-num-fmt" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Operatöre Giden Numara Formatı
+                  </label>
+                  <select
+                    id="outbound-rule-num-fmt"
+                    name="number_format_mode"
+                    value={formData.number_format_mode || "auto"}
+                    onChange={handleChange}
+                    className={`w-full text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white transition-all`}
+                  >
+                    <option value="auto">Otomatik (90... E.164)</option>
+                    <option value="passthrough">Aynen İlet (Değiştirme)</option>
+                  </select>
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Operatör <code className="font-mono">0532...</code> bekliyorsa <strong>Aynen İlet</strong> seçin.
+                  </p>
                 </div>
               </div>
 
