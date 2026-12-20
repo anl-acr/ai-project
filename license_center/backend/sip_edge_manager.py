@@ -170,6 +170,19 @@ def _persist_wg0_and_kamailio_sync(active_peers: List[Dict[str, str]]):
     Persists all active PBX peers to /etc/wireguard/wg0.conf (preserving Hub [Interface] section)
     and updates /etc/kamailio/nornia_routes.map followed by zero-downtime `kamcmd htable.reload nornia_routes`.
     """
+    # Keep Hub SIP Logger's WireGuard IP -> subdomain mapping live
+    try:
+        from license_center.backend.hub_sip_logger import hub_sip_logger
+        wg_map = {
+            str(p.get("wg_tunnel_ip") or "").strip(): str(p.get("subdomain") or "").strip().lower()
+            for p in (active_peers or [])
+            if p.get("wg_tunnel_ip") and p.get("subdomain")
+        }
+        if wg_map:
+            hub_sip_logger.update_wg_peer_map(wg_map)
+    except Exception:
+        pass
+
     # 1. Persist WireGuard wg0.conf if Hub private key exists
     if os.path.isfile(WG_HUB_PRIVKEY_PATH) and os.path.isdir(os.path.dirname(WG_CONF_PATH)):
         try:

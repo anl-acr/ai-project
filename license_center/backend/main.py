@@ -558,6 +558,13 @@ async def on_startup():
     except Exception as e_hh:
         print(f"[AIDA License Master] Hub health monitor startup warning: {e_hh}")
 
+    # Start Centralized Hub SIP & Call Logger (WSS /ras-sip-ws + passive SIP Edge sniffer)
+    try:
+        from license_center.backend.hub_sip_logger import hub_sip_logger
+        hub_sip_logger.start()
+    except Exception as e_hsl:
+        print(f"[AIDA License Master] Hub SIP logger startup warning: {e_hsl}")
+
     # Start Central Multi-Tenant Cisco TFTP Provisioning Proxy (UDP 69, MAC -> Customer PBX Tunnel)
     try:
         from backend.services.tftp_prov_server import start_tftp_provisioning_server
@@ -1650,6 +1657,78 @@ async def get_hub_health_endpoint(probe: int = 0):
     """Returns live Hub server resources (CPU/RAM/Disk/Rx-Tx/Uptime), Hub outbound jitter, and per-PBX tunnel jitter ranking."""
     from license_center.backend.hub_health_service import get_hub_health_payload
     return await get_hub_health_payload(force_probe=bool(probe))
+
+
+@app.get("/api/v1/hub/sip-logs/stats")
+async def get_hub_sip_logs_stats():
+    """Returns live statistics for Hub SIP & Call Logger (WSS + SIP Edge)."""
+    from license_center.backend.hub_sip_logger import hub_sip_logger
+    return hub_sip_logger.get_stats()
+
+
+@app.get("/api/v1/hub/sip-logs/calls")
+async def list_hub_sip_log_calls(
+    subdomain: str = "",
+    channel: str = "all",
+    method: str = "all",
+    only_errors: int = 0,
+    search: str = "",
+    date: str = "live",
+    limit: int = 200,
+):
+    """Lists SIP sessions & calls flowing through the Hub tunnel (live memory or daily JSONL archive)."""
+    from license_center.backend.hub_sip_logger import hub_sip_logger
+    return hub_sip_logger.list_calls(
+        subdomain=subdomain,
+        channel=channel,
+        method=method,
+        only_errors=bool(only_errors),
+        search=search,
+        date=date,
+        limit=max(1, min(int(limit or 200), 1000)),
+    )
+
+
+@app.get("/api/v1/hub/sip-logs/call")
+async def get_hub_sip_log_call_detail(call_id: str):
+    """Returns chronological SIP packets (ladder flow + raw headers/SDP) for a single Call-ID."""
+    from license_center.backend.hub_sip_logger import hub_sip_logger
+    detail = hub_sip_logger.get_call_detail(call_id)
+    if not detail:
+        raise HTTPException(status_code=404, detail="Bu Call-ID canlı bellek tamponunda bulunamadı.")
+    return detail
+
+
+@app.get("/api/v1/hub/sip-logs/pcap")
+async def download_hub_sip_log_pcap(call_id: str):
+    """Downloads Wireshark & sngrep compatible .pcap file for the given Call-ID."""
+    from fastapi.responses import Response
+    from license_center.backend.hub_sip_logger import hub_sip_logger
+    pcap_bytes = hub_sip_logger.generate_pcap_bytes(call_id)
+    if not pcap_bytes:
+        raise HTTPException(status_code=404, detail="PCAP oluşturulamadı: Call-ID bulunamadı.")
+    safe_cid = re.sub(r"[^a-zA-Z0-9_\-]", "_", str(call_id or "sip"))[:48]
+    return Response(
+        content=pcap_bytes,
+        media_type="application/vnd.tcpdump.pcap",
+        headers={"Content-Disposition": f'attachment; filename="hub_sip_{safe_cid}.pcap"'},
+    )
+
+
+@app.post("/api/v1/hub/sip-logs/clear")
+async def clear_hub_sip_logs_memory():
+    """Clears the in-memory Hub SIP session ring buffer (disk archives are preserved)."""
+    from license_center.backend.hub_sip_logger import hub_sip_logger
+    cleared = hub_sip_logger.clear_memory()
+    return {"success": True, "cleared_sessions": cleared}
+
+
+@app.post("/api/v1/hub/sip-logs/toggle")
+async def toggle_hub_sip_logs(payload: Dict[str, Any] = Body(...)):
+    """Enables or pauses live Hub SIP packet capture."""
+    from license_center.backend.hub_sip_logger import hub_sip_logger
+    hub_sip_logger.enabled = bool(payload.get("enabled", True))
+    return {"success": True, "enabled": hub_sip_logger.enabled}
 
 
 @app.get("/api/v1/security/sip-edge/status")

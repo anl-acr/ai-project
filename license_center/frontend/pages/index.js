@@ -58,6 +58,7 @@ import ReleaseCenterModal from "../components/ReleaseCenterModal";
 import AccountSettingsModal, { getUserInitials } from "../components/AccountSettingsModal";
 import PackageTemplatesModal from "../components/PackageTemplatesModal";
 import HubHealthStrip from "../components/HubHealthStrip";
+import HubSipLogsModal from "../components/HubSipLogsModal";
 import {
   STT_PROVIDER_LIST,
   TTS_PROVIDER_LIST,
@@ -187,6 +188,8 @@ export default function MasterDashboard() {
   const [showBulkOtaModal, setShowBulkOtaModal] = useState(false);
   const [bulkOtaLoading, setBulkOtaLoading] = useState(false);
   const [bulkOtaFeedback, setBulkOtaFeedback] = useState(null);
+  const [showHubSipLogsModal, setShowHubSipLogsModal] = useState(false);
+  const [hubSipLogsSubdomain, setHubSipLogsSubdomain] = useState("");
 
   const toggleSelectClient = (cid) => {
     setSelectedClientIds((prev) =>
@@ -1558,6 +1561,18 @@ export default function MasterDashboard() {
           </button>
 
           <button
+            onClick={() => {
+              setHubSipLogsSubdomain("");
+              setShowHubSipLogsModal(true);
+            }}
+            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer shadow-xs dark:shadow-none whitespace-nowrap"
+            title="Tünel Üzerinden Geçen Canlı SIP & Çağrı Logları (Hub sngrep + PCAP)"
+          >
+            <Activity size={14} className="text-sky-600 dark:text-sky-400" />
+            <span className="hidden lg:inline">SIP Logları</span>
+          </button>
+
+          <button
             onClick={() => setShowAuditLogsModal(true)}
             className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer shadow-xs dark:shadow-none whitespace-nowrap"
             title="Sistem İşlem Logları"
@@ -2298,6 +2313,18 @@ export default function MasterDashboard() {
                                 >
                                   <Power size={10} />
                                   <span>{togglingSshId === client.id ? "..." : client.remote_ssh_enabled !== false ? "SSH Açık" : "SSH Kapalı"}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setHubSipLogsSubdomain(String(client.connect_subdomain || "").toLowerCase());
+                                    setShowHubSipLogsModal(true);
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-sky-500/10 hover:bg-sky-600 text-sky-700 dark:text-sky-300 hover:text-white border border-sky-500/25 text-[10px] font-extrabold flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
+                                  title={`${client.connect_subdomain}.nornia.com.tr için canlı SIP & çağrı paket loglarını aç`}
+                                >
+                                  <Activity size={10} />
+                                  <span>SIP Log</span>
                                 </button>
                                 <button
                                   type="button"
@@ -5388,6 +5415,14 @@ export default function MasterDashboard() {
           </div>
         </div>
       )}
+
+      {/* HUB SIP & CALL LOGS MODAL (WSS + SIP EDGE + PCAP) */}
+      <HubSipLogsModal
+        isOpen={showHubSipLogsModal}
+        onClose={() => setShowHubSipLogsModal(false)}
+        initialSubdomain={hubSipLogsSubdomain}
+        knownSubdomains={clients.map((c) => c.connect_subdomain).filter(Boolean)}
+      />
 
       {/* PERSONAL ACCOUNT SETTINGS MODAL (PASSWORD & 2FA) */}
       <AccountSettingsModal

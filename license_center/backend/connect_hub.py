@@ -42,6 +42,7 @@ class ConnectedPBXSession:
         self.last_seen_at = time.time()
         self.pending_http: Dict[str, asyncio.Future] = {}
         self.ws_streams: Dict[str, WebSocket] = {}
+        self.ws_stream_meta: Dict[str, Dict[str, Any]] = {}
         self.ws_open_waiters: Dict[str, asyncio.Future] = {}
         self.tcp_streams: Dict[str, WebSocket] = {}
         self.tcp_raw_writers: Dict[str, asyncio.StreamWriter] = {}
@@ -1287,9 +1288,39 @@ async def pbx_ras_tunnel_endpoint(websocket: WebSocket):
                 if ext_ws and ext_ws.client_state == WebSocketState.CONNECTED:
                     try:
                         if msg.get("is_binary"):
-                            await ext_ws.send_bytes(base64.b64decode(msg.get("data") or ""))
+                            raw_b = base64.b64decode(msg.get("data") or "")
+                            await ext_ws.send_bytes(raw_b)
+                            s_meta = session.ws_stream_meta.get(stream_id)
+                            if s_meta and s_meta.get("is_sip") and raw_b:
+                                try:
+                                    from license_center.backend.hub_sip_logger import hub_sip_logger
+                                    hub_sip_logger.ingest_wss_frame(
+                                        subdomain=session.subdomain,
+                                        raw_text=raw_b.decode("utf-8", errors="ignore"),
+                                        direction="pbx_to_client",
+                                        client_ip=s_meta.get("client_ip") or "",
+                                        pbx_ip=session.wg_tunnel_ip or session.client_ip or "10.200.0.2",
+                                        stream_id=stream_id,
+                                    )
+                                except Exception:
+                                    pass
                         else:
-                            await ext_ws.send_text(str(msg.get("data") or ""))
+                            txt_d = str(msg.get("data") or "")
+                            await ext_ws.send_text(txt_d)
+                            s_meta = session.ws_stream_meta.get(stream_id)
+                            if s_meta and s_meta.get("is_sip") and txt_d:
+                                try:
+                                    from license_center.backend.hub_sip_logger import hub_sip_logger
+                                    hub_sip_logger.ingest_wss_frame(
+                                        subdomain=session.subdomain,
+                                        raw_text=txt_d,
+                                        direction="pbx_to_client",
+                                        client_ip=s_meta.get("client_ip") or "",
+                                        pbx_ip=session.wg_tunnel_ip or session.client_ip or "10.200.0.2",
+                                        stream_id=stream_id,
+                                    )
+                                except Exception:
+                                    pass
                     except Exception:
                         pass
 
@@ -1298,6 +1329,7 @@ async def pbx_ras_tunnel_endpoint(websocket: WebSocket):
                 w_fut = session.ws_open_waiters.pop(stream_id, None)
                 if w_fut and not w_fut.done():
                     w_fut.set_result(False)
+                session.ws_stream_meta.pop(stream_id, None)
                 ext_ws = session.ws_streams.pop(stream_id, None)
                 if ext_ws:
                     try:
@@ -1374,7 +1406,14 @@ async def relay_client_websocket_to_pbx(websocket: WebSocket):
         await websocket.accept()
 
     stream_id = f"ws-{uuid.uuid4().hex[:12]}"
+    ext_client_ip = (
+        websocket.headers.get("x-real-ip")
+        or (websocket.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+        or (websocket.client.host if websocket.client else "")
+        or "0.0.0.0"
+    )
     session.ws_streams[stream_id] = websocket
+    session.ws_stream_meta[stream_id] = {"is_sip": is_sip, "client_ip": ext_client_ip}
     loop = asyncio.get_running_loop()
     ack_fut = loop.create_future()
     session.ws_open_waiters[stream_id] = ack_fut
@@ -1401,6 +1440,19 @@ async def relay_client_websocket_to_pbx(websocket: WebSocket):
             if msg.get("type") == "websocket.disconnect":
                 break
             if "bytes" in msg and msg["bytes"] is not None:
+                if is_sip and msg["bytes"]:
+                    try:
+                        from license_center.backend.hub_sip_logger import hub_sip_logger
+                        hub_sip_logger.ingest_wss_frame(
+                            subdomain=session.subdomain,
+                            raw_text=msg["bytes"].decode("utf-8", errors="ignore"),
+                            direction="client_to_pbx",
+                            client_ip=ext_client_ip,
+                            pbx_ip=session.wg_tunnel_ip or session.client_ip or "10.200.0.2",
+                            stream_id=stream_id,
+                        )
+                    except Exception:
+                        pass
                 await session.send_json({
                     "type": "WS_DATA",
                     "stream_id": stream_id,
@@ -1408,6 +1460,19 @@ async def relay_client_websocket_to_pbx(websocket: WebSocket):
                     "data": base64.b64encode(msg["bytes"]).decode("ascii"),
                 })
             elif "text" in msg and msg["text"] is not None:
+                if is_sip and msg["text"]:
+                    try:
+                        from license_center.backend.hub_sip_logger import hub_sip_logger
+                        hub_sip_logger.ingest_wss_frame(
+                            subdomain=session.subdomain,
+                            raw_text=msg["text"],
+                            direction="client_to_pbx",
+                            client_ip=ext_client_ip,
+                            pbx_ip=session.wg_tunnel_ip or session.client_ip or "10.200.0.2",
+                            stream_id=stream_id,
+                        )
+                    except Exception:
+                        pass
                 await session.send_json({
                     "type": "WS_DATA",
                     "stream_id": stream_id,
@@ -1420,6 +1485,7 @@ async def relay_client_websocket_to_pbx(websocket: WebSocket):
         pass
     finally:
         session.ws_streams.pop(stream_id, None)
+        session.ws_stream_meta.pop(stream_id, None)
         session.ws_open_waiters.pop(stream_id, None)
         try:
             await session.send_json({"type": "WS_CLOSE", "stream_id": stream_id})
