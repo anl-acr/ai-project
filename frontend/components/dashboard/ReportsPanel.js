@@ -384,9 +384,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           filterStartTime === "00:00" &&
           filterEndTime === "23:59",
         onSelect: () => {
-          setFilterStartDate(todayStr);
+          const t = getTodayDateString();
+          setFilterStartDate(t);
           setFilterStartTime("00:00");
-          setFilterEndDate(todayStr);
+          setFilterEndDate(t);
           setFilterEndTime("23:59");
         },
       },
@@ -406,9 +407,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           filterStartTime === "00:00" &&
           filterEndTime === "23:59",
         onSelect: () => {
-          setFilterStartDate(yestStr);
+          const yd = new Date();
+          yd.setDate(yd.getDate() - 1);
+          const ys = fmtYmd(yd);
+          setFilterStartDate(ys);
           setFilterStartTime("00:00");
-          setFilterEndDate(yestStr);
+          setFilterEndDate(ys);
           setFilterEndTime("23:59");
         },
       },
@@ -420,9 +424,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           filterStartTime === "00:00" &&
           filterEndTime === "23:59",
         onSelect: () => {
-          setFilterStartDate(sevenAgoStr);
+          const endNow = getTodayDateString();
+          const sd = new Date();
+          sd.setDate(sd.getDate() - 6);
+          setFilterStartDate(fmtYmd(sd));
           setFilterStartTime("00:00");
-          setFilterEndDate(todayStr);
+          setFilterEndDate(endNow);
           setFilterEndTime("23:59");
         },
       },
@@ -434,9 +441,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           filterStartTime === "00:00" &&
           filterEndTime === "23:59",
         onSelect: () => {
-          setFilterStartDate(firstOfMonthStr);
+          const n = new Date();
+          const fm = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-01`;
+          const endNow = fmtYmd(n);
+          setFilterStartDate(fm);
           setFilterStartTime("00:00");
-          setFilterEndDate(todayStr);
+          setFilterEndDate(endNow);
           setFilterEndTime("23:59");
         },
       },
@@ -2866,7 +2876,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `temsilci_performans_kpi_SL${slSec}_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `temsilci_performans_kpi_SL${slSec}_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -2967,7 +2977,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `kuyruk_bekleme_analitigi_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `kuyruk_bekleme_analitigi_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3081,7 +3091,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `hat_kapasite_raporu_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `hat_kapasite_raporu_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3128,7 +3138,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `ivr_menu_digit_raporu_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `ivr_menu_digit_raporu_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3155,7 +3165,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `aktarma_bekletme_raporu_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `aktarma_bekletme_raporu_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3203,7 +3213,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `musteri_niyet_raporu_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `musteri_niyet_raporu_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3268,7 +3278,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `duygu_isi_haritasi_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `duygu_isi_haritasi_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3298,7 +3308,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `kelime_bulutu_trendler_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `kelime_bulutu_trendler_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3339,7 +3349,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `fcr_raporu_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `fcr_raporu_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3371,7 +3381,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `kacan_cagri_analizi_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `kacan_cagri_analizi_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3399,7 +3409,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `cagri_trafigi_yogunluk_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `cagri_trafigi_yogunluk_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3429,7 +3439,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `musteri_cile_noktalari_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `musteri_cile_noktalari_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3459,7 +3469,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `senaryo_sadakati_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `senaryo_sadakati_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3491,7 +3501,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `sessizlik_soz_kesme_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `sessizlik_soz_kesme_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3531,7 +3541,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `did_raporu_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `did_raporu_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3603,7 +3613,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `operator_dakika_paket_raporu_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `operator_dakika_paket_raporu_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3639,7 +3649,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `hatali_eslesmeyen_cagri_raporu_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute("download", `hatali_eslesmeyen_cagri_raporu_${filterEndDate || filterStartDate || getTodayDateString()}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -3699,7 +3709,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    link.setAttribute("download", `cdr_raporu_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute("download", `cdr_raporu_${getTodayDateString()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

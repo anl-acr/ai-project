@@ -21,6 +21,7 @@ import {
   Shield
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
+import { formatLocalYmd } from "../../utils/dateUtils";
 
 function formatDateTR(isoStr) {
   if (!isoStr) return "—";
@@ -294,9 +295,7 @@ export default function KvkkConsentSettingsPanel({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `kvkk_onay_${isHistory ? "log_gecmisi" : "kullanici_durumlari"}_${new Date()
-      .toISOString()
-      .slice(0, 10)}.csv`;
+    a.download = `kvkk_onay_${isHistory ? "log_gecmisi" : "kullanici_durumlari"}_${formatLocalYmd()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { Users, Clock, TrendingUp, Calendar, Plus, Trash2, RefreshCw, Activity } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import { formatLocalYmd } from "../../utils/dateUtils";
 
 export default function WfmForecastPanel({ apiBase, tenantFetch, agents = [] }) {
   const { bg, hover, text, border, ring, lightBg, borderLight } = useTheme();
@@ -19,7 +20,7 @@ export default function WfmForecastPanel({ apiBase, tenantFetch, agents = [] }) 
   const [showAddForm, setShowAddForm] = useState(false);
   const [newEntry, setNewEntry] = useState({
     extension: "",
-    entry_date: new Date().toISOString().slice(0, 10),
+    entry_date: formatLocalYmd(),
     category: "izin",
     hours: 8,
     note: ""
@@ -71,7 +72,7 @@ export default function WfmForecastPanel({ apiBase, tenantFetch, agents = [] }) 
         setShowAddForm(false);
         setNewEntry({
           extension: "",
-          entry_date: new Date().toISOString().slice(0, 10),
+          entry_date: formatLocalYmd(),
           category: "izin",
           hours: 8,
           note: ""

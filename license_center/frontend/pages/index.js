@@ -275,7 +275,8 @@ export default function MasterDashboard() {
     const blob = new Blob(["\uFEFF" + csvLines], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    const dateTag = new Date().toISOString().slice(0, 10);
+    const nowD = new Date();
+    const dateTag = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, "0")}-${String(nowD.getDate()).padStart(2, "0")}`;
     a.href = url;
     a.download = `nornia_filo_raporu_${dateTag}.csv`;
     document.body.appendChild(a);
@@ -1069,7 +1070,8 @@ export default function MasterDashboard() {
   const [keyGenModuleSearch, setKeyGenModuleSearch] = useState("");
 
   const applyGraceDaysOffset = (daysToAdd) => {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const nowD = new Date();
+    const todayStr = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, "0")}-${String(nowD.getDate()).padStart(2, "0")}`;
     const candidates = [todayStr];
     if (!genIsUnlimited && genExpiryDate && genExpiryDate > todayStr) {
       candidates.push(genExpiryDate);

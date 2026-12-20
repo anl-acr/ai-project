@@ -649,7 +649,7 @@ export default function QueueSurveyReportPanel({ backendHost }) {
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Anket_Raporu");
-    XLSX.writeFile(wb, `ACD_Kuyruk_Anket_Raporu_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `ACD_Kuyruk_Anket_Raporu_${formatLocalYMD(new Date())}.xlsx`);
   };
 
   const renderStars = (score, maxScore = 5, questionAnswers = []) => {

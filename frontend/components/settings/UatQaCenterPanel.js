@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import InfoTooltip from "../common/InfoTooltip";
+import { formatLocalYmd } from "../../utils/dateUtils";
 
 function buildApiBase(backendHost) {
   if (typeof window === "undefined") return `http://${backendHost || "localhost:8000"}`;
@@ -477,7 +478,7 @@ export default function UatQaCenterPanel({ backendHost = "localhost:8000", userP
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `nornia-uat-raporu-${new Date().toISOString().slice(0, 10)}.md`;
+    a.download = `nornia-uat-raporu-${formatLocalYmd()}.md`;
     a.click();
     URL.revokeObjectURL(url);
   };

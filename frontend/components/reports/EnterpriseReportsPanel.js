@@ -632,26 +632,62 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
       {
         label: "Bugün",
         isActive: startDate === todayStr && endDate === todayStr && startTime === "00:00" && endTime === "23:59",
-        apply: () => setRange(todayStr, todayStr),
-        onSelect: () => setRange(todayStr, todayStr),
+        apply: () => {
+          const t = formatLocalYMD(new Date());
+          setRange(t, t);
+        },
+        onSelect: () => {
+          const t = formatLocalYMD(new Date());
+          setRange(t, t);
+        },
       },
       {
         label: "Dün",
         isActive: startDate === yestStr && endDate === yestStr && startTime === "00:00" && endTime === "23:59",
-        apply: () => setRange(yestStr, yestStr),
-        onSelect: () => setRange(yestStr, yestStr),
+        apply: () => {
+          const yd = new Date();
+          yd.setDate(yd.getDate() - 1);
+          const ys = formatLocalYMD(yd);
+          setRange(ys, ys);
+        },
+        onSelect: () => {
+          const yd = new Date();
+          yd.setDate(yd.getDate() - 1);
+          const ys = formatLocalYMD(yd);
+          setRange(ys, ys);
+        },
       },
       {
         label: "Son 7 Gün",
         isActive: startDate === sevenAgoStr && endDate === todayStr && startTime === "00:00" && endTime === "23:59",
-        apply: () => setRange(sevenAgoStr, todayStr),
-        onSelect: () => setRange(sevenAgoStr, todayStr),
+        apply: () => {
+          const n = new Date();
+          const wd = new Date();
+          wd.setDate(wd.getDate() - 6);
+          setRange(formatLocalYMD(wd), formatLocalYMD(n));
+        },
+        onSelect: () => {
+          const n = new Date();
+          const wd = new Date();
+          wd.setDate(wd.getDate() - 6);
+          setRange(formatLocalYMD(wd), formatLocalYMD(n));
+        },
       },
       {
         label: "Son 30 Gün",
         isActive: startDate === thirtyAgoStr && endDate === todayStr && startTime === "00:00" && endTime === "23:59",
-        apply: () => setRange(thirtyAgoStr, todayStr),
-        onSelect: () => setRange(thirtyAgoStr, todayStr),
+        apply: () => {
+          const n = new Date();
+          const md = new Date();
+          md.setDate(md.getDate() - 29);
+          setRange(formatLocalYMD(md), formatLocalYMD(n));
+        },
+        onSelect: () => {
+          const n = new Date();
+          const md = new Date();
+          md.setDate(md.getDate() - 29);
+          setRange(formatLocalYMD(md), formatLocalYMD(n));
+        },
       },
     ];
   }, [startDate, endDate, startTime, endTime]);

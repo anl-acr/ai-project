@@ -26,6 +26,7 @@ import {
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
+import { formatLocalYmd } from "../../utils/dateUtils";
 
 const HK_META = {
   clean: { label: "Temiz", code: "*71", cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" },
@@ -1270,7 +1271,7 @@ export default function HotelPmsPanel({
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold"
                 >
                   <option value="daily">Her Gün</option>
-                  <option value={new Date().toISOString().slice(0, 10)}>Sadece Bugün</option>
+                  <option value={formatLocalYmd()}>Sadece Bugün</option>
                 </select>
               </div>
             </div>

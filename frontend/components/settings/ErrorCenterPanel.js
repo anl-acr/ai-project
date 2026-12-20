@@ -22,6 +22,7 @@ import {
 import { useTheme } from "../../utils/theme";
 import TablePagination from "../ui/TablePagination";
 import InfoTooltip from "../common/InfoTooltip";
+import { formatLocalYmd } from "../../utils/dateUtils";
 
 function buildApiBase(backendHost) {
   if (typeof window === "undefined") return `http://${backendHost || "localhost:8000"}`;
@@ -251,7 +252,7 @@ export default function ErrorCenterPanel({ backendHost = "localhost:8000", userP
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `nornia-error-center-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `nornia-error-center-${formatLocalYmd()}.json`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {

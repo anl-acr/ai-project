@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import DateTimePickerInput from "../common/DateTimePickerInput";
+import { formatLocalYmd } from "../../utils/dateUtils";
 
 const FIELD_LABELS_TR = {
   full_name: "Ad Soyad",
@@ -158,9 +159,10 @@ export default function EventLogsPanel({ backendHost }) {
           filterStartTime === "00:00" &&
           filterEndTime === "23:59",
         onSelect: () => {
-          setFilterStartDate(todayStr);
+          const t = fmtYmd(new Date());
+          setFilterStartDate(t);
           setFilterStartTime("00:00");
-          setFilterEndDate(todayStr);
+          setFilterEndDate(t);
           setFilterEndTime("23:59");
         },
       },
@@ -168,8 +170,9 @@ export default function EventLogsPanel({ backendHost }) {
         label: "Mesai (09:00-18:00)",
         isActive: Boolean(filterStartDate) && filterStartTime === "09:00" && filterEndTime === "18:00",
         onSelect: () => {
-          if (!filterStartDate) setFilterStartDate(todayStr);
-          if (!filterEndDate) setFilterEndDate(todayStr);
+          const t = fmtYmd(new Date());
+          if (!filterStartDate) setFilterStartDate(t);
+          if (!filterEndDate) setFilterEndDate(t);
           setFilterStartTime("09:00");
           setFilterEndTime("18:00");
         },
@@ -182,9 +185,12 @@ export default function EventLogsPanel({ backendHost }) {
           filterStartTime === "00:00" &&
           filterEndTime === "23:59",
         onSelect: () => {
-          setFilterStartDate(yestStr);
+          const yd = new Date();
+          yd.setDate(yd.getDate() - 1);
+          const ys = fmtYmd(yd);
+          setFilterStartDate(ys);
           setFilterStartTime("00:00");
-          setFilterEndDate(yestStr);
+          setFilterEndDate(ys);
           setFilterEndTime("23:59");
         },
       },
@@ -196,9 +202,12 @@ export default function EventLogsPanel({ backendHost }) {
           filterStartTime === "00:00" &&
           filterEndTime === "23:59",
         onSelect: () => {
-          setFilterStartDate(sevenAgoStr);
+          const n = new Date();
+          const sd = new Date();
+          sd.setDate(sd.getDate() - 6);
+          setFilterStartDate(fmtYmd(sd));
           setFilterStartTime("00:00");
-          setFilterEndDate(todayStr);
+          setFilterEndDate(fmtYmd(n));
           setFilterEndTime("23:59");
         },
       },
@@ -210,9 +219,11 @@ export default function EventLogsPanel({ backendHost }) {
           filterStartTime === "00:00" &&
           filterEndTime === "23:59",
         onSelect: () => {
-          setFilterStartDate(firstOfMonthStr);
+          const n = new Date();
+          const fm = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-01`;
+          setFilterStartDate(fm);
           setFilterStartTime("00:00");
-          setFilterEndDate(todayStr);
+          setFilterEndDate(fmtYmd(n));
           setFilterEndTime("23:59");
         },
       },
@@ -715,7 +726,7 @@ export default function EventLogsPanel({ backendHost }) {
               const u = URL.createObjectURL(blob);
               const a = document.createElement("a");
               a.href = u;
-              a.download = `nornia-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+              a.download = `nornia-audit-logs-${formatLocalYmd()}.csv`;
               a.click();
               URL.revokeObjectURL(u);
             }}
@@ -732,7 +743,7 @@ export default function EventLogsPanel({ backendHost }) {
               const u = URL.createObjectURL(blob);
               const a = document.createElement("a");
               a.href = u;
-              a.download = `nornia-audit-logs-${new Date().toISOString().slice(0, 10)}.json`;
+              a.download = `nornia-audit-logs-${formatLocalYmd()}.json`;
               a.click();
               URL.revokeObjectURL(u);
             }}

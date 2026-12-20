@@ -27,6 +27,7 @@ import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import TablePagination from "../ui/TablePagination";
 import TableColumnGearButton from "../common/TableColumnGearButton";
 import DateTimePickerInput from "../common/DateTimePickerInput";
+import { formatLocalYmd, getLocalRelativeYmd, getLocalMonthStartYmd } from "../../utils/dateUtils";
 import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
 import {
   ReportChartToggleButton,
@@ -266,9 +267,9 @@ export default function SubscriberSummaryReportPanel() {
   const API_BASE = getApiBaseUrl();
   const panelRef = useRef(null);
 
-  const toIso = (d) => d.toISOString().slice(0, 10);
-  const defaultEnd = useMemo(() => toIso(new Date()), []);
-  const defaultStart = useMemo(() => toIso(new Date(Date.now() - 30 * 86400000)), []);
+  const toIso = (d) => formatLocalYmd(d);
+  const defaultEnd = useMemo(() => formatLocalYmd(), []);
+  const defaultStart = useMemo(() => getLocalRelativeYmd(30), []);
 
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
@@ -317,30 +318,25 @@ export default function SubscriberSummaryReportPanel() {
     setIsFilterOpen(true);
   };
 
-  const applyDraftPreset = (preset) => {
+  const getPresetRange = (preset) => {
     const now = new Date();
-    const end = toIso(now);
-    if (preset === "today") {
-      setDraftStart(end);
-      setDraftEnd(end);
-    } else if (preset === "yesterday") {
-      const y = new Date(now.getTime() - 86400000);
-      setDraftStart(toIso(y));
-      setDraftEnd(toIso(y));
-    } else if (preset === "7d") {
-      setDraftStart(toIso(new Date(now.getTime() - 7 * 86400000)));
-      setDraftEnd(end);
-    } else if (preset === "30d") {
-      setDraftStart(toIso(new Date(now.getTime() - 30 * 86400000)));
-      setDraftEnd(end);
-    } else if (preset === "90d") {
-      setDraftStart(toIso(new Date(now.getTime() - 90 * 86400000)));
-      setDraftEnd(end);
-    } else if (preset === "month") {
-      const first = new Date(now.getFullYear(), now.getMonth(), 1);
-      setDraftStart(toIso(first));
-      setDraftEnd(end);
+    const end = formatLocalYmd(now);
+    if (preset === "today") return { start: end, end };
+    if (preset === "yesterday") {
+      const y = getLocalRelativeYmd(1, now);
+      return { start: y, end: y };
     }
+    if (preset === "7d") return { start: getLocalRelativeYmd(7, now), end };
+    if (preset === "30d") return { start: getLocalRelativeYmd(30, now), end };
+    if (preset === "90d") return { start: getLocalRelativeYmd(90, now), end };
+    if (preset === "month") return { start: getLocalMonthStartYmd(now), end };
+    return { start: end, end };
+  };
+
+  const applyDraftPreset = (preset) => {
+    const range = getPresetRange(preset);
+    setDraftStart(range.start);
+    setDraftEnd(range.end);
   };
 
   const applyFilters = () => {
@@ -1227,16 +1223,24 @@ export default function SubscriberSummaryReportPanel() {
                     { id: "30d", label: "Son 30 Gün" },
                     { id: "90d", label: "Son 90 Gün" },
                     { id: "month", label: "Bu Ay" }
-                  ].map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => applyDraftPreset(p.id)}
-                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition-colors"
-                    >
-                      {p.label}
-                    </button>
-                  ))}
+                  ].map((p) => {
+                    const pr = getPresetRange(p.id);
+                    const isActive = draftStart === pr.start && draftEnd === pr.end;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => applyDraftPreset(p.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                          isActive
+                            ? `${bg} text-white shadow-sm`
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
