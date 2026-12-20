@@ -3846,6 +3846,22 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       };
     }
 
+    // 0. IVR Abandoned (hung up during IVR menu before reaching any AI agent, queue, or extension)
+    const isIvrAbandoned = isIvrAbandonedCall(call);
+    if (isIvrAbandoned) {
+      const wfFromHs = hsLow.startsWith("ivr:abandoned:") ? hs.split(":").slice(2).join(":").trim() : "";
+      const wfFromAg = /^ivr\s*\((.+)\)$/i.test(String(call.agent_name || "").trim())
+        ? String(call.agent_name || "").trim().replace(/^ivr\s*\((.+)\)$/i, "$1").trim()
+        : "";
+      const wfLbl = wfFromHs || wfFromAg || "Karşılama Menüsü";
+      return {
+        kind: "ivr",
+        label: "IVR Menüsü",
+        sub: wfLbl,
+        tooltip: `Çağrı IVR menüsünde (${wfLbl}) herhangi bir hedefe bağlanmadan sonlandırıldı`,
+      };
+    }
+
     // 1. Queue (Kuyruk)
     const qjSum = td.queue_journey_summary && typeof td.queue_journey_summary === "object" ? td.queue_journey_summary : null;
     const hasQueueJourney = Array.isArray(td.queue_journey) && td.queue_journey.length > 0;
@@ -5077,7 +5093,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     };
 
     const status = getCallStatus(call);
-    if (status === "Başarısız") {
+    if (status === "Başarısız" || status === "IVR'da Terk") {
       const ringUnans = resolveRingSeconds(0, true);
       return {
         talk: "0:00",
@@ -5471,6 +5487,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const getConversant = (call) => {
     if (!call) return "";
 
+    if (isIvrAbandonedCall(call)) {
+      return "IVR (Bağlanmadı)";
+    }
+
     const pickupMeta = getPickupMetadata(call);
     if (pickupMeta) {
       return pickupMeta.pickerName || (pickupMeta.pickerExt ? `Dahili ${pickupMeta.pickerExt}` : "Temsilci");
@@ -5607,9 +5627,34 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     return "Gelen";
   };
 
+  function isIvrAbandonedCall(call) {
+    if (!call) return false;
+    const st = String(call.status || "").toLowerCase().trim();
+    const hs = String(call.hangup_source || "").toLowerCase().trim();
+    if (st === "ivr_abandoned" || hs.startsWith("ivr:abandoned")) return true;
+    const td = call.transfer_details && typeof call.transfer_details === "object" ? call.transfer_details : {};
+    const hasIvr =
+      (Array.isArray(call.ivr_events) && call.ivr_events.length > 0) ||
+      (Array.isArray(call.callflow_trace?.steps) && call.callflow_trace.steps.some((s) => s?.type === "menu" || s?.type === "announcement")) ||
+      Number(call.duration_ivr || 0) > 0;
+    const noTalk =
+      !call.answered_at &&
+      (call.talk_duration == null || Number(call.talk_duration) === 0) &&
+      (call.duration_talk == null || Number(call.duration_talk) === 0);
+    const noAudio = !call.recording_path && !call.recording_deleted_reason;
+    const notHandledByAiOrQueue =
+      !td.ai_agent_handled &&
+      !hs.startsWith("queue:") &&
+      !hs.startsWith("ring_group:") &&
+      !(Array.isArray(td.queue_journey) && td.queue_journey.length > 0) &&
+      !(Array.isArray(td.transfer_chain) && td.transfer_chain.length > 0);
+    return Boolean(hasIvr && noTalk && noAudio && notHandledByAiOrQueue && !isVoicemailCall(call));
+  };
+
   const getCallStatus = (call) => {
     if (!call) return "Başarısız";
     if (getPickupMetadata(call)) return "Başarılı";
+    if (isIvrAbandonedCall(call)) return "IVR'da Terk";
     const st = call.status ? String(call.status).toLowerCase() : "";
     
     // Check actual DB status (including unanswered calls routed to Sesli Posta / voicemail and limit/error blocks)
@@ -18134,11 +18179,17 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   <div className="flex flex-col items-start gap-1">
                                     <div className="flex items-center gap-1.5">
                                       <span
-                                        title={statusLabel === "Kısa Terk" ? "Kuyruğun Kısa Terk Eşiği altında kapatıldığı için kayıp ve SLA hesabından hariç tutuldu" : undefined}
+                                        title={
+                                          statusLabel === "Kısa Terk"
+                                            ? "Kuyruğun Kısa Terk Eşiği altında kapatıldığı için kayıp ve SLA hesabından hariç tutuldu"
+                                            : statusLabel === "IVR'da Terk"
+                                            ? "Arayan kişi IVR karşılama menüsündeyken herhangi bir AI asistana veya temsilciye bağlanmadan çağrıyı sonlandırdı"
+                                            : undefined
+                                        }
                                         className={`px-2.5 py-0.5 rounded text-[10px] font-bold border ${
                                           statusLabel === "Başarılı"
                                             ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30"
-                                            : statusLabel === "Kısa Terk"
+                                            : statusLabel === "Kısa Terk" || statusLabel === "IVR'da Terk"
                                             ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/50"
                                             : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-400 border-rose-100 dark:border-rose-900/30"
                                         }`}
@@ -18176,7 +18227,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     ? "bg-cyan-50 dark:bg-cyan-950/30 text-cyan-700 dark:text-cyan-300 border-cyan-200/80 dark:border-cyan-800/60"
                                     : rt.kind === "ai"
                                     ? "bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border-purple-200/80 dark:border-purple-800/60"
-                                    : rt.kind === "voicemail"
+                                    : rt.kind === "voicemail" || rt.kind === "ivr"
                                     ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60"
                                     : rt.kind === "outbound"
                                     ? "bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"

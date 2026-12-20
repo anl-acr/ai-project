@@ -35324,10 +35324,20 @@ def resolve_call_agent_name_snapshot(caller: str, callee: str, status: str = "",
         try:
             from backend.audiosocket_server import evaluate_call_flow_action
             cf_eval = evaluate_call_flow_action(c_callee)
-            if cf_eval.get("action") == "extension" and cf_eval.get("target"):
+            cf_act = str(cf_eval.get("action") or "").strip().lower()
+            if cf_act == "extension" and cf_eval.get("target"):
                 cf_u_name = resolve_user_name_by_ext_or_id(cf_eval.get("target"), users_override=users_override)
                 if cf_u_name:
                     return cf_u_name
+            elif cf_act == "interactive_workflow":
+                wf_nm = str((cf_eval.get("workflow") or {}).get("name") or "").strip()
+                return f"IVR ({wf_nm})" if wf_nm else "IVR Menüsü"
+            elif cf_act in ("queue", "ring_group"):
+                return ""
+            elif cf_act == "ai" and cf_eval.get("agent_id"):
+                matched_ai = next((a for a in ai_list if str(a.get("id") or "") == str(cf_eval.get("agent_id"))), None)
+                if matched_ai and matched_ai.get("name"):
+                    return str(matched_ai.get("name")).strip()
         except Exception:
             pass
         if ai_list and ai_list[0].get("name"):
@@ -38312,6 +38322,10 @@ async def end_call_endpoint(
 
             if db_call.status in ("blocked", "rejected_limit") or hangup_src_val.startswith("call_error:"):
                 resolved_status = db_call.status if db_call.status in ("blocked", "rejected_limit") else "failed"
+            elif db_call.status == "ivr_abandoned" or hangup_src_val.startswith("ivr:abandoned"):
+                resolved_status = "ivr_abandoned"
+                db_call.talk_duration = 0
+                db_call.answered_at = None
             elif db_call.status == "voicemail" or hangup_src_val.startswith("voicemail"):
                 resolved_status = "voicemail"
             elif hangup_src_val.startswith("pickup:"):

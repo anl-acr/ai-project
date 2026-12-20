@@ -4996,6 +4996,20 @@ async def handle_audiosocket_connection(
             route_action = call_eval.get("action")
             if route_action == "already_hungup":
                 try:
+                    wf_nm_ab = str((wf_obj or {}).get("name") or "IVR Menüsü").strip()
+                    async with AsyncSessionLocal() as _ivr_ab_db:
+                        _db_c_ab = await _ivr_ab_db.get(Call, call_id)
+                        if _db_c_ab:
+                            _db_c_ab.status = "ivr_abandoned"
+                            _db_c_ab.agent_name = f"IVR ({wf_nm_ab})"
+                            _db_c_ab.talk_duration = 0
+                            _db_c_ab.answered_at = None
+                            _db_c_ab.hangup_source = f"ivr:abandoned:{wf_nm_ab}"
+                            _db_c_ab.ended_by = "customer"
+                            await _ivr_ab_db.commit()
+                except Exception as _ivr_ab_err:
+                    print(f"[IVR Abandoned DB Update Warning] Call {call_id}: {_ivr_ab_err}")
+                try:
                     from backend.services.ami_manager import stop_call_mixmonitor
                     await stop_call_mixmonitor(call_id, delete_files=True)
                 except Exception:
@@ -5938,7 +5952,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     "automaticActivityDetection": {
                         "disabled": False,
                         "startOfSpeechSensitivity": "START_SENSITIVITY_HIGH",
-                        "endOfSpeechSensitivity": "END_SENSITIVITY_LOW",
+                        "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
                         "prefixPaddingMs": 250,
                         "silenceDurationMs": max(500, min(900, int(vad_silence_timeout_ms or 600))),
                     }
@@ -6000,6 +6014,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             "call_start_ts": asyncio.get_event_loop().time(),
             "silence_retries_used": 0,
             "last_user_end_ts": None,
+            "pending_user_response_ts": None,
+            "pending_user_nudge_sent": False,
             "turn_latencies_ms": [],
             "total_ai_chars": 0,
         }
@@ -6204,6 +6220,20 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     _now_u_end = asyncio.get_event_loop().time()
                                     print(f"[DEBUG] Musteri konusmasini bitirdi ({vad_silence_timeout_ms}ms sessizlik, peak_amp={turn_peak_amp:.1f}, frames={turn_speech_frames}).")
                                     call_state["last_user_end_ts"] = _now_u_end
+                                    if (
+                                        not call_state.get("model_is_speaking", False)
+                                        and not call_state.get("tool_call_in_progress", False)
+                                        and turn_peak_amp >= 200.0
+                                        and turn_speech_frames >= 8
+                                    ):
+                                        try:
+                                            await safe_ws_send({"realtimeInput": {"audioStreamEnd": True}})
+                                            print(f"[Gemini VAD Flush] audioStreamEnd gonderildi (peak_amp={turn_peak_amp:.1f}, frames={turn_speech_frames}).")
+                                        except Exception as _flush_err:
+                                            print(f"[Gemini VAD Flush Warning]: {_flush_err}")
+                                        if not call_state.get("pending_user_response_ts"):
+                                            call_state["pending_user_response_ts"] = _now_u_end
+                                            call_state["pending_user_nudge_sent"] = False
                                     user_is_speaking = False
                                     silence_frames = 0
                                     turn_peak_amp = 0.0
@@ -6247,6 +6277,32 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             call_state["tool_call_in_progress"] = False
                             call_state["last_activity_ts"] = now_check
                             print("[Watchdog] model_is_speaking kilidi 3.5sn ses akisi olmadigi icin otomatik acildi.")
+
+                    # Watchdog: if customer spoke clearly and Gemini stays silent >= 3.8s (VAD stall), flush & nudge so call never hangs in dead silence
+                    _pend_u_ts = call_state.get("pending_user_response_ts")
+                    if (
+                        _pend_u_ts
+                        and not call_state.get("model_is_speaking", False)
+                        and not call_state.get("tool_call_in_progress", False)
+                        and not call_state.get("should_hangup", False)
+                        and (now_check - _pend_u_ts) >= 3.8
+                    ):
+                        call_state["pending_user_response_ts"] = None
+                        if not call_state.get("pending_user_nudge_sent"):
+                            call_state["pending_user_nudge_sent"] = True
+                            print("[Gemini Turn Watchdog] Musteri konustu ancak 3.8sn yanit gelmedi; kurtarma tetikleniyor...")
+                            _recovery_msg = {
+                                "clientContent": {
+                                    "turns": [{
+                                        "role": "user",
+                                        "parts": [{
+                                            "text": "[SİSTEM NOTU: Müşteri az önce konuştu ancak ses akışı net algılanamadı. Lütfen kısa ve nazik bir cümleyle 'Özür dilerim, sesinizi tam anlayamadım, tekrar edebilir misiniz?' diye sor.]"
+                                        }]
+                                    }],
+                                    "turnComplete": True,
+                                }
+                            }
+                            asyncio.create_task(safe_ws_send(_recovery_msg))
 
                     # Check Max Call Duration Guardrail
                     if max_call_duration_sec > 0 and (now_check - call_state["call_start_ts"]) >= max_call_duration_sec and not call_state["should_hangup"]:
@@ -6407,6 +6463,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     if "serverContent" in resp:
                         if "modelTurn" in resp["serverContent"]:
                             _now_mt = asyncio.get_event_loop().time()
+                            call_state["pending_user_response_ts"] = None
+                            call_state["pending_user_nudge_sent"] = False
                             if not call_state.get("model_is_speaking") and call_state.get("last_user_end_ts"):
                                 _lat_ms = (_now_mt - call_state["last_user_end_ts"]) * 1000.0
                                 if 30.0 <= _lat_ms <= 20000.0:
@@ -6439,6 +6497,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         if user_text:
                             current_user_text += user_text
                             call_state["last_input_stt_ts"] = asyncio.get_event_loop().time()
+                            call_state["pending_user_response_ts"] = None
+                            call_state["pending_user_nudge_sent"] = False
                             print(f"[STT USER CHUNK]: {user_text}")
 
                     # 2. Capture AI Speech Transcription (outputTranscription)
