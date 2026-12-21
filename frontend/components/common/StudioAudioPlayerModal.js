@@ -240,7 +240,7 @@ export default function StudioAudioPlayerModal({
 
   const logInlineRecordingEvent = useCallback(
     (actionCode, reasonVal = "", filenameVal = "") => {
-      if (!consentMeta?.backendHost) return;
+      if (!consentMeta) return;
       const isDl = actionCode === "RECORDING_DOWNLOAD";
       const numDisp = consentMeta.callerNumber || "-";
       const segLbl = title || "Tüm Kayıt";
@@ -1014,6 +1014,7 @@ export default function StudioAudioPlayerModal({
           if (act?.mode === "download") {
             executeDownloadDirect(reason || "");
           } else {
+            logInlineRecordingEvent("RECORDING_PLAY", reason || "");
             startPlaybackDirect(act?.seekTime ?? null, reason || "");
           }
         }}
@@ -1064,7 +1065,7 @@ export function InlineStudioWaveformPlayer({
 
   const logInlineRecordingEvent = useCallback(
     (actionCode, reasonVal = "", filenameVal = "") => {
-      if (!consentMeta?.backendHost) return;
+      if (!consentMeta) return;
       const isDl = actionCode === "RECORDING_DOWNLOAD";
       const numDisp = consentMeta.callerNumber || "-";
       const segLbl = title || "Tüm Kayıt";
@@ -1683,6 +1684,7 @@ export function InlineStudioWaveformPlayer({
           if (act?.mode === "download") {
             executeDownloadDirect(reason || "");
           } else {
+            logInlineRecordingEvent("RECORDING_PLAY", reason || "");
             startPlaybackDirect(act?.seekTime ?? null, reason || "");
           }
         }}

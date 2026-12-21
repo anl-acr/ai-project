@@ -5291,7 +5291,7 @@ async def report_recording_access(
             consent_confirmed_count += 1
 
         user_disp = resolve_audit_user_label(str(ev.user_id or "Sistem Yöneticisi"))
-        ts_tr = (ev.timestamp + timedelta(hours=3)) if ev.timestamp else None
+        ts_tr = (ev.timestamp + datetime.timedelta(hours=3)) if ev.timestamp else None
         ts_tr_str = ts_tr.strftime("%d.%m.%Y %H:%M:%S") if ts_tr else "-"
         day_key = ts_tr.strftime("%Y-%m-%d") if ts_tr else "-"
 

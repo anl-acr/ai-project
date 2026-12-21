@@ -1,4 +1,5 @@
 // Centralized fire-and-forget user activity & audit logger for Reports, Audio Playback, Exports & Actions
+import { getApiBaseUrl } from "./apiHost";
 
 const _RECENT_AUDIT_DEDUP = new Map();
 
@@ -64,8 +65,7 @@ export function trackUserAudit({
     }
   }
 
-  const host = backendHost || `${window.location.hostname}:8000`;
-  const protocol = window.location.protocol === "https:" ? "https:" : "http:";
+  const apiBase = getApiBaseUrl(backendHost);
   const { userId, tenantId, token } = resolveAuditIdentity();
 
   const headers = {
@@ -75,7 +75,7 @@ export function trackUserAudit({
   if (userId) headers["X-User-ID"] = userId;
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  fetch(`${protocol}//${host}/api/audit/activity`, {
+  fetch(`${apiBase}/api/audit/activity`, {
     method: "POST",
     headers,
     body: JSON.stringify({
