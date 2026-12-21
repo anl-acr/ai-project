@@ -2766,6 +2766,10 @@ async def blind_transfer_agent_call(agent_extension: str, target_extension: str,
     agent_bridge_id = None
     peer_ch = None
     ch_rows = []
+    ag_prefixes = _get_ext_channel_prefixes(ag_ext)
+
+    def _is_agent_ch(ch_low: str) -> bool:
+        return any(ch_low.startswith(p) for p in ag_prefixes)
 
     try:
         res = await manager.send_action({"Action": "CoreShowChannels"})
@@ -2793,17 +2797,18 @@ async def blind_transfer_agent_call(agent_extension: str, target_extension: str,
                 "bridge_id": bridge_id,
             }
             ch_rows.append(row)
-            if row["ch_lower"].startswith(f"pjsip/{ag_ext.lower()}-") or row["ch_lower"].startswith(f"sip/{ag_ext.lower()}-"):
+            if _is_agent_ch(row["ch_lower"]):
                 agent_ch = ch
                 if bridge_id:
                     agent_bridge_id = bridge_id
 
         # 1. If remote_number is specified, match peer_ch by remote_number first (crucial for multi-line calls)
         if rem_digits:
+            rem_prefixes = _get_ext_channel_prefixes(rem_digits)
             for row in ch_rows:
-                if row["ch_lower"].startswith(f"pjsip/{ag_ext.lower()}-") or row["ch_lower"].startswith(f"sip/{ag_ext.lower()}-"):
+                if _is_agent_ch(row["ch_lower"]):
                     continue
-                if row["ch_lower"].startswith(f"pjsip/{rem_digits.lower()}-") or row["ch_lower"].startswith(f"sip/{rem_digits.lower()}-"):
+                if any(row["ch_lower"].startswith(p) for p in rem_prefixes):
                     peer_ch = row["channel"]
                     if row["bridge_id"]:
                         agent_bridge_id = row["bridge_id"]
@@ -2848,7 +2853,7 @@ async def blind_transfer_agent_call(agent_extension: str, target_extension: str,
                         for r in ch_rows
                         if r["channel"] != peer_ch
                         and r["bridge_id"] == peer_row["bridge_id"]
-                        and (r["ch_lower"].startswith(f"pjsip/{ag_ext.lower()}-") or r["ch_lower"].startswith(f"sip/{ag_ext.lower()}-"))
+                        and _is_agent_ch(r["ch_lower"])
                     ),
                     None,
                 )
@@ -2861,8 +2866,23 @@ async def blind_transfer_agent_call(agent_extension: str, target_extension: str,
         print(f"[AMI] BlindTransfer icin hedef peer kanal bulunamadi (Agent={ag_ext}, Remote={remote_number}, Target={tgt_ext})")
         return False
 
-    print(f"[AMI] BlindTransfer: Peer Kanal {peer_ch} -> Hedef {tgt_ext} (Context: webrtc_agents)")
+    print(f"[AMI] BlindTransfer: Peer Kanal {peer_ch} -> Hedef {tgt_ext} (Context: webrtc_agents, Actor: {ag_ext})")
     try:
+        # Reset forwarding loop chain on explicit manual blind transfer & record transferring extension for outbound ACL
+        for var_name, var_val in (
+            ("FWD_CHAIN", ""),
+            ("FWD_HOP", "0"),
+            ("TRANSFER_ACTOR_EXT", ag_ext),
+        ):
+            try:
+                await manager.send_action({
+                    "Action": "Setvar",
+                    "Channel": peer_ch,
+                    "Variable": var_name,
+                    "Value": var_val,
+                })
+            except Exception:
+                pass
         response = await manager.send_action({
             "Action": "Redirect",
             "Channel": peer_ch,

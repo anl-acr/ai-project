@@ -8418,7 +8418,7 @@ same => n,Set(FALLBACK_HANDLED=0)
 same => n(q_eval_entry),Set(__Q_FB_DEPTH=$[${{IF($["${{Q_FB_DEPTH}}"=""]?0:${{Q_FB_DEPTH}})}} + 1])
 same => n,Set(Q_JOIN_ANN_PLAYED=0)
 same => n,GotoIf($[${{Q_FB_DEPTH}} > 5]?q_ret)
-same => n,GotoIf($["${{Q_CHAIN}}" != "" & ${{REGEX("\\|${{CUR_Q_EXT}}\\|" ${{Q_CHAIN}})}} = 1]?q_ret)
+same => n,GotoIf($["${{Q_CHAIN}}" != "" & ${{REGEX("[|]${{CUR_Q_EXT}}[|]" ${{Q_CHAIN}})}} = 1]?q_ret)
 same => n,Set(__Q_CHAIN=${{IF($["${{Q_CHAIN}}"=""]?|${{CUR_Q_EXT}}|:${{Q_CHAIN}}${{CUR_Q_EXT}}|)}})
 same => n,Set(Q_FREE_CNT=${{QUEUE_MEMBER(${{CUR_Q_EXT}},free)}})
 same => n,Set(Q_LOGGED_CNT=${{QUEUE_MEMBER(${{CUR_Q_EXT}},logged)}})
@@ -8622,7 +8622,7 @@ same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(CUR_RG_EXT=${{ARG1}})
 same => n(rg_entry),Set(__RG_DEPTH=$[${{IF($["${{RG_DEPTH}}"=""]?0:${{RG_DEPTH}})}} + 1])
 same => n,GotoIf($[${{RG_DEPTH}} > 4]?rg_ret_noans)
-same => n,GotoIf($["${{RG_CHAIN}}" != "" & ${{REGEX("\\|${{CUR_RG_EXT}}\\|" ${{RG_CHAIN}})}} = 1]?rg_ret_noans)
+same => n,GotoIf($["${{RG_CHAIN}}" != "" & ${{REGEX("[|]${{CUR_RG_EXT}}[|]" ${{RG_CHAIN}})}} = 1]?rg_ret_noans)
 same => n,Set(__RG_CHAIN=${{IF($["${{RG_CHAIN}}"=""]?|${{CUR_RG_EXT}}|:${{RG_CHAIN}}${{CUR_RG_EXT}}|)}})
 same => n,Set(RG_PLAN=${{CURL(http://{backend_host}/api/ring-groups/plan?target=${{URIENCODE(${{CUR_RG_EXT}})}}&call_id=${{URIENCODE(${{CALL_UUID}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&caller_name=${{URIENCODE(${{CALLERID(name)}})}})}})
 same => n,Set(RG_ST=${{CUT(RG_PLAN,|,1)}})
@@ -9024,7 +9024,7 @@ same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(OB_HDR_VIA=${{IF($["${{CHANNEL(channeltype)}}"="PJSIP"]?${{PJSIP_HEADER(read,Via)}}:${{SIP_HEADER(Via)}})}})
 same => n,Set(OB_HDR_UA=${{IF($["${{CHANNEL(channeltype)}}"="PJSIP"]?${{PJSIP_HEADER(read,User-Agent)}}:${{SIP_HEADER(User-Agent)}})}})
-same => n,Set(OUT_ACL=${{CURL(http://{backend_host}/api/acl/check_outbound_call?caller=${{CALLERID(num)}}&callee=${{EXTEN}}&sub_active=${{SUB_OUT_CNT}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&via=${{URIENCODE(${{OB_HDR_VIA}})}}&ua=${{URIENCODE(${{OB_HDR_UA}})}})}})
+same => n,Set(OUT_ACL=${{CURL(http://{backend_host}/api/acl/check_outbound_call?caller=${{CALLERID(num)}}&callee=${{EXTEN}}&sub_active=${{SUB_OUT_CNT}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&via=${{URIENCODE(${{OB_HDR_VIA}})}}&ua=${{URIENCODE(${{OB_HDR_UA}})}}&blindtransfer=${{URIENCODE(${{BLINDTRANSFER}})}}&transferer=${{URIENCODE(${{TRANSFERERNAME}})}}&transfer_actor=${{URIENCODE(${{TRANSFER_ACTOR_EXT}})}})}})
 same => n,GotoIf($["${{OUT_ACL}}" = "ALLOW" | "${{OUT_ACL}}" = ""]?allow_out)
 same => n,GotoIf($["${{CUT(OUT_ACL,:,1)}}" = "PIN_REQUIRED"]?pin_check_out:deny_out)
 same => n(pin_check_out),Gosub(outbound_pin_auth_sub,s,1(${{CUT(OUT_ACL,:,2)}},${{EXTEN}}))
@@ -9073,15 +9073,16 @@ same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "EMERG_ALERT_DENY"]?emerg_alert
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "EMERG_ALERT"]?emerg_alert_route_ext)
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "SPEEDDIAL"]?speeddial_route_ext)
 same => n,GotoIf($[${{LEN(${{EXTEN}})}} >= 7]?outbound_route_ext)
-same => n,NoOp(Dahili arama basladi: Arayan=${{CALLERID(num)}}, Aranan=${{EXTEN}}, FwdChain=${{FWD_CHAIN}}, FwdHop=${{FWD_HOP}}, RDNIS=${{CALLERID(rdnis)}})
+same => n,NoOp(Dahili arama basladi: Arayan=${{CALLERID(num)}}, Aranan=${{EXTEN}}, FwdChain=${{FWD_CHAIN}}, FwdHop=${{FWD_HOP}}, RDNIS=${{CALLERID(rdnis)}}, BlindTr=${{BLINDTRANSFER}})
+same => n,GotoIf($["${{BLINDTRANSFER}}" != "" | "${{TRANSFERERNAME}}" != ""]?reset_fwd_chain_fresh)
 same => n,GotoIf($["${{FWD_CHAIN}}" != ""]?check_fwd_chain_hop)
 same => n,GotoIf($["${{CALLERID(rdnis)}}" != "" & "${{CALLERID(rdnis)}}" = "${{EXTEN}}"]?fwd_loop_blocked)
-same => n,Set(__FWD_HOP=0)
+same => n(reset_fwd_chain_fresh),Set(__FWD_HOP=0)
 same => n,Set(__FWD_CHAIN=|${{CALLERID(num)}}|${{EXTEN}}|)
 same => n,Goto(after_fwd_chain_guard)
 same => n(check_fwd_chain_hop),Set(__FWD_HOP=$[${{IF($["${{FWD_HOP}}"=""]?0:${{FWD_HOP}})}} + 1])
 same => n,GotoIf($[${{FWD_HOP}} > 5]?fwd_loop_blocked)
-same => n,GotoIf($[${{REGEX("\\|${{EXTEN}}\\|" ${{FWD_CHAIN}})}} = 1]?fwd_loop_blocked)
+same => n,GotoIf($[${{REGEX("[|]${{EXTEN}}[|]" ${{FWD_CHAIN}})}} = 1]?fwd_loop_blocked)
 same => n,Set(__FWD_CHAIN=${{FWD_CHAIN}}${{EXTEN}}|)
 same => n(after_fwd_chain_guard),GotoIf($["${{CALL_UUID}}" != ""]?already_registered_int)
 same => n,Set(MD5_VAL=${{MD5(${{UNIQUEID}}${{EPOCH}})}})
@@ -9159,7 +9160,7 @@ same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(OB_HDR_VIA=${{IF($["${{CHANNEL(channeltype)}}"="PJSIP"]?${{PJSIP_HEADER(read,Via)}}:${{SIP_HEADER(Via)}})}})
 same => n,Set(OB_HDR_UA=${{IF($["${{CHANNEL(channeltype)}}"="PJSIP"]?${{PJSIP_HEADER(read,User-Agent)}}:${{SIP_HEADER(User-Agent)}})}})
-same => n,Set(OUT_ACL=${{CURL(http://{backend_host}/api/acl/check_outbound_call?caller=${{CALLERID(num)}}&callee=${{EXTEN}}&sub_active=${{SUB_OUT_CNT}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&via=${{URIENCODE(${{OB_HDR_VIA}})}}&ua=${{URIENCODE(${{OB_HDR_UA}})}})}})
+same => n,Set(OUT_ACL=${{CURL(http://{backend_host}/api/acl/check_outbound_call?caller=${{CALLERID(num)}}&callee=${{EXTEN}}&sub_active=${{SUB_OUT_CNT}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&via=${{URIENCODE(${{OB_HDR_VIA}})}}&ua=${{URIENCODE(${{OB_HDR_UA}})}}&blindtransfer=${{URIENCODE(${{BLINDTRANSFER}})}}&transferer=${{URIENCODE(${{TRANSFERERNAME}})}}&transfer_actor=${{URIENCODE(${{TRANSFER_ACTOR_EXT}})}})}})
 same => n,GotoIf($["${{OUT_ACL}}" = "ALLOW" | "${{OUT_ACL}}" = ""]?allow_out_ext)
 same => n,GotoIf($["${{CUT(OUT_ACL,:,1)}}" = "PIN_REQUIRED"]?pin_check_out_ext:deny_out_ext)
 same => n(pin_check_out_ext),Gosub(outbound_pin_auth_sub,s,1(${{CUT(OUT_ACL,:,2)}},${{EXTEN}}))
@@ -9275,7 +9276,7 @@ same => n,Hangup()
 same => n(dial_internal_fwd),NoOp(Ic Dahili / SIP Cihazlari Yonlendirme: ${{FWD_TARGET}} Timeout=${{STEP_TIMEOUT}}s Chain=${{FWD_CHAIN}} Hop=${{FWD_HOP}})
 same => n,Set(__FWD_HOP=$[${{IF($["${{FWD_HOP}}"=""]?0:${{FWD_HOP}})}} + 1])
 same => n,GotoIf($[${{FWD_HOP}} > 5]?fwd_loop_blocked)
-same => n,GotoIf($["${{FWD_TARGET}}" != "${{ORIG_EXTEN}}" & ${{REGEX("\\|${{FWD_TARGET}}\\|" ${{FWD_CHAIN}})}} = 1]?fwd_loop_blocked)
+same => n,GotoIf($["${{FWD_TARGET}}" != "${{ORIG_EXTEN}}" & ${{REGEX("[|]${{FWD_TARGET}}[|]" ${{FWD_CHAIN}})}} = 1]?fwd_loop_blocked)
 same => n,Set(__FWD_CHAIN=${{IF($["${{FWD_CHAIN}}"=""]?|${{CALLERID(num)}}|${{ORIG_EXTEN}}|:${{FWD_CHAIN}})}}${{FWD_TARGET}}|)
 same => n,Set(FWD_EP_LIST=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{FWD_TARGET}}&format=list)}})
 same => n,GotoIf($["${{FWD_EP_LIST}}" != "" & "${{FWD_EP_LIST}}" != "NONE"]?fwd_build_multi)
@@ -9627,7 +9628,7 @@ same => n,Set(OB_TRY_IDX=0)
 same => n(ob_try_loop),GotoIf($[${{OB_TRY_IDX}} > 8]?ob_exhausted)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(OUT_CFG=${{CURL(http://{backend_host}/api/trunks/resolve_outbound_dial?call_id=${{URIENCODE(${{CALL_UUID}})}}&caller=${{URIENCODE(${{ORIG_SUB_EXT}})}}&caller_name=${{URIENCODE(${{ORIG_SUB_NAME}})}}&callee=${{URIENCODE(${{OB_CALLEE}})}}&dial_num=${{URIENCODE(${{OB_DIAL_NUM}})}}&orig_caller=${{URIENCODE(${{ORIG_CALLER_NUM}})}}&orig_name=${{URIENCODE(${{ORIG_CALLER_NAME}})}}&try_idx=${{OB_TRY_IDX}}&is_emergency=${{OB_IS_EM}}&is_transit=${{OB_IS_TRANSIT}}&source_trunk=${{URIENCODE(${{INBOUND_TRUNK_NAME}})}}&channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
+same => n,Set(OUT_CFG=${{CURL(http://{backend_host}/api/trunks/resolve_outbound_dial?call_id=${{URIENCODE(${{CALL_UUID}})}}&caller=${{URIENCODE(${{ORIG_SUB_EXT}})}}&caller_name=${{URIENCODE(${{ORIG_SUB_NAME}})}}&callee=${{URIENCODE(${{OB_CALLEE}})}}&dial_num=${{URIENCODE(${{OB_DIAL_NUM}})}}&orig_caller=${{URIENCODE(${{ORIG_CALLER_NUM}})}}&orig_name=${{URIENCODE(${{ORIG_CALLER_NAME}})}}&try_idx=${{OB_TRY_IDX}}&is_emergency=${{OB_IS_EM}}&is_transit=${{OB_IS_TRANSIT}}&source_trunk=${{URIENCODE(${{INBOUND_TRUNK_NAME}})}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&blindtransfer=${{URIENCODE(${{BLINDTRANSFER}})}}&transferer=${{URIENCODE(${{TRANSFERERNAME}})}}&transfer_actor=${{URIENCODE(${{TRANSFER_ACTOR_EXT}})}})}})
 same => n,GotoIf($["${{OUT_CFG}}" = "EXHAUSTED"]?ob_exhausted)
 same => n,GotoIf($["${{CUT(OUT_CFG,|,1)}}" = "ALLOW"]?ob_apply_cfg)
 same => n,GotoIf($[${{OB_TRY_IDX}} > 0 | "${{OB_IS_TRANSIT}}" = "1"]?ob_exhausted)
@@ -11417,6 +11418,71 @@ async def resolve_inbound_trunk_forward_endpoint(
         return "NORMAL"
 
 
+def _resolve_transfer_actor_extension(
+    transfer_actor: str = "",
+    blindtransfer: str = "",
+    transferer: str = "",
+) -> str:
+    """Resolves the internal subscriber extension (e.g. '1005') that initiated a blind transfer to an external number."""
+    actor_clean = str(transfer_actor or "").strip()
+    all_users = settings_db.get("users", []) or []
+    ap_all = settings_db.get("autoprovision", []) or []
+
+    def _match_token_to_ext(tok: str) -> str:
+        t = str(tok or "").strip()
+        if not t:
+            return ""
+        t_low = t.lower()
+        for u in all_users:
+            if not isinstance(u, dict):
+                continue
+            u_ext = str(u.get("extension") or "").strip()
+            if not u_ext:
+                continue
+            if u_ext.lower() == t_low or str(u.get("sip_username") or "").strip().lower() == t_low:
+                return u_ext
+            for sd in (u.get("sip_devices") or []):
+                if isinstance(sd, dict) and str(sd.get("sip_username") or "").strip().lower() == t_low:
+                    return u_ext
+        for ap in ap_all:
+            if isinstance(ap, dict) and str(ap.get("sip_username") or "").strip().lower() == t_low:
+                ap_ext = str(ap.get("extension") or "").strip()
+                if ap_ext:
+                    return ap_ext
+        # Also check PostgreSQL SystemUser if not in settings_db
+        try:
+            from backend.database.config import SyncSessionLocal
+            with SyncSessionLocal() as _ts:
+                for _ru in _ts.query(SystemUser).all():
+                    _rext = str(getattr(_ru, "extension", None) or "").strip()
+                    if not _rext:
+                        continue
+                    if _rext.lower() == t_low or str(getattr(_ru, "sip_username", None) or "").strip().lower() == t_low:
+                        return _rext
+                    for _sd in (getattr(_ru, "sip_devices", None) or []):
+                        if isinstance(_sd, dict) and str(_sd.get("sip_username") or "").strip().lower() == t_low:
+                            return _rext
+        except Exception:
+            pass
+        return ""
+
+    if actor_clean:
+        m = _match_token_to_ext(actor_clean)
+        if m:
+            return m
+    for ch_raw in (blindtransfer, transferer):
+        ch_s = str(ch_raw or "").strip()
+        if not ch_s:
+            continue
+        # Extract endpoint from PJSIP/61M1oGP8-00000008 or SIP/1005-00000001
+        m_ep = re.match(r"^(?:PJSIP|SIP|SCCP|IAX2)/([^-@;,/]+)", ch_s, re.IGNORECASE)
+        ep_tok = m_ep.group(1).strip() if m_ep else ch_s
+        m = _match_token_to_ext(ep_tok)
+        if m:
+            return m
+    return ""
+
+
 @app.get("/api/trunks/resolve_outbound_dial", response_class=PlainTextResponse)
 async def resolve_outbound_dial_endpoint(
     call_id: str = "",
@@ -11431,6 +11497,9 @@ async def resolve_outbound_dial_endpoint(
     is_transit: int = 0,
     source_trunk: str = "",
     channel: str = "",
+    blindtransfer: str = "",
+    transferer: str = "",
+    transfer_actor: str = "",
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -11451,6 +11520,15 @@ async def resolve_outbound_dial_endpoint(
             build_ordered_outbound_trunks,
             resolve_hotdesk_session_for_channel,
         )
+
+        # If an external caller is being blind-transferred to an external GSM by an internal agent,
+        # resolve the transferring agent's extension so outbound rule & trunk routing use that agent's policy.
+        if (blindtransfer or transferer or transfer_actor) and len(re.sub(r"\D", "", str(caller or ""))) >= 7:
+            _tr_actor_ext = _resolve_transfer_actor_extension(transfer_actor, blindtransfer, transferer)
+            if _tr_actor_ext:
+                if not orig_caller:
+                    orig_caller = caller
+                caller = _tr_actor_ext
 
         if channel:
             hd_sess = resolve_hotdesk_session_for_channel(channel, settings_db)
@@ -27070,6 +27148,9 @@ async def check_outbound_call(
     via: str = "",
     sub_active: int = 1,
     ua: str = "",
+    blindtransfer: str = "",
+    transferer: str = "",
+    transfer_actor: str = "",
 ):
     from fastapi import Response
     from backend.services.pbx_enterprise_features import (
@@ -27079,6 +27160,13 @@ async def check_outbound_call(
     caller_str = str(caller or "").strip()
     callee_str = str(callee or "").strip()
     via_upper = str(via or "").upper()
+
+    # If an external caller is blind-transferred to an external GSM by an internal agent (e.g. 1005 -> GSM),
+    # authorize outbound rules against the transferring internal subscriber instead of the external caller ID.
+    if (blindtransfer or transferer or transfer_actor) and len(re.sub(r"\D", "", caller_str)) >= 7:
+        _acl_tr_actor = _resolve_transfer_actor_extension(transfer_actor, blindtransfer, transferer)
+        if _acl_tr_actor:
+            caller_str = _acl_tr_actor
 
     if channel:
         hd_sess = resolve_hotdesk_session_for_channel(channel, settings_db)
