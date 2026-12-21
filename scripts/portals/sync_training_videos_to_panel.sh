@@ -16,7 +16,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 SRC_DIR="${REPO_ROOT}/docs/videos"
-PANEL_HOST="${PANEL_HOST:-root@panel.nornia.com.tr}"
+PANEL_HOST="${PANEL_HOST:-nornia@panel.nornia.com.tr}"
 SSH_PORT="${SSH_PORT:-22}"
 SSH_KEY="${SSH_KEY:-}"
 DEST_DIR="/var/www/nornia-docs/videos"
