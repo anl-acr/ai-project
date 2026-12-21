@@ -232,46 +232,7 @@ export default function StudioAudioPlayerModal({
   const [peaks, setPeaks] = useState(() => buildFallbackEnvelope(recordingUrl, 240));
   const [audioPlaySrc, setAudioPlaySrc] = useState(recordingUrl);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [hoverInfo, setHoverInfo] = useState(null);
-  const [localConsented, setLocalConsented] = useState(false);
-  const [localConsentReason, setLocalConsentReason] = useState("");
-  const [pendingConsentAction, setPendingConsentAction] = useState(null); // null | { mode: "play" | "download", seekTime?: number }
-  const isConsentSatisfied = !requireConsent || consentAlreadyGranted || localConsented;
-
-  const logInlineRecordingEvent = useCallback(
-    (actionCode, reasonVal = "", filenameVal = "") => {
-      if (!consentMeta) return;
-      const isDl = actionCode === "RECORDING_DOWNLOAD";
-      const numDisp = consentMeta.callerNumber || "-";
-      const segLbl = title || "Tüm Kayıt";
-      trackUserAudit({
-        backendHost: consentMeta.backendHost,
-        action: actionCode,
-        module: "Recordings",
-        screenName: consentMeta.sourceReport || "CDR Raporu",
-        summary: isDl
-          ? `${numDisp} numaralı çağrının ses kaydını indirdi (${filenameVal || segLbl}).`
-          : `${numDisp} numaralı çağrının ses kaydını dinledi (${segLbl}).`,
-        details: {
-          consent_confirmed: true,
-          source_report: consentMeta.sourceReport || "CDR Raporu",
-          reason: reasonVal || localConsentReason || "",
-          recording: {
-            call_id: consentMeta.callId || "-",
-            caller_number: numDisp,
-            conversant: consentMeta.conversant || "-",
-            call_date: consentMeta.callDate || "-",
-            segment: segLbl,
-            filename: filenameVal || undefined,
-            duration_sec: Math.round(Number(duration || 0)),
-          },
-        },
-        dedupKey: `inline:${actionCode}:${consentMeta.callId || src}:${segLbl}`,
-        dedupWindowMs: 4000,
-      });
-    },
-    [consentMeta, title, duration, src, localConsentReason]
-  ); // { ratio, xPx, timeSec }
+  const [hoverInfo, setHoverInfo] = useState(null); // { ratio, xPx, timeSec }
 
   const blobRef = useRef(null);
   const hoverRatioRef = useRef(null);
@@ -989,36 +950,6 @@ export default function StudioAudioPlayerModal({
           </div>
         </div>
       </div>
-      <RecordingConsentModal
-        isOpen={Boolean(pendingConsentAction)}
-        mode={pendingConsentAction?.mode || "play"}
-        callInfo={
-          consentMeta
-            ? {
-                callId: consentMeta.callId,
-                callerNumber: consentMeta.callerNumber,
-                conversant: consentMeta.conversant,
-                callDate: consentMeta.callDate,
-                sourceReport: consentMeta.sourceReport || "CDR Raporu",
-                segment: title || "Tüm Kayıt",
-              }
-            : null
-        }
-        onCancel={() => setPendingConsentAction(null)}
-        onConfirm={(reason) => {
-          const act = pendingConsentAction;
-          setPendingConsentAction(null);
-          setLocalConsented(true);
-          setLocalConsentReason(reason || "");
-          onConsentGranted?.(reason || "");
-          if (act?.mode === "download") {
-            executeDownloadDirect(reason || "");
-          } else {
-            logInlineRecordingEvent("RECORDING_PLAY", reason || "");
-            startPlaybackDirect(act?.seekTime ?? null, reason || "");
-          }
-        }}
-      />
     </div>
   );
 }
