@@ -297,6 +297,68 @@ if 'if ($du == $null && is_method("OPTIONS"))' not in txt:
         txt = txt[:ins_pos] + opt_guard + txt[ins_pos:]
         changed = True
 
+# 7) Fix in-dialog FROM_PBX self-Route loopback (Asterisk PJSIP support_path=yes adds 3rd Path Route on UPDATE/BYE/NOTIFY)
+# Without this, UPDATE loops 172.20.5.251 -> 10.200.0.1, corrupts Asterisk's Contact to 172.20.5.251 (causing 404 Not Here on HOLD/REFER)
+# and corrupts Yealink's Contact to 10.200.0.1 (causing 408 Request Timeout on BYE).
+m_pub = re.search(r'alias="([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)"', txt)
+hub_pub_ip = m_pub.group(1) if m_pub else ""
+if hub_bind_ip and "Consume trailing Path/self-Route" not in txt:
+    self_ips_cond = f'$dd == "{wg_hub_ip}" || $dd == "{hub_bind_ip}"'
+    if hub_pub_ip and hub_pub_ip not in (wg_hub_ip, hub_bind_ip):
+        self_ips_cond = f'$dd == "{wg_hub_ip}" || $dd == "{hub_pub_ip}" || $dd == "{hub_bind_ip}"'
+    indlg_self_guard = (
+        '            # Consume trailing Path/self-Route (Asterisk PJSIP support_path=yes appends Path as a 3rd Route on in-dialog UPDATE/BYE/NOTIFY)\n'
+        f'            if ($du != $null && ({self_ips_cond})) {{\n'
+        '                if (loose_route()) {\n'
+        f'                    if ($du != $null && ({self_ips_cond})) {{\n'
+        '                        $du = $null;\n'
+        '                    }\n'
+        '                } else {\n'
+        '                    $du = $null;\n'
+        '                }\n'
+        '            }\n'
+    )
+    indlg_anchor = re.compile(
+        r'(route\[FROM_PBX\] \{.*?    if \(has_totag\(\)\) \{\n'
+        r'        if \(loose_route\(\)\) \{\n)',
+        re.DOTALL,
+    )
+    m_ig = indlg_anchor.search(txt)
+    if m_ig:
+        txt = txt[:m_ig.end()] + indlg_self_guard + txt[m_ig.end():]
+        changed = True
+
+# 7b) Also ensure port-5060 in-dialog FROM_PBX requests force matching TCP/UDP external socket ($fs)
+if hub_bind_ip and 'else if (($du != $null && $du =~ "transport=(tcp|TCP)") || ($du == $null && $ru =~ "transport=(tcp|TCP)"))' not in txt:
+    fs_5160_block = (
+        '            if ($Rp == 5160 || $sp == 5160) {\n'
+        '                if (($du != $null && $du =~ "transport=(tcp|TCP)") || $ru =~ "transport=(tcp|TCP)" || $proto == "tcp") {\n'
+        f'                    $fs = "tcp:{hub_bind_ip}:5160";\n'
+        '                } else {\n'
+        f'                    $fs = "udp:{hub_bind_ip}:5160";\n'
+        '                }\n'
+        '            }'
+    )
+    fs_5160_5060_block = (
+        fs_5160_block
+        + ' else if (($du != $null && $du =~ "transport=(tcp|TCP)") || ($du == $null && $ru =~ "transport=(tcp|TCP)")) {\n'
+        + f'                $fs = "tcp:{hub_bind_ip}:5060";\n'
+        + '            } else if ($du == $null || !($du =~ "transport=(tls|TLS)")) {\n'
+        + f'                $fs = "udp:{hub_bind_ip}:5060";\n'
+        + '            }'
+    )
+    if fs_5160_block in txt:
+        txt = txt.replace(fs_5160_block, fs_5160_5060_block, 1)
+        changed = True
+
+# 7c) Guard REPLY_FROM_EXT so internal/self-IP replies never trigger fix_nated_contact()
+if hub_bind_ip and f'$si != "{hub_bind_ip}" && nat_uac_test("19")' not in txt:
+    rep_nat_old = 'onreply_route[REPLY_FROM_EXT] {\n    if ($rs >= 400) {\n        xlog("L_WARN", "NORNIA_EXT_ERR method=$rm status=$rs reason=$rr src=$si:$sp\\n");\n    }\n    if (nat_uac_test("19")) {'
+    rep_nat_new = f'onreply_route[REPLY_FROM_EXT] {{\n    if ($rs >= 400) {{\n        xlog("L_WARN", "NORNIA_EXT_ERR method=$rm status=$rs reason=$rr src=$si:$sp\\n");\n    }}\n    if (!($si =~ "^10\\.200\\.") && $si != "{hub_bind_ip}" && nat_uac_test("19")) {{'
+    if rep_nat_old in txt:
+        txt = txt.replace(rep_nat_old, rep_nat_new, 1)
+        changed = True
+
 if changed:
     with open(cfg_path, "w", encoding="utf-8") as f:
         f.write(txt)

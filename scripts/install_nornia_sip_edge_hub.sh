@@ -618,6 +618,16 @@ route[FROM_PBX] {
 
     if (has_totag()) {
         if (loose_route()) {
+            # Consume trailing Path/self-Route (Asterisk PJSIP support_path=yes appends Path as a 3rd Route on in-dialog UPDATE/BYE/NOTIFY)
+            if (\$du != \$null && (\$dd == "${WG_HUB_IP}" || \$dd == "${HUB_PUBLIC_IP}" || \$dd == "${HUB_BIND_IP}")) {
+                if (loose_route()) {
+                    if (\$du != \$null && (\$dd == "${WG_HUB_IP}" || \$dd == "${HUB_PUBLIC_IP}" || \$dd == "${HUB_BIND_IP}")) {
+                        \$du = \$null;
+                    }
+                } else {
+                    \$du = \$null;
+                }
+            }
             handle_ruri_alias();
             if (\$du == \$null && \$rd =~ "^(10\\.|172\\.(1[6-9]|2[0-9]|3[0-1])\\.|192\\.168\\.)" && \$rU != \$null && \$sht(nornia_tcp_nat=>\$rU) != \$null) {
                 \$du = \$sht(nornia_tcp_nat=>\$rU);
@@ -628,6 +638,10 @@ route[FROM_PBX] {
                 } else {
                     \$fs = "udp:${HUB_BIND_IP}:5160";
                 }
+            } else if ((\$du != \$null && \$du =~ "transport=(tcp|TCP)") || (\$du == \$null && \$ru =~ "transport=(tcp|TCP)")) {
+                \$fs = "tcp:${HUB_BIND_IP}:5060";
+            } else if (\$du == \$null || !(\$du =~ "transport=(tls|TLS)")) {
+                \$fs = "udp:${HUB_BIND_IP}:5060";
             }
             if (is_method("BYE")) {
                 rtpengine_delete();
@@ -754,7 +768,7 @@ onreply_route[REPLY_FROM_EXT] {
     if (\$rs >= 400) {
         xlog("L_WARN", "NORNIA_EXT_ERR method=\$rm status=\$rs reason=\$rr src=\$si:\$sp\n");
     }
-    if (nat_uac_test("19")) {
+    if (!(\$si =~ "^10\\.200\\.") && \$si != "${HUB_BIND_IP}" && nat_uac_test("19")) {
         if (\$Rp == 5160) {
             add_contact_alias();
         } else {

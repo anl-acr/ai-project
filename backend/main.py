@@ -40459,7 +40459,20 @@ async def record_call_transfer_event(
             res_rec = await session.execute(stmt_recent)
             recent_calls = list(res_rec.scalars().all())
             _rem_d10 = re.sub(r"\D", "", remote_s)[-10:] if remote_s else ""
+            _tgt_d10_lk = re.sub(r"\D", "", target_s)[-10:] if len(re.sub(r"\D", "", target_s)) >= 10 else ""
+            def _is_pair_from_target(a_num: str, b_num: str) -> bool:
+                if not from_s or not target_s:
+                    return False
+                a_d = re.sub(r"\D", "", a_num)
+                b_d = re.sub(r"\D", "", b_num)
+                a_is_tgt = (a_num == target_s) or (bool(_tgt_d10_lk) and len(a_d) >= 10 and a_d[-10:] == _tgt_d10_lk)
+                b_is_tgt = (b_num == target_s) or (bool(_tgt_d10_lk) and len(b_d) >= 10 and b_d[-10:] == _tgt_d10_lk)
+                return (a_num == from_s and b_is_tgt) or (b_num == from_s and a_is_tgt)
+
             for rc in recent_calls:
+                rc_td = rc.transfer_details if isinstance(rc.transfer_details, dict) else {}
+                if rc_td.get("is_consultation_leg"):
+                    continue
                 rc_caller = str(rc.caller_number or "").strip()
                 rc_callee = str(rc.callee_number or "").strip()
                 rc_hsrc = str(rc.hangup_source or "").strip()
@@ -40474,8 +40487,8 @@ async def record_call_transfer_event(
                 )
                 # Prefer external customer call or the earliest active leg involving from_s / remote_s
                 if _rem_matched:
-                    # Avoid picking the internal consultation call if another external call exists
-                    if not (rc_caller in (from_s, target_s) and rc_callee in (from_s, target_s)):
+                    # Avoid picking the internal/external consultation call if another customer call exists
+                    if not _is_pair_from_target(rc_caller, rc_callee):
                         db_call = rc
                         break
                 if from_s and (
@@ -40484,7 +40497,7 @@ async def record_call_transfer_event(
                     or rc_hsrc == f"pickup:{from_s}"
                     or rc_hsrc == f"transfer:{from_s}"
                 ):
-                    if not (rc_caller in (from_s, target_s) and rc_callee in (from_s, target_s)):
+                    if not _is_pair_from_target(rc_caller, rc_callee):
                         db_call = rc
                         break
             if not db_call and recent_calls:

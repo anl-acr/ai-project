@@ -1711,18 +1711,21 @@ def register_event_handlers(manager: Manager):
                 _extract_ext_from_channel(target_chan)
                 or _resolve_sip_peer_to_ext(str(event.get('TransferTargetCallerIDNum') or event.get('DestExten') or event.get('SecondTransfererConnectedLineNum') or "").strip())
             )
-            # Fallback for external GSM / PSTN numbers transferred via Attended Transfer from desk phones
+            # Fallback for external GSM / PSTN numbers transferred via Attended Transfer from desk phones.
+            # Prioritize SecondTransfererConnectedLineNum FIRST because outbound_failover_dial_sub explicitly sets it
+            # to the clean dialed number (e.g. 05388102829), whereas TransferTargetCallerIDNum on a trunk channel may hold
+            # the trunk's outbound CallerID (e.g. 08504744391) or dial prefix (e.g. 43205388102829).
             if not target_ext:
                 for cand_raw in (
-                    event.get('TransferTargetCallerIDNum'),
                     event.get('SecondTransfererConnectedLineNum'),
-                    event.get('DestExten'),
                     event.get('SecondTransfererExten'),
+                    event.get('DestExten'),
+                    event.get('TransferTargetCallerIDNum'),
                     event.get('TransferTargetConnectedLineNum'),
                 ):
                     cand_s = str(cand_raw or "").strip()
                     cand_dig = _re_at.sub(r"\D", "", cand_s)
-                    if len(cand_dig) >= 3 and cand_s not in (from_ext, cust_num):
+                    if len(cand_dig) >= 3 and cand_s not in (from_ext, cust_num, "s"):
                         target_ext = cand_s
                         break
             if not cust_num:
