@@ -5222,12 +5222,184 @@ async def report_conferences(
 
 
 # ============================================================================
+# 14B. SES KAYDI ERİŞİM & DİNLEME DENETİM RAPORU (KVKK / RECORDING ACCESS)
+# ============================================================================
+@advanced_reports_router.get("/api/reports/enterprise/recording-access")
+async def report_recording_access(
+    request: Request,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    start_time: Optional[str] = "00:00",
+    end_time: Optional[str] = "23:59",
+    action_type: Optional[str] = "all",
+):
+    from backend.main import resolve_audit_user_label
+
+    tenant_id = _extract_tenant_id(request)
+    start_utc, end_utc = _parse_tr_date_range(start_date, end_date, start_time, end_time)
+    act_filter = str(action_type or "all").strip().lower()
+    target_actions = ["RECORDING_PLAY", "RECORDING_DOWNLOAD"]
+    if act_filter == "play":
+        target_actions = ["RECORDING_PLAY"]
+    elif act_filter == "download":
+        target_actions = ["RECORDING_DOWNLOAD"]
+
+    async with AsyncSessionLocal() as db:
+        stmt = (
+            select(EventLog)
+            .where(
+                EventLog.action.in_(target_actions),
+                EventLog.timestamp >= start_utc,
+                EventLog.timestamp <= end_utc,
+            )
+            .order_by(EventLog.timestamp.desc())
+            .limit(1000)
+        )
+        stmt = _apply_tenant_clause(stmt, EventLog, tenant_id)
+        rows = (await db.execute(stmt)).scalars().all()
+
+    items: List[Dict[str, Any]] = []
+    by_user_map: Dict[str, Dict[str, Any]] = {}
+    daily_map: Dict[str, Dict[str, Any]] = {}
+    unique_calls_all = set()
+    play_count = 0
+    download_count = 0
+    consent_confirmed_count = 0
+
+    for ev in rows:
+        det: Dict[str, Any] = {}
+        if ev.details:
+            try:
+                parsed = json.loads(ev.details)
+                if isinstance(parsed, dict):
+                    det = parsed
+            except Exception:
+                det = {"summary": str(ev.details)}
+
+        rec = det.get("recording") if isinstance(det.get("recording"), dict) else {}
+        act_code = str(ev.action or "").upper()
+        is_download = act_code == "RECORDING_DOWNLOAD"
+        action_label = "İndirdi" if is_download else "Dinledi"
+
+        if is_download:
+            download_count += 1
+        else:
+            play_count += 1
+
+        consent_ok = bool(det.get("consent_confirmed", rec.get("consent_confirmed", True)))
+        if consent_ok:
+            consent_confirmed_count += 1
+
+        user_disp = resolve_audit_user_label(str(ev.user_id or "Sistem Yöneticisi"))
+        ts_tr = (ev.timestamp + timedelta(hours=3)) if ev.timestamp else None
+        ts_tr_str = ts_tr.strftime("%d.%m.%Y %H:%M:%S") if ts_tr else "-"
+        day_key = ts_tr.strftime("%Y-%m-%d") if ts_tr else "-"
+
+        call_id = str(rec.get("call_id") or det.get("call_id") or "-").strip()
+        if call_id and call_id != "-":
+            unique_calls_all.add(call_id)
+
+        caller_num = str(rec.get("caller_number") or "-").strip()
+        conversant = str(rec.get("conversant") or "-").strip()
+        call_date = str(rec.get("call_date") or "-").strip()
+        segment = str(rec.get("segment") or "Tüm Kayıt").strip()
+        filename = str(rec.get("filename") or "").strip()
+        duration_sec = int(rec.get("duration_sec") or 0)
+        source_report = str(det.get("source_report") or det.get("screen_name") or rec.get("source_report") or "Ses Kayıtları").strip()
+        reason = str(det.get("reason") or rec.get("reason") or "").strip()
+        ip_addr = str(ev.ip_address or "-").strip()
+
+        items.append(
+            {
+                "id": ev.id,
+                "timestamp": ev.timestamp.isoformat() + "Z" if ev.timestamp else None,
+                "timestamp_tr": ts_tr_str,
+                "user_id": user_disp,
+                "ip_address": ip_addr,
+                "action": act_code,
+                "action_label": action_label,
+                "call_id": call_id,
+                "caller_number": caller_num,
+                "conversant": conversant,
+                "call_date": call_date,
+                "segment": segment,
+                "filename": filename or "-",
+                "duration_sec": duration_sec,
+                "source_report": source_report,
+                "consent_confirmed": consent_ok,
+                "reason": reason or "-",
+            }
+        )
+
+        # User aggregation
+        u_entry = by_user_map.get(user_disp)
+        if u_entry is None:
+            u_entry = {
+                "user_id": user_disp,
+                "play_count": 0,
+                "download_count": 0,
+                "total_count": 0,
+                "unique_calls": set(),
+                "last_access_at": ts_tr_str,
+                "last_ip": ip_addr,
+            }
+            by_user_map[user_disp] = u_entry
+        u_entry["total_count"] += 1
+        if is_download:
+            u_entry["download_count"] += 1
+        else:
+            u_entry["play_count"] += 1
+        if call_id and call_id != "-":
+            u_entry["unique_calls"].add(call_id)
+
+        # Daily trend aggregation
+        if day_key != "-":
+            d_entry = daily_map.setdefault(day_key, {"date": day_key, "play_count": 0, "download_count": 0, "total": 0})
+            d_entry["total"] += 1
+            if is_download:
+                d_entry["download_count"] += 1
+            else:
+                d_entry["play_count"] += 1
+
+    by_user_rows = []
+    for u in sorted(by_user_map.values(), key=lambda x: (-x["total_count"], x["user_id"])):
+        by_user_rows.append(
+            {
+                "user_id": u["user_id"],
+                "play_count": u["play_count"],
+                "download_count": u["download_count"],
+                "total_count": u["total_count"],
+                "unique_calls_count": len(u["unique_calls"]),
+                "last_access_at": u["last_access_at"],
+                "last_ip": u["last_ip"],
+            }
+        )
+
+    daily_trend = [daily_map[k] for k in sorted(daily_map.keys())]
+
+    return {
+        "summary": {
+            "total_events": len(items),
+            "play_count": play_count,
+            "download_count": download_count,
+            "unique_users": len(by_user_rows),
+            "unique_calls": len(unique_calls_all),
+            "consent_confirmed_count": consent_confirmed_count,
+        },
+        "by_user": by_user_rows,
+        "daily_trend": daily_trend,
+        "items": items[:500],
+    }
+
+
+# ============================================================================
 # 15. SANTRAL > ZAMANLANMIŞ OTOMATİK RAPOR GÖNDERİMİ (SCHEDULED REPORTS)
 # ============================================================================
 SCHEDULE_REPORT_TYPES_LABELS: Dict[str, str] = {
     "reports_pano": "Pano (Genel Özet)",
     "reports_cdr": "CDR (Detaylı Çağrı Kayıtları)",
     "reports_audio": "Ses Kayıtları",
+    "reports_recording_access": "Ses Kaydı Erişim & Dinleme Raporu",
     "reports_transcripts": "Çağrı Transkripti",
     "reports_sentiment": "Duygu Analizi",
     "reports_intent": "Niyet Raporu",

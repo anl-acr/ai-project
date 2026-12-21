@@ -2216,7 +2216,7 @@ DEFAULT_SETTINGS = {
                 "reports_dialer_callback:access", "reports_queue_sla:access", "reports_repeat_callers:access",
                 "reports_dept_pickup:access", "reports_voip_quality:access",
                 "reports_forwarding_gsm:access", "reports_supervisor_audit:access", "reports_blacklist_security:access",
-                "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
+                "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access", "reports_recording_access:access",
                 "reports_custom_builder:read", "reports_custom_builder:write", "reports_custom_builder:delete",
                 "ai_config_assistant:read", "ai_config_assistant:write",
                 "roi_settings:read", "roi_settings:write", "roi_settings:delete",
@@ -2321,7 +2321,7 @@ DEFAULT_SETTINGS = {
                 "reports_dialer_callback:access", "reports_queue_sla:access", "reports_repeat_callers:access",
                 "reports_dept_pickup:access", "reports_voip_quality:access",
                 "reports_forwarding_gsm:access", "reports_supervisor_audit:access", "reports_blacklist_security:access",
-                "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
+                "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access", "reports_recording_access:access",
                 "reports_custom_builder:read", "reports_custom_builder:write",
                 "ai_config_assistant:read", "ai_config_assistant:write",
                 "channels:read", "channels:write",
@@ -3483,6 +3483,13 @@ def load_settings(force_reload: bool = False, persist: bool = False):
 
             if "sip_debugger:access" in new_perms and "troubleshooting:access" not in new_perms:
                 new_perms.append("troubleshooting:access")
+
+            if not r.get("_recording_access_report_migrated"):
+                if r.get("role_code") in ["admin", "superadmin", "supervisor"] or "reports_audio:access" in new_perms:
+                    if "reports_recording_access:access" not in new_perms:
+                        new_perms.append("reports_recording_access:access")
+                r["_recording_access_report_migrated"] = True
+                changed = True
 
             # Migrate call_panel granular sub-permissions if role has call_panel:access but no call_panel:tab_* yet
             has_call_panel_subs = any(

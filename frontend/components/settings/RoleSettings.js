@@ -155,7 +155,8 @@ export const REPORT_FEATURE_IDS = [
   "reports_blacklist_security",
   "reports_ai_appointments_rag",
   "reports_voicemail",
-  "reports_conferences"
+  "reports_conferences",
+  "reports_recording_access"
 ];
 
 const SYSTEM_FEATURES = [
@@ -222,6 +223,7 @@ const SYSTEM_FEATURES = [
   { id: "reports_cdr", name: "CDR", icon: FileText, type: "access", color: "emerald" },
   { id: "cdr_technical_trace", name: "CDR Teknik İz (SIP Sinyalizasyon, .pcap & Asterisk Logu)", icon: Terminal, type: "access", color: "indigo" },
   { id: "reports_audio", name: "Ses Kayıtları", icon: Volume2, type: "access", color: "emerald" },
+  { id: "reports_recording_access", name: "Ses Kaydı Erişim & Dinleme Raporu", icon: Headphones, type: "access", color: "rose" },
   { id: "reports_transcripts", name: "Çağrı Transkripti", icon: MessageSquare, type: "access", color: "emerald" },
   { id: "reports_sentiment", name: "Duygu Analizi", icon: Sparkles, type: "access", color: "emerald" },
   { id: "reports_qa", name: "Kalite Değerlendirmeleri", icon: FileText, type: "access", color: "indigo" },

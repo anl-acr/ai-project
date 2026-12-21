@@ -31,6 +31,7 @@ export const ENTERPRISE_CC_AI_CHART_TYPES = new Set([
   "repeat-callers",
   "supervisor-audit",
   "ai-appointments-rag",
+  "recording-access",
 ]);
 
 /**
@@ -750,6 +751,66 @@ export default function EnterpriseCcAiCharts({
             label: g.name,
             value: g.count,
             valueText: `${g.count} kez`,
+          }))}
+        />
+      </ReportChartGrid>
+    );
+  }
+
+  // 9. SES KAYDI ERİŞİM & DİNLEME DENETİM RAPORU (recording-access)
+  if (reportType === "recording-access") {
+    const items = data?.items || [];
+    const byUser = data?.by_user || [];
+    const daily = data?.daily_trend || [];
+    if (items.length === 0) {
+      return <ChartEmptyState title="Seçili aralıkta ses kaydı erişim kaydı bulunamadı" />;
+    }
+
+    return (
+      <ReportChartGrid embedded>
+        <DonutChartCard
+          title="Erişim Türü Dağılımı"
+          subtitle="KVKK onaylı ses dinleme vs. dosya indirme oranları"
+          badge={`${summary.total_events || items.length} Erişim`}
+          badgeTone="emerald"
+          centerValue={summary.total_events || items.length}
+          centerLabel="Toplam"
+          segments={[
+            { label: "Ses Dinleme", value: summary.play_count || 0, color: "#8b5cf6", dot: "bg-violet-500" },
+            { label: "Ses İndirme", value: summary.download_count || 0, color: "#ec4899", dot: "bg-pink-500" },
+          ]}
+        />
+        <HorizontalRankCard
+          title="En Çok Ses Kaydı Erişen Kullanıcılar"
+          subtitle="Dinleme (mor) + indirme (pembe) bazında ilk 8 kullanıcı"
+          primaryBarClass="bg-violet-500"
+          secondaryBarClass="bg-pink-500/85"
+          items={byUser.slice(0, 8).map((u) => ({
+            key: u.user_id,
+            label: u.user_id,
+            value: Number(u.total_count || 0),
+            primaryValue: Number(u.play_count || 0),
+            valueText: `${u.total_count} erişim`,
+            subText: `(${u.play_count} dinleme • ${u.download_count} indirme)`,
+            subTextClass: "text-slate-400",
+          }))}
+        />
+        <VerticalBarTrendCard
+          title="Günlük Ses Kaydı Erişim Trendi"
+          subtitle="Günlere göre dinleme (mor) ve indirme (pembe) hareketleri"
+          primaryBarClass="bg-violet-500"
+          secondaryBarClass="bg-pink-500/85"
+          legend={[
+            { label: "Dinleme", dotClass: "bg-violet-500", textClass: "text-violet-600 dark:text-violet-400" },
+            { label: "İndirme", dotClass: "bg-pink-500", textClass: "text-pink-600 dark:text-pink-400" },
+          ]}
+          items={daily.map((d) => ({
+            key: d.date,
+            label: String(d.date || "").slice(5).replace("-", "."),
+            total: Number(d.total || 0),
+            primary: Number(d.play_count || 0),
+            secondary: Number(d.download_count || 0),
+            tooltip: `${d.date} — Dinleme: ${d.play_count}, İndirme: ${d.download_count}`,
           }))}
         />
       </ReportChartGrid>

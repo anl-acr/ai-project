@@ -354,6 +354,12 @@ const REPORT_META = {
     subtitle: "Konferans köprüleri (3000–3999), toplantı oturum sayıları, zirve katılımcı kapasitesi ve toplam toplantı dakikaları",
     endpoint: "/api/reports/enterprise/conferences",
     icon: Users
+  },
+  "recording-access": {
+    title: "Ses Kaydı Erişim & Dinleme Raporu",
+    subtitle: "KVKK kapsamında ses kaydı dinleme ve indirme onaylarının kullanıcı, çağrı ve kaynak ekran bazlı denetim dökümü",
+    endpoint: "/api/reports/enterprise/recording-access",
+    icon: Headphones
   }
 };
 
@@ -402,6 +408,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
   const [minRepeatCalls, setMinRepeatCalls] = useState(2);
   const [fcrWindowDays, setFcrWindowDays] = useState(7);
   const [minuteRateTl, setMinuteRateTl] = useState(0.85);
+  const [recordingActionFilter, setRecordingActionFilter] = useState("all");
   const [activeSubView, setActiveSubView] = useState("primary");
   const [showCharts, setShowCharts] = useState(false);
   const supportsPbxCharts = ENTERPRISE_PBX_CHART_TYPES.has(reportType);
@@ -468,6 +475,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     setDialerCampaignFilter("all");
     setDialerStatusFilter("all");
     setDialerAudioTarget(null);
+    setRecordingActionFilter("all");
   }, [reportType]);
 
   const [dialerCampaignFilter, setDialerCampaignFilter] = useState("all");
@@ -719,6 +727,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     setShortAbandonSeconds(0);
     setMinRepeatCalls(2);
     setMinuteRateTl(0.85);
+    setRecordingActionFilter("all");
     if (reportType === "disposition") {
       fetchReport({
         startDate: defStart,
@@ -816,6 +825,10 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
         params.set("fcr_window_days", String(fcrWindowDays));
       } else if (reportType === "forwarding-gsm") {
         params.set("minute_rate_tl", String(minuteRateTl));
+      } else if (reportType === "recording-access") {
+        if (recordingActionFilter && recordingActionFilter !== "all") {
+          params.set("action_type", recordingActionFilter);
+        }
       }
 
       const res = await tenantFetch(`${API_BASE}${meta.endpoint}?${params.toString()}`);
@@ -844,7 +857,8 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     shortAbandonSeconds,
     minRepeatCalls,
     fcrWindowDays,
-    minuteRateTl
+    minuteRateTl,
+    recordingActionFilter
   ]);
 
   const buildEnterpriseAuditFilters = () => {
@@ -861,6 +875,14 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     }
     if (reportType === "repeat-callers") f["Minimum Tekrar Arama"] = `${minRepeatCalls}+ Çağrı`;
     if (reportType === "forwarding-gsm") f["Dakika Birim Maliyeti"] = `${minuteRateTl} TL/dk`;
+    if (reportType === "recording-access") {
+      f["İşlem Türü"] =
+        recordingActionFilter === "play"
+          ? "Sadece Dinleme"
+          : recordingActionFilter === "download"
+          ? "Sadece İndirme"
+          : "Tümü (Dinleme + İndirme)";
+    }
     return f;
   };
 
@@ -1012,6 +1034,42 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     } else if (reportType === "conferences") {
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.rooms || []), "Konferans Odalari");
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.sessions || []), "Konferans Oturumlari");
+    } else if (reportType === "recording-access") {
+      XLSX.utils.book_append_sheet(
+        wb,
+        XLSX.utils.json_to_sheet(
+          (data.items || []).map((r) => ({
+            "Tarih / Saat": r.timestamp_tr,
+            "Kullanıcı": r.user_id,
+            "İşlem": r.action_label,
+            "Arayan / Müşteri": r.caller_number,
+            "Görüşen": r.conversant,
+            "Çağrı ID": r.call_id,
+            "Çağrı Tarihi": r.call_date,
+            "Kayıt / Segment": r.segment,
+            "Kaynak Ekran": r.source_report,
+            "KVKK Onayı": r.consent_confirmed ? "Onaylandı" : "Belirtilmedi",
+            "Erişim Gerekçesi": r.reason,
+            "IP Adresi": r.ip_address
+          }))
+        ),
+        "Erisim Kayitlari"
+      );
+      XLSX.utils.book_append_sheet(
+        wb,
+        XLSX.utils.json_to_sheet(
+          (data.by_user || []).map((u) => ({
+            "Kullanıcı": u.user_id,
+            "Dinleme Adedi": u.play_count,
+            "İndirme Adedi": u.download_count,
+            "Toplam Erişim": u.total_count,
+            "Farklı Çağrı Sayısı": u.unique_calls_count,
+            "Son Erişim": u.last_access_at,
+            "Son IP": u.last_ip
+          }))
+        ),
+        "Kullanici Ozeti"
+      );
     }
 
     XLSX.writeFile(wb, `aida_${reportType}_${startDate || "rapor"}.xlsx`);
@@ -1493,6 +1551,23 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                     onChange={(e) => setMinuteRateTl(Math.max(0, Number(e.target.value) || 0))}
                     className={`w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 font-bold focus:outline-none focus:ring-2 ${ring}`}
                   />
+                </div>
+              )}
+
+              {reportType === "recording-access" && (
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                    Erişim İşlem Türü
+                  </label>
+                  <select
+                    value={recordingActionFilter}
+                    onChange={(e) => setRecordingActionFilter(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 font-bold"
+                  >
+                    <option value="all">Tümü (Dinleme + İndirme)</option>
+                    <option value="play">Sadece Dinleme</option>
+                    <option value="download">Sadece İndirme</option>
+                  </select>
                 </div>
               )}
 
@@ -3700,6 +3775,198 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                   </tr>
                 )}
               />
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 15. RECORDING ACCESS & KVKK CONSENT AUDIT REPORT               */}
+          {/* ============================================================== */}
+          {reportType === "recording-access" && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <KpiCard
+                  label="Toplam Ses Erişimi"
+                  value={summary.total_events || 0}
+                  sub={`${summary.unique_calls || 0} farklı çağrı kaydı`}
+                  icon={Headphones}
+                  theme={{ lightBg, lightText }}
+                />
+                <KpiCard
+                  label="Dinleme İşlemi"
+                  value={summary.play_count || 0}
+                  sub="Onaylı ses kaydı dinleme"
+                  icon={Play}
+                  theme={{ lightBg, lightText }}
+                />
+                <KpiCard
+                  label="İndirme İşlemi"
+                  value={summary.download_count || 0}
+                  sub="WAV ses dosyası indirme"
+                  icon={Download}
+                  theme={{ lightBg, lightText }}
+                />
+                <KpiCard
+                  label="Erişim Yapan Kullanıcı"
+                  value={summary.unique_users || 0}
+                  sub={`${summary.consent_confirmed_count || 0} KVKK onaylı kayıt`}
+                  icon={Users}
+                  theme={{ lightBg, lightText }}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <SubTabButton active={activeSubView === "primary"} onClick={() => setActiveSubView("primary")} bg={bg}>
+                    Erişim Kayıtları ({(data?.items || []).length})
+                  </SubTabButton>
+                  <SubTabButton active={activeSubView === "by_user"} onClick={() => setActiveSubView("by_user")} bg={bg}>
+                    Kullanıcı Bazlı Özet ({(data?.by_user || []).length})
+                  </SubTabButton>
+                </div>
+
+                <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1">
+                  {[
+                    { id: "all", label: "Tümü" },
+                    { id: "play", label: "Dinleme" },
+                    { id: "download", label: "İndirme" }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setRecordingActionFilter(opt.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                        recordingActionFilter === opt.id
+                          ? `${bg} text-white shadow-sm`
+                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {activeSubView === "primary" && (
+                <DataTable
+                  ariaLabel="Ses Kaydı Erişim ve Dinleme Kayıtları"
+                  headers={[
+                    "Tarih / Saat",
+                    "Kullanıcı",
+                    "İşlem",
+                    "Arayan / Müşteri",
+                    "Görüşen",
+                    "Çağrı ID",
+                    "Kaynak Ekran",
+                    "KVKK Onayı",
+                    "Gerekçe",
+                    "IP Adresi"
+                  ]}
+                  rows={(data?.items || []).filter((r) =>
+                    matchSearch(r, [
+                      "user_id",
+                      "action_label",
+                      "caller_number",
+                      "conversant",
+                      "call_id",
+                      "source_report",
+                      "reason",
+                      "ip_address",
+                      "segment"
+                    ])
+                  )}
+                  renderRow={(r) => (
+                    <tr key={r.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                        {r.timestamp_tr}
+                      </td>
+                      <td className="px-4 py-3 font-bold text-slate-800 dark:text-white whitespace-nowrap">
+                        {r.user_id}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                            r.action === "RECORDING_DOWNLOAD"
+                              ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                              : "bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300"
+                          }`}
+                        >
+                          {r.action === "RECORDING_DOWNLOAD" ? <Download size={11} /> : <Play size={11} />}
+                          {r.action_label}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                        {r.caller_number}
+                      </td>
+                      <td className="px-4 py-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        {r.conversant}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="truncate max-w-[150px]" title={r.call_id}>
+                          {r.call_id}
+                        </div>
+                        {r.segment && r.segment !== "Tüm Kayıt" && (
+                          <div className="text-[10px] text-slate-400 truncate max-w-[150px]" title={r.segment}>
+                            {r.segment}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${lightBg} ${lightText}`}>
+                          {r.source_report}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {r.consent_confirmed ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                            <CheckCircle2 size={11} /> Onaylandı
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">-</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 max-w-[200px] truncate text-slate-600 dark:text-slate-300" title={r.reason}>
+                        {r.reason}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {r.ip_address}
+                      </td>
+                    </tr>
+                  )}
+                />
+              )}
+
+              {activeSubView === "by_user" && (
+                <DataTable
+                  ariaLabel="Kullanıcı Bazlı Ses Kaydı Erişim Özeti"
+                  headers={[
+                    "Kullanıcı",
+                    "Dinleme Adedi",
+                    "İndirme Adedi",
+                    "Toplam Erişim",
+                    "Farklı Çağrı",
+                    "Son Erişim Zamanı",
+                    "Son IP Adresi"
+                  ]}
+                  rows={(data?.by_user || []).filter((u) => matchSearch(u, ["user_id", "last_ip"]))}
+                  renderRow={(u) => (
+                    <tr key={u.user_id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                      <td className="px-4 py-3 font-bold text-slate-800 dark:text-white">{u.user_id}</td>
+                      <td className="px-4 py-3 text-center font-bold text-sky-600 dark:text-sky-400">{u.play_count}</td>
+                      <td className="px-4 py-3 text-center font-bold text-amber-600 dark:text-amber-400">{u.download_count}</td>
+                      <td className={`px-4 py-3 text-center font-extrabold ${text}`}>{u.total_count}</td>
+                      <td className="px-4 py-3 text-center font-semibold text-slate-700 dark:text-slate-300">
+                        {u.unique_calls_count}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                        {u.last_access_at}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        {u.last_ip}
+                      </td>
+                    </tr>
+                  )}
+                />
+              )}
             </div>
           )}
         </>

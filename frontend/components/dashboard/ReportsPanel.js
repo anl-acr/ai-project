@@ -69,6 +69,7 @@ import * as XLSX from "../../utils/excelHelper";
 import DateTimePickerInput from "../common/DateTimePickerInput";
 import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
 import StudioAudioPlayerModal, { InlineStudioWaveformPlayer } from "../common/StudioAudioPlayerModal";
+import RecordingConsentModal from "../common/RecordingConsentModal";
 import DualLegCallQualityCard from "../common/DualLegCallQualityCard";
 import TablePagination from "../ui/TablePagination";
 import LiveCallFlowCanvas from "./LiveCallFlowCanvas";
@@ -1749,8 +1750,18 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     setShowCharts(false);
   }, [viewMode]);
   const [activeAudioCall, setActiveAudioCall] = useState(null);
+  const [pendingAudioConsent, setPendingAudioConsent] = useState(null); // { call, sourceReport }
+  const [cdrAudioConsentedCallId, setCdrAudioConsentedCallId] = useState(null);
+  const [cdrAudioConsentReason, setCdrAudioConsentReason] = useState("");
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
   const [selectedTimelineCall, setSelectedTimelineCall] = useState(null);
+
+  useEffect(() => {
+    if (!isTimelineOpen || !selectedTimelineCall?.id) {
+      setCdrAudioConsentedCallId(null);
+      setCdrAudioConsentReason("");
+    }
+  }, [isTimelineOpen, selectedTimelineCall?.id]);
   const [timelineSplitChannels, setTimelineSplitChannels] = useState(null);
   const [timelineAudioView, setTimelineAudioView] = useState("combined");
   const [cdrFlowViewMode, setCdrFlowViewMode] = useState(() => {
@@ -8971,6 +8982,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     title={seg.label}
                                     downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-birlesik`}
                                     className="w-full"
+                                    requireConsent
+                                    consentAlreadyGranted={cdrAudioConsentedCallId === selectedTimelineCall.id}
+                                    onConsentGranted={(r) => {
+                                      setCdrAudioConsentedCallId(selectedTimelineCall.id);
+                                      setCdrAudioConsentReason(r || "");
+                                    }}
+                                    consentMeta={{
+                                      backendHost,
+                                      callId: selectedTimelineCall.id,
+                                      callerNumber: getCustomerNumber(selectedTimelineCall),
+                                      conversant: getConversant(selectedTimelineCall),
+                                      callDate: formatDate(selectedTimelineCall.start_time),
+                                      sourceReport: getActiveReportDisplayName(),
+                                    }}
                                   />
                                 )}
 
@@ -8987,6 +9012,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                       downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-arayan-rx`}
                                       compact
                                       className="w-full"
+                                      requireConsent
+                                      consentAlreadyGranted={cdrAudioConsentedCallId === selectedTimelineCall.id}
+                                      onConsentGranted={(r) => {
+                                        setCdrAudioConsentedCallId(selectedTimelineCall.id);
+                                        setCdrAudioConsentReason(r || "");
+                                      }}
+                                      consentMeta={{
+                                        backendHost,
+                                        callId: selectedTimelineCall.id,
+                                        callerNumber: getCustomerNumber(selectedTimelineCall),
+                                        conversant: getConversant(selectedTimelineCall),
+                                        callDate: formatDate(selectedTimelineCall.start_time),
+                                        sourceReport: getActiveReportDisplayName(),
+                                      }}
                                     />
                                   </div>
                                 )}
@@ -9004,6 +9043,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                       downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-aranan-tx`}
                                       compact
                                       className="w-full"
+                                      requireConsent
+                                      consentAlreadyGranted={cdrAudioConsentedCallId === selectedTimelineCall.id}
+                                      onConsentGranted={(r) => {
+                                        setCdrAudioConsentedCallId(selectedTimelineCall.id);
+                                        setCdrAudioConsentReason(r || "");
+                                      }}
+                                      consentMeta={{
+                                        backendHost,
+                                        callId: selectedTimelineCall.id,
+                                        callerNumber: getCustomerNumber(selectedTimelineCall),
+                                        conversant: getConversant(selectedTimelineCall),
+                                        callDate: formatDate(selectedTimelineCall.start_time),
+                                        sourceReport: getActiveReportDisplayName(),
+                                      }}
                                     />
                                   </div>
                                 )}
@@ -9015,6 +9068,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 title={seg.label}
                                 downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-${seg.id || sIdx}`}
                                 className="w-full"
+                                requireConsent
+                                consentAlreadyGranted={cdrAudioConsentedCallId === selectedTimelineCall.id}
+                                onConsentGranted={(r) => {
+                                  setCdrAudioConsentedCallId(selectedTimelineCall.id);
+                                  setCdrAudioConsentReason(r || "");
+                                }}
+                                consentMeta={{
+                                  backendHost,
+                                  callId: selectedTimelineCall.id,
+                                  callerNumber: getCustomerNumber(selectedTimelineCall),
+                                  conversant: getConversant(selectedTimelineCall),
+                                  callDate: formatDate(selectedTimelineCall.start_time),
+                                  sourceReport: getActiveReportDisplayName(),
+                                }}
                               />
                             )}
                           </div>
@@ -9511,6 +9578,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 title={seg.label}
                                 downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-birlesik`}
                                 className="w-full"
+                                requireConsent
+                                consentAlreadyGranted={cdrAudioConsentedCallId === selectedTimelineCall.id}
+                                onConsentGranted={(r) => {
+                                  setCdrAudioConsentedCallId(selectedTimelineCall.id);
+                                  setCdrAudioConsentReason(r || "");
+                                }}
+                                consentMeta={{
+                                  backendHost,
+                                  callId: selectedTimelineCall.id,
+                                  callerNumber: getCustomerNumber(selectedTimelineCall),
+                                  conversant: getConversant(selectedTimelineCall),
+                                  callDate: formatDate(selectedTimelineCall.start_time),
+                                  sourceReport: getActiveReportDisplayName(),
+                                }}
                               />
                             )}
 
@@ -9532,6 +9613,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-arayan-rx`}
                                   compact
                                   className="w-full"
+                                  requireConsent
+                                  consentAlreadyGranted={cdrAudioConsentedCallId === selectedTimelineCall.id}
+                                  onConsentGranted={(r) => {
+                                    setCdrAudioConsentedCallId(selectedTimelineCall.id);
+                                    setCdrAudioConsentReason(r || "");
+                                  }}
+                                  consentMeta={{
+                                    backendHost,
+                                    callId: selectedTimelineCall.id,
+                                    callerNumber: getCustomerNumber(selectedTimelineCall),
+                                    conversant: getConversant(selectedTimelineCall),
+                                    callDate: formatDate(selectedTimelineCall.start_time),
+                                    sourceReport: getActiveReportDisplayName(),
+                                  }}
                                 />
                               </div>
                             )}
@@ -9554,6 +9649,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-aranan-tx`}
                                   compact
                                   className="w-full"
+                                  requireConsent
+                                  consentAlreadyGranted={cdrAudioConsentedCallId === selectedTimelineCall.id}
+                                  onConsentGranted={(r) => {
+                                    setCdrAudioConsentedCallId(selectedTimelineCall.id);
+                                    setCdrAudioConsentReason(r || "");
+                                  }}
+                                  consentMeta={{
+                                    backendHost,
+                                    callId: selectedTimelineCall.id,
+                                    callerNumber: getCustomerNumber(selectedTimelineCall),
+                                    conversant: getConversant(selectedTimelineCall),
+                                    callDate: formatDate(selectedTimelineCall.start_time),
+                                    sourceReport: getActiveReportDisplayName(),
+                                  }}
                                 />
                               </div>
                             )}
@@ -9566,6 +9675,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               title={seg.label}
                               downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-${seg.id || sIdx}`}
                               className="w-full"
+                              requireConsent
+                              consentAlreadyGranted={cdrAudioConsentedCallId === selectedTimelineCall.id}
+                              onConsentGranted={(r) => {
+                                setCdrAudioConsentedCallId(selectedTimelineCall.id);
+                                setCdrAudioConsentReason(r || "");
+                              }}
+                              consentMeta={{
+                                backendHost,
+                                callId: selectedTimelineCall.id,
+                                callerNumber: getCustomerNumber(selectedTimelineCall),
+                                conversant: getConversant(selectedTimelineCall),
+                                callDate: formatDate(selectedTimelineCall.start_time),
+                                sourceReport: getActiveReportDisplayName(),
+                              }}
                             />
                             {seg.kind === "master" && timelineSplitChannels && !timelineSplitChannels.available && (
                               <p className="text-[9.5px] text-slate-400 dark:text-slate-500 font-semibold">
@@ -19703,7 +19826,16 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   return (
                                     <button
                                       type="button"
-                                      onClick={() => setActiveAudioCall(isActive ? null : call)}
+                                      onClick={() => {
+                                        if (isActive) {
+                                          setActiveAudioCall(null);
+                                        } else {
+                                          setPendingAudioConsent({
+                                            call,
+                                            sourceReport: getActiveReportDisplayName(),
+                                          });
+                                        }
+                                      }}
                                       title={
                                         segs.length > 1
                                           ? `Ses kaydını stüdyo oynatıcıda dinle ve indir (${segs.length} kayıt bölümü mevcut)`
@@ -20408,9 +20540,65 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
             statusLabel={statusTxt}
             dateLabel={formatDate(activeAudioCall.start_time)}
             conversantLabel={getConversant(activeAudioCall)}
+            sourceReport={activeAudioCall._sourceReport || "Ses Kayıtları"}
+            consentReason={activeAudioCall._consentReason || ""}
+            consentAlreadyLogged={Boolean(activeAudioCall._consentAlreadyLogged)}
           />
         );
       })()}
+      <RecordingConsentModal
+        isOpen={Boolean(pendingAudioConsent)}
+        mode="play"
+        callInfo={
+          pendingAudioConsent?.call
+            ? {
+                callId: pendingAudioConsent.call.id,
+                callerNumber: getCustomerNumber(pendingAudioConsent.call),
+                conversant: getConversant(pendingAudioConsent.call),
+                callDate: formatDate(pendingAudioConsent.call.start_time),
+                sourceReport: pendingAudioConsent.sourceReport || "Ses Kayıtları",
+              }
+            : null
+        }
+        onCancel={() => setPendingAudioConsent(null)}
+        onConfirm={(reason) => {
+          const target = pendingAudioConsent;
+          setPendingAudioConsent(null);
+          if (!target?.call) return;
+          const numDisp = getCustomerNumber(target.call) || "-";
+          const convDisp = getConversant(target.call) || "-";
+          const dateDisp = formatDate(target.call.start_time);
+          const durSec = Math.round(Number(getCallDurations(target.call)?.talkSecs || target.call.talk_duration || 0));
+          trackUserAudit({
+            backendHost,
+            action: "RECORDING_PLAY",
+            module: "Recordings",
+            screenName: target.sourceReport || "Ses Kayıtları",
+            summary: `${numDisp} numaralı çağrının ses kaydını dinledi (${target.sourceReport || "Ses Kayıtları"}).`,
+            details: {
+              consent_confirmed: true,
+              source_report: target.sourceReport || "Ses Kayıtları",
+              reason: reason || "",
+              recording: {
+                call_id: target.call.id || "-",
+                caller_number: numDisp,
+                conversant: convDisp,
+                call_date: dateDisp,
+                segment: "Tüm Kayıt",
+                duration_sec: durSec,
+              },
+            },
+            dedupKey: `consent_play:${target.call.id}`,
+            dedupWindowMs: 4000,
+          });
+          setActiveAudioCall({
+            ...target.call,
+            _sourceReport: target.sourceReport || "Ses Kayıtları",
+            _consentReason: reason || "",
+            _consentAlreadyLogged: true,
+          });
+        }}
+      />
       {/* Agent Details Modal */}
       {isAgentDetailsOpen && selectedAgentDetails && (
         <div className="fixed inset-0 bg-slate-955/65 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200">

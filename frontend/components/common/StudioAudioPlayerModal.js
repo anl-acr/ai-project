@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { trackUserAudit } from "../../utils/auditActivity";
+import RecordingConsentModal from "./RecordingConsentModal";
 
 const SPEED_STEPS = [1, 1.5, 2];
 
@@ -189,6 +190,9 @@ export default function StudioAudioPlayerModal({
   directionLabel = "",
   dateLabel = "",
   conversantLabel = "",
+  sourceReport = "Ses Kayıtları",
+  consentReason = "",
+  consentAlreadyLogged = false,
 }) {
   const { bg, hover, text, lightBg, borderLight } = useTheme();
   const audioRef = useRef(null);
@@ -228,7 +232,46 @@ export default function StudioAudioPlayerModal({
   const [peaks, setPeaks] = useState(() => buildFallbackEnvelope(recordingUrl, 240));
   const [audioPlaySrc, setAudioPlaySrc] = useState(recordingUrl);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [hoverInfo, setHoverInfo] = useState(null); // { ratio, xPx, timeSec }
+  const [hoverInfo, setHoverInfo] = useState(null);
+  const [localConsented, setLocalConsented] = useState(false);
+  const [localConsentReason, setLocalConsentReason] = useState("");
+  const [pendingConsentAction, setPendingConsentAction] = useState(null); // null | { mode: "play" | "download", seekTime?: number }
+  const isConsentSatisfied = !requireConsent || consentAlreadyGranted || localConsented;
+
+  const logInlineRecordingEvent = useCallback(
+    (actionCode, reasonVal = "", filenameVal = "") => {
+      if (!consentMeta?.backendHost) return;
+      const isDl = actionCode === "RECORDING_DOWNLOAD";
+      const numDisp = consentMeta.callerNumber || "-";
+      const segLbl = title || "Tüm Kayıt";
+      trackUserAudit({
+        backendHost: consentMeta.backendHost,
+        action: actionCode,
+        module: "Recordings",
+        screenName: consentMeta.sourceReport || "CDR Raporu",
+        summary: isDl
+          ? `${numDisp} numaralı çağrının ses kaydını indirdi (${filenameVal || segLbl}).`
+          : `${numDisp} numaralı çağrının ses kaydını dinledi (${segLbl}).`,
+        details: {
+          consent_confirmed: true,
+          source_report: consentMeta.sourceReport || "CDR Raporu",
+          reason: reasonVal || localConsentReason || "",
+          recording: {
+            call_id: consentMeta.callId || "-",
+            caller_number: numDisp,
+            conversant: consentMeta.conversant || "-",
+            call_date: consentMeta.callDate || "-",
+            segment: segLbl,
+            filename: filenameVal || undefined,
+            duration_sec: Math.round(Number(duration || 0)),
+          },
+        },
+        dedupKey: `inline:${actionCode}:${consentMeta.callId || src}:${segLbl}`,
+        dedupWindowMs: 4000,
+      });
+    },
+    [consentMeta, title, duration, src, localConsentReason]
+  ); // { ratio, xPx, timeSec }
 
   const blobRef = useRef(null);
   const hoverRatioRef = useRef(null);
@@ -533,7 +576,7 @@ export default function StudioAudioPlayerModal({
     [peaks, currentTime, duration, isPlaying]
   );
 
-  const lastPlayLoggedRef = useRef("");
+  const lastPlayLoggedRef = useRef(consentAlreadyLogged ? `${call?.id || ""}|${selectedSegId || "master"}` : "");
   useEffect(() => {
     if (!isPlaying) return;
     const playKey = `${call?.id || recordingUrl || "audio"}|${activeSeg?.id || "master"}`;
@@ -545,9 +588,12 @@ export default function StudioAudioPlayerModal({
       backendHost,
       action: "RECORDING_PLAY",
       module: "Recordings",
-      screenName: "Ses Kayıtları",
+      screenName: sourceReport || "Ses Kayıtları",
       summary: `${numDisp} numaralı çağrının ses kaydını dinledi (${segLabel}).`,
       details: {
+        consent_confirmed: true,
+        source_report: sourceReport || "Ses Kayıtları",
+        reason: consentReason || "",
         recording: {
           call_id: call?.id || "-",
           caller_number: numDisp,
@@ -649,9 +695,12 @@ export default function StudioAudioPlayerModal({
       backendHost,
       action: "RECORDING_DOWNLOAD",
       module: "Recordings",
-      screenName: "Ses Kayıtları",
+      screenName: sourceReport || "Ses Kayıtları",
       summary: `${customerNumber || call?.caller_number || "-"} numaralı çağrının ses kaydını indirdi (${filename}).`,
       details: {
+        consent_confirmed: true,
+        source_report: sourceReport || "Ses Kayıtları",
+        reason: consentReason || "",
         recording: {
           call_id: call?.id || "-",
           caller_number: customerNumber || call?.caller_number || "-",
@@ -940,6 +989,35 @@ export default function StudioAudioPlayerModal({
           </div>
         </div>
       </div>
+      <RecordingConsentModal
+        isOpen={Boolean(pendingConsentAction)}
+        mode={pendingConsentAction?.mode || "play"}
+        callInfo={
+          consentMeta
+            ? {
+                callId: consentMeta.callId,
+                callerNumber: consentMeta.callerNumber,
+                conversant: consentMeta.conversant,
+                callDate: consentMeta.callDate,
+                sourceReport: consentMeta.sourceReport || "CDR Raporu",
+                segment: title || "Tüm Kayıt",
+              }
+            : null
+        }
+        onCancel={() => setPendingConsentAction(null)}
+        onConfirm={(reason) => {
+          const act = pendingConsentAction;
+          setPendingConsentAction(null);
+          setLocalConsented(true);
+          setLocalConsentReason(reason || "");
+          onConsentGranted?.(reason || "");
+          if (act?.mode === "download") {
+            executeDownloadDirect(reason || "");
+          } else {
+            startPlaybackDirect(act?.seekTime ?? null, reason || "");
+          }
+        }}
+      />
     </div>
   );
 }
@@ -954,6 +1032,10 @@ export function InlineStudioWaveformPlayer({
   downloadFilename = "",
   compact = false,
   className = "",
+  requireConsent = false,
+  consentAlreadyGranted = false,
+  onConsentGranted = null,
+  consentMeta = null,
 }) {
   const { bg, hover, text, lightBg, borderLight } = useTheme();
   const audioRef = useRef(null);
@@ -975,6 +1057,45 @@ export function InlineStudioWaveformPlayer({
   const [audioPlaySrc, setAudioPlaySrc] = useState(src);
   const [isDownloading, setIsDownloading] = useState(false);
   const [hoverInfo, setHoverInfo] = useState(null);
+  const [localConsented, setLocalConsented] = useState(false);
+  const [localConsentReason, setLocalConsentReason] = useState("");
+  const [pendingConsentAction, setPendingConsentAction] = useState(null); // null | { mode: "play" | "download", seekTime?: number }
+  const isConsentSatisfied = !requireConsent || consentAlreadyGranted || localConsented;
+
+  const logInlineRecordingEvent = useCallback(
+    (actionCode, reasonVal = "", filenameVal = "") => {
+      if (!consentMeta?.backendHost) return;
+      const isDl = actionCode === "RECORDING_DOWNLOAD";
+      const numDisp = consentMeta.callerNumber || "-";
+      const segLbl = title || "Tüm Kayıt";
+      trackUserAudit({
+        backendHost: consentMeta.backendHost,
+        action: actionCode,
+        module: "Recordings",
+        screenName: consentMeta.sourceReport || "CDR Raporu",
+        summary: isDl
+          ? `${numDisp} numaralı çağrının ses kaydını indirdi (${filenameVal || segLbl}).`
+          : `${numDisp} numaralı çağrının ses kaydını dinledi (${segLbl}).`,
+        details: {
+          consent_confirmed: true,
+          source_report: consentMeta.sourceReport || "CDR Raporu",
+          reason: reasonVal || localConsentReason || "",
+          recording: {
+            call_id: consentMeta.callId || "-",
+            caller_number: numDisp,
+            conversant: consentMeta.conversant || "-",
+            call_date: consentMeta.callDate || "-",
+            segment: segLbl,
+            filename: filenameVal || undefined,
+            duration_sec: Math.round(Number(duration || 0)),
+          },
+        },
+        dedupKey: `inline:${actionCode}:${consentMeta.callId || src}:${segLbl}`,
+        dedupWindowMs: 4000,
+      });
+    },
+    [consentMeta, title, duration, src, localConsentReason]
+  );
 
   // Pause automatically if another player starts playing
   useEffect(() => {
@@ -1087,6 +1208,29 @@ export function InlineStudioWaveformPlayer({
     }
   }, [volume, isMuted]);
 
+  const startPlaybackDirect = useCallback(
+    (seekTime = null, reasonOverride = "") => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      if (seekTime !== null && Number.isFinite(seekTime)) {
+        audio.currentTime = seekTime;
+        setCurrentTime(seekTime);
+        drawWaveform(seekTime);
+      }
+      window.dispatchEvent(new CustomEvent("aida-waveform-play", { detail: { id: instanceIdRef.current } }));
+      audio.volume = isMuted ? 0 : volume;
+      audio.playbackRate = playbackRate;
+      audio
+        .play()
+        .then(() => {
+          setIsPlaying(true);
+          logInlineRecordingEvent("RECORDING_PLAY", reasonOverride);
+        })
+        .catch(() => setIsPlaying(false));
+    },
+    [playbackRate, volume, isMuted, logInlineRecordingEvent]
+  );
+
   const togglePlay = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -1094,15 +1238,13 @@ export function InlineStudioWaveformPlayer({
       audio.pause();
       setIsPlaying(false);
     } else {
-      window.dispatchEvent(new CustomEvent("aida-waveform-play", { detail: { id: instanceIdRef.current } }));
-      audio.volume = isMuted ? 0 : volume;
-      audio.playbackRate = playbackRate;
-      audio
-        .play()
-        .then(() => setIsPlaying(true))
-        .catch(() => setIsPlaying(false));
+      if (!isConsentSatisfied) {
+        setPendingConsentAction({ mode: "play" });
+        return;
+      }
+      startPlaybackDirect();
     }
-  }, [playbackRate, volume, isMuted]);
+  }, [isConsentSatisfied, startPlaybackDirect]);
 
   const skipBy = useCallback(
     (deltaSec) => {
@@ -1301,29 +1443,28 @@ export function InlineStudioWaveformPlayer({
     if (!audio || !rect.width) return;
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const total = duration > 0 ? duration : audio.duration || 0;
-    if (total > 0 && Number.isFinite(total)) {
-      const nextT = ratio * total;
+    const nextT = total > 0 && Number.isFinite(total) ? ratio * total : null;
+    if (audio.paused && !isConsentSatisfied) {
+      setPendingConsentAction({ mode: "play", seekTime: nextT });
+      return;
+    }
+    if (nextT !== null) {
       audio.currentTime = nextT;
       setCurrentTime(nextT);
       drawWaveform(nextT);
     }
     if (audio.paused) {
-      window.dispatchEvent(new CustomEvent("aida-waveform-play", { detail: { id: instanceIdRef.current } }));
-      audio.volume = isMuted ? 0 : volume;
-      audio.playbackRate = playbackRate;
-      audio
-        .play()
-        .then(() => setIsPlaying(true))
-        .catch(() => setIsPlaying(false));
+      startPlaybackDirect(nextT);
     }
   };
 
-  const handleDownload = async () => {
+  const executeDownloadDirect = async (reasonOverride = "") => {
     if (!src || isDownloading) return;
     const safeName = String(downloadFilename || title || "cagri-kaydi")
       .replace(/[^a-zA-Z0-9_-]/g, "_")
       .slice(0, 40);
     const filename = safeName.endsWith(".wav") ? safeName : `${safeName}.wav`;
+    logInlineRecordingEvent("RECORDING_DOWNLOAD", reasonOverride, filename);
     setIsDownloading(true);
     try {
       let blob = blobRef.current;
@@ -1352,6 +1493,15 @@ export function InlineStudioWaveformPlayer({
     } finally {
       setIsDownloading(false);
     }
+  };
+
+  const handleDownload = async () => {
+    if (!src || isDownloading) return;
+    if (!isConsentSatisfied) {
+      setPendingConsentAction({ mode: "download" });
+      return;
+    }
+    await executeDownloadDirect();
   };
 
   const remaining = Math.max(0, (duration || 0) - currentTime);
@@ -1508,6 +1658,35 @@ export function InlineStudioWaveformPlayer({
           </button>
         </div>
       </div>
+      <RecordingConsentModal
+        isOpen={Boolean(pendingConsentAction)}
+        mode={pendingConsentAction?.mode || "play"}
+        callInfo={
+          consentMeta
+            ? {
+                callId: consentMeta.callId,
+                callerNumber: consentMeta.callerNumber,
+                conversant: consentMeta.conversant,
+                callDate: consentMeta.callDate,
+                sourceReport: consentMeta.sourceReport || "CDR Raporu",
+                segment: title || "Tüm Kayıt",
+              }
+            : null
+        }
+        onCancel={() => setPendingConsentAction(null)}
+        onConfirm={(reason) => {
+          const act = pendingConsentAction;
+          setPendingConsentAction(null);
+          setLocalConsented(true);
+          setLocalConsentReason(reason || "");
+          onConsentGranted?.(reason || "");
+          if (act?.mode === "download") {
+            executeDownloadDirect(reason || "");
+          } else {
+            startPlaybackDirect(act?.seekTime ?? null, reason || "");
+          }
+        }}
+      />
     </div>
   );
 }

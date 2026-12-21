@@ -501,6 +501,7 @@ export default function EventLogsPanel({ backendHost }) {
     "reports-blacklist-security": "Raporlar: Engellenen Çağrı & İhlal",
     "reports-ai-appointments-rag": "Raporlar: AI Randevu & Bilgi Bankası",
     "reports-voicemail": "Raporlar: Sesli Posta Raporu",
+    "reports-recording-access": "Raporlar: Ses Kaydı Erişim & Dinleme Raporu",
     "reports-conferences": "Raporlar: Konferans Odası Kullanımı",
     "satisfaction-analytics": "Müşteri Memnuniyet Analitiği",
     "evaluation": "Kalite Değerlendirme",
