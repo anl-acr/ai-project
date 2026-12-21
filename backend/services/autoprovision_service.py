@@ -638,6 +638,8 @@ static.auto_provision.server.url = {{PROVISION_URL}}
 static.auto_provision.power_on = 1
 static.auto_provision.repeat.enable = 1
 static.auto_provision.repeat.minutes = 60
+static.auto_provision.custom.protect = 0
+static.auto_provision.custom.sync = 0
 static.security.trust_certificates = 0
 sip.notify_reboot_enable = 0
 
@@ -880,14 +882,15 @@ def enforce_primary_line_key(
     if t1_idx is not None:
         existing_lbl = str(items[t1_idx].get("label") or "").strip()
         existing_type = str(items[t1_idx].get("type") or "").strip().lower()
-        # Migrate legacy verbose default "Hat <ext>" to compact "<ext>" so it fits narrow LCD labels (e.g. T42S)
-        is_legacy_hat = bool(ext_s and existing_lbl.lower() == f"hat {ext_s}".lower())
+        # Migrate legacy verbose default "Hat <ext>" or ANY stale numeric extension label (e.g. "1000" after reassign to "1005")
+        is_legacy_hat = bool(existing_lbl and re.match(r"^hat\s*\d+$", existing_lbl, re.IGNORECASE))
+        is_stale_other_ext = bool(ext_s and existing_lbl.isdigit() and existing_lbl != ext_s)
         items[t1_idx] = {
             **items[t1_idx],
             "key_index": 1,
             "type": "line",
             "value": ext_s,
-            "label": existing_lbl if (existing_type == "line" and existing_lbl and not is_legacy_hat) else fallback_lbl,
+            "label": existing_lbl if (existing_type == "line" and existing_lbl and not is_legacy_hat and not is_stale_other_ext) else fallback_lbl,
             "label_mode": "custom",
             "locked": True,
         }
@@ -3581,6 +3584,11 @@ def generate_provisioning_config(
     disp_name = str(full_name or f"Dahili {ext_s}").strip()
     prefs = normalize_phone_prefs(phone_prefs, fallback_lang=language, fallback_auto_answer=auto_answer)
     custom_screen_label = str(prefs.get("screen_label") or "").strip()
+    if ext_s and (
+        (custom_screen_label.isdigit() and custom_screen_label != ext_s)
+        or (re.match(r"^hat\s*\d+$", custom_screen_label, re.IGNORECASE) and not custom_screen_label.endswith(ext_s))
+    ):
+        custom_screen_label = ""
     line_label = custom_screen_label or (ext_s if ext_s else disp_name)
     mac_norm, mac_hex = normalize_mac_address(mac_colon)
     tr_up = str(transport or "UDP").strip().upper()
@@ -5488,12 +5496,16 @@ def generate_provisioning_config(
                 "static.auto_provision.power_on = 1",
                 "static.auto_provision.repeat.enable = 1",
                 "static.auto_provision.repeat.minutes = 60",
+                "static.auto_provision.custom.protect = 0",
+                "static.auto_provision.custom.sync = 0",
                 "static.security.trust_certificates = 0",
                 "",
             ]
             if provision_server_url
             else [
                 "static.auto_provision.power_on = 1",
+                "static.auto_provision.custom.protect = 0",
+                "static.auto_provision.custom.sync = 0",
                 "static.security.trust_certificates = 0",
                 "",
             ]
