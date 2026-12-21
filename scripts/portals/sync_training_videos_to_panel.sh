@@ -48,7 +48,7 @@ fi
 
 rsync -avz --progress \
   -e "ssh ${SSH_OPTS[*]}" \
-  "${RSYNC_EXTRA[@]}" \
+  ${RSYNC_EXTRA[@]+"${RSYNC_EXTRA[@]}"} \
   --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r \
   "${SRC_DIR}/" "${PANEL_HOST}:${DEST_DIR}/"
 
