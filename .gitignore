@@ -55,10 +55,13 @@ recordings/
 !asterisk_config/sounds_tr/tr_hatali_parola.wav
 *.mp3
 
-# Build / ISO Outputs
+# Build / ISO / Training Video Outputs (MP4 binaries synced directly to panel server)
 dist/
 *.iso
 *.iso.sha256
+*.mp4
+docs/videos/
+portals/docs-portal/public/videos/
 
 # OS Files
 .DS_Store

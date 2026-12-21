@@ -26,9 +26,12 @@ import {
   Lightbulb,
   HardDrive,
   Download,
-  Terminal
+  Terminal,
+  PlayCircle
 } from "lucide-react";
 import { MANUAL_META, getChapterById } from "../data/manualChapters";
+import { getChapterVideo } from "../data/videosManifest";
+import ChapterTrainingVideo from "./ChapterTrainingVideo";
 import ServerSizingCalculator from "./ServerSizingCalculator";
 import SystemArchitectureDiagram from "./SystemArchitectureDiagram";
 
@@ -79,6 +82,7 @@ export default function ChapterArticle({ chapter, printMode = false }) {
   const [copiedKey, setCopiedKey] = useState("");
   const [zoomShot, setZoomShot] = useState(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const chapterVideo = !printMode ? getChapterVideo(chapter?.id) : null;
   const [openEditTabs, setOpenEditTabs] = useState(() => {
     const init = {};
     (chapter.editFormSections || []).forEach((_, idx) => {
@@ -161,7 +165,17 @@ export default function ChapterArticle({ chapter, printMode = false }) {
           </div>
 
           {!printMode && (
-            <div className="no-print flex items-center gap-2">
+            <div className="no-print flex flex-wrap items-center gap-2">
+              {chapterVideo && (
+                <a
+                  href="#egitim-videosu"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm transition"
+                  title="Bu bölümün Türkçe & İngilizce eğitim videosunu izle"
+                >
+                  <PlayCircle size={14} />
+                  <span>Video Eğitim</span>
+                </a>
+              )}
               <button
                 type="button"
                 onClick={handleDownloadModulePdf}
@@ -247,6 +261,11 @@ export default function ChapterArticle({ chapter, printMode = false }) {
           </div>
         )}
       </div>
+
+      {/* Bilingual Training Video Showcase (TR / EN + Download) */}
+      {!printMode && chapterVideo && (
+        <ChapterTrainingVideo chapter={chapter} video={chapterVideo} />
+      )}
 
       {/* Nornia Offline ISO Download Card (when enabled on Kurulum Dokümanı) */}
       {chapter.showIsoDownload && chapter.isoMeta && (

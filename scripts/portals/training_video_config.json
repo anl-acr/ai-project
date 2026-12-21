@@ -1,6 +1,30 @@
 {
   "voice": "tr-TR-EmelNeural",
   "rate": "+4%",
+  "languages": {
+    "tr": {
+      "voice": "tr-TR-EmelNeural",
+      "rate": "+4%",
+      "series_pill": "Nornia Eğitim Serisi",
+      "outro_title": "İzlediğiniz İçin Teşekkürler",
+      "outro_desc": "Tüm yazılı ve görsel rehberler için dokümantasyon portalımızı ziyaret edebilirsiniz.",
+      "footer": "dokuman.nornia.com.tr • Nornia Akıllı İletişim Platformu",
+      "tts_pronunciation_map": {
+        "KVKK": "Ka Ve Kaa Kaa"
+      }
+    },
+    "en": {
+      "voice": "en-US-JennyNeural",
+      "rate": "+2%",
+      "series_pill": "Nornia Training Series",
+      "outro_title": "Thank You for Watching",
+      "outro_desc": "Visit our documentation portal for complete written guides, parameter tables, and downloadable PDFs.",
+      "footer": "dokuman.nornia.com.tr • Nornia Smart Communication Platform",
+      "tts_pronunciation_map": {
+        "KVKK": "K V K K"
+      }
+    }
+  },
   "viewport": {
     "width": 1440,
     "height": 900
@@ -11,6 +35,7 @@
   "audio_bitrate": "128k",
   "scene_pause_ms": 350,
   "output_dir": "/Users/anilacar/ai-project/docs",
+  "videos_output_root": "/Users/anilacar/ai-project/docs/videos",
   "approved_baseline_video": "/Users/anilacar/ai-project/docs/Nornia_Egitim_Ornek_KVKK_Ses_Kaydi_Onayi.mp4",
   "mask_phone_format": "0506***0102",
   "tts_pronunciation_map": {

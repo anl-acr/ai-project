@@ -15,9 +15,11 @@ import {
   Menu,
   X,
   List,
-  Home
+  Home,
+  PlayCircle
 } from "lucide-react";
 import { MANUAL_CHAPTERS, MANUAL_GROUPS, MANUAL_META } from "../data/manualChapters";
+import { hasChapterVideo } from "../data/videosManifest";
 
 export default function DocsShell({ activeChapter = null, children }) {
   const router = useRouter();
@@ -401,7 +403,16 @@ export default function DocsShell({ activeChapter = null, children }) {
                                           >
                                             {ch.number}
                                           </span>
-                                          <span className="truncate">{ch.shortTitle || ch.title}</span>
+                                          <span className="truncate flex-1">{ch.shortTitle || ch.title}</span>
+                                          {hasChapterVideo(ch.id) && (
+                                            <PlayCircle
+                                              size={12}
+                                              className={`shrink-0 ${
+                                                isActive ? "text-emerald-200" : "text-emerald-500"
+                                              }`}
+                                              title="TR / EN Eğitim Videosu mevcut"
+                                            />
+                                          )}
                                         </Link>
                                       );
                                     })}
@@ -432,7 +443,16 @@ export default function DocsShell({ activeChapter = null, children }) {
                               >
                                 {ch.number}
                               </span>
-                              <span className="truncate">{ch.shortTitle || ch.title}</span>
+                              <span className="truncate flex-1">{ch.shortTitle || ch.title}</span>
+                              {hasChapterVideo(ch.id) && (
+                                <PlayCircle
+                                  size={12}
+                                  className={`shrink-0 ${
+                                    isActive ? "text-emerald-200" : "text-emerald-500"
+                                  }`}
+                                  title="TR / EN Eğitim Videosu mevcut"
+                                />
+                              )}
                             </Link>
                           );
                         })
@@ -544,6 +564,15 @@ export default function DocsShell({ activeChapter = null, children }) {
                     );
                   })}
                 </>
+              )}
+              {hasChapterVideo(activeChapter.id) && (
+                <a
+                  href="#egitim-videosu"
+                  className="flex items-center gap-1.5 py-1 text-emerald-600 dark:text-emerald-400 hover:underline font-extrabold"
+                >
+                  <PlayCircle size={13} className="shrink-0" />
+                  <span>Eğitim Videosu (TR / EN)</span>
+                </a>
               )}
               {activeChapter.showIsoDownload && (
                 <a
