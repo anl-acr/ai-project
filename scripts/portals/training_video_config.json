@@ -1,0 +1,19 @@
+{
+  "voice": "tr-TR-EmelNeural",
+  "rate": "+4%",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "fps": 24,
+  "video_codec": "libx264",
+  "crf": 20,
+  "audio_bitrate": "128k",
+  "scene_pause_ms": 350,
+  "output_dir": "/Users/anilacar/ai-project/docs",
+  "approved_baseline_video": "/Users/anilacar/ai-project/docs/Nornia_Egitim_Ornek_KVKK_Ses_Kaydi_Onayi.mp4",
+  "mask_phone_format": "0506***0102",
+  "tts_pronunciation_map": {
+    "KVKK": "Ka Ve Kaa Kaa"
+  }
+}

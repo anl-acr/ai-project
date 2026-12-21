@@ -158,3 +158,13 @@
 ## Automatic Project Memory Update Rule
 - Antigravity AI MUST automatically record all major architectural decisions, server deployment steps, environment configurations, PM2 process commands, key API ports, and troubleshooting insights directly into [AGENTS.md](file:///Users/anilacar/ai-project/.agents/AGENTS.md) as they are resolved during a task.
 - Do not wait for explicit user prompt to update memory when a critical workflow or server insight is discovered.
+
+## Training Video Production & TTS Pronunciation Rule
+- **Approved Output Directory (Local Mac):** `/Users/anilacar/ai-project/docs/` (e.g. `Nornia_Egitim_Ornek_KVKK_Ses_Kaydi_Onayi.mp4` preserved as approved baseline).
+- **Approved Voice & Pacing:** Microsoft Edge Neural Turkish voice `tr-TR-EmelNeural` at `rate="+4%"` (44.1 kHz Stereo AAC, 128 kbps), `1440×900` 24 fps H.264 (`crf=20`, `yuv420p`, `+faststart`).
+- **Mandatory Turkish TTS Pronunciation Map (keep visual UI & subtitles spelled accurately, apply ONLY to spoken TTS input):**
+  - `KVKK` → `Ka Ve Kaa Kaa` (verified millisecond rhythm: `Ka 192ms → Ve 120ms → Kaa 180ms → Kaa 204ms`, avoiding rushed `kevekeke`/`kaka` and avoiding slow comma pauses).
+- **Mandatory Visual Standards:**
+  - Always mask all real phone numbers dynamically on every frame in `0506***0102` / `0850***7390` format (via DOM TreeWalker + `MutationObserver`).
+  - Include Nornia branded Intro & Outro gradient glass cards, animated emerald pointer cursor with click ripple halo, top step pill (`Adım X/Y`), and frosted dark cinema bottom subtitle bar.
+  - Shared config stored in [training_video_config.json](file:///Users/anilacar/ai-project/scripts/portals/training_video_config.json).
