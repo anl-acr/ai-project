@@ -2965,10 +2965,11 @@ async def attended_transfer_agent_calls(agent_extension: str, remote_number_1: s
         def match_peer_for_remote(rem_dig, rem_l10, exclude_ch=None):
             if not rem_dig:
                 return None
+            rem_prefixes = _get_ext_channel_prefixes(rem_dig)
             for row in ch_rows:
                 if row["is_agent_leg"] or row["channel"] == exclude_ch:
                     continue
-                if row["ch_lower"].startswith(f"pjsip/{rem_dig.lower()}-") or row["ch_lower"].startswith(f"sip/{rem_dig.lower()}-"):
+                if any(row["ch_lower"].startswith(p) for p in rem_prefixes):
                     return row["channel"]
                 row_l10 = row["cid_digits"][-10:] if len(row["cid_digits"]) >= 10 else row["cid_digits"]
                 if rem_l10 and row_l10 and rem_l10 == row_l10:
@@ -3264,7 +3265,7 @@ async def _ensure_outbound_attended_mixmonitor(
     if not cid_s:
         return False
     try:
-        from backend.database.session import AsyncSessionLocal
+        from backend.database.config import AsyncSessionLocal
         from backend.database.models import Call
         async with AsyncSessionLocal() as session:
             db_call = await session.get(Call, cid_s)

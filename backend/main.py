@@ -40546,7 +40546,7 @@ async def record_call_transfer_event(
         else:
             target_name = f"Dahili {target_s}" if target_s else "Hedef"
 
-        # Look for an internal consultation call between from_s and target_s (Attended Transfer Ara Görüşmesi)
+        # Look for an internal or external GSM consultation call between from_s and target_s (Attended Transfer Ara Görüşmesi)
         consult_call = None
         if consult_cid_s:
             consult_call = await session.get(Call, consult_cid_s)
@@ -40556,15 +40556,21 @@ async def record_call_transfer_event(
                 .where(
                     Call.id != cid_main,
                     Call.start_time >= (db_call.start_time or (now_utc - datetime.timedelta(minutes=30))) - datetime.timedelta(seconds=15),
-                    or_(
-                        and_(Call.caller_number == from_s, Call.callee_number == target_s),
-                        and_(Call.caller_number == target_s, Call.callee_number == from_s),
-                    )
+                    or_(Call.caller_number == from_s, Call.callee_number == from_s),
                 )
                 .order_by(Call.start_time.desc())
+                .limit(20)
             )
             res_cons = await session.execute(stmt_cons)
-            consult_call = res_cons.scalars().first()
+            _tgt_d10 = _tgt_digits[-10:] if len(_tgt_digits) >= 10 else ""
+            for _cc in res_cons.scalars().all():
+                _cc_c = str(_cc.caller_number or "").strip()
+                _cc_e = str(_cc.callee_number or "").strip()
+                _other = _cc_e if _cc_c == from_s else _cc_c
+                _other_d = re.sub(r"\D", "", _other)
+                if _other == target_s or (_tgt_d10 and len(_other_d) >= 10 and _other_d[-10:] == _tgt_d10):
+                    consult_call = _cc
+                    break
 
         if consult_call:
             ttype = "attended"
@@ -40762,7 +40768,7 @@ async def record_call_transfer_event(
             f"çağrıyı {target_name} ({target_s}) hedefine aktardı."
         )
 
-        # Also annotate the consultation call so it links back to the parent customer call
+        # Also annotate the consultation call so it links back to the parent customer call (and merges cleanly into single CDR row)
         if consult_call:
             ctd = dict(consult_call.transfer_details) if isinstance(consult_call.transfer_details, dict) else {}
             ctd["is_consultation_leg"] = True
@@ -40770,6 +40776,11 @@ async def record_call_transfer_event(
             ctd["customer_number"] = remote_s or c_caller
             ctd["device_source"] = resolved_device
             consult_call.transfer_details = ctd
+            try:
+                from sqlalchemy.orm.attributes import flag_modified as _flag_mod_cons
+                _flag_mod_cons(consult_call, "transfer_details")
+            except Exception:
+                pass
             if not consult_call.summary or "dahili görüşme" in str(consult_call.summary).lower():
                 consult_call.summary = (
                     f"Transfer Ara Görüşmesi (Ön Görüşme - {resolved_device}): {from_name} ({from_s}) ↔ {target_name} ({target_s}) "
@@ -41289,6 +41300,9 @@ async def list_calls(
             callee_s = str(c.callee_number or "").strip()
             hsrc_s = str(c.hangup_source or "").strip()
             st_s = str(c.status or "").strip().lower()
+            # Hide attended-transfer consultation legs from top-level CDR list (they are embedded inside the parent call row)
+            if not call_id and isinstance(c.transfer_details, dict) and c.transfer_details.get("is_consultation_leg"):
+                continue
             is_q_call = bool(hsrc_s.startswith("queue:") or (callee_s in q_map))
 
             # If querying personal history for a specific extension, NEVER include unanswered queue calls
