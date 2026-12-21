@@ -64,6 +64,7 @@ import {
   Terminal
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
+import { trackUserAudit } from "../../utils/auditActivity";
 import * as XLSX from "../../utils/excelHelper";
 import DateTimePickerInput from "../common/DateTimePickerInput";
 import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
@@ -3032,7 +3033,92 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     };
   };
 
+  const getActiveReportDisplayName = () => {
+    const map = {
+      cdr: "CDR Raporu",
+      notes: "Temsilci Notları",
+      audio: "Ses Kayıtları",
+      transcripts: "Görüşme Metinleri & Özetler",
+      sentiment: "Duygu Durumu Analizi",
+      qa: "Kalite Raporları (QA)",
+      pano: "Raporlar Panosu",
+      perf: "Temsilci Performansı",
+      queue: "Kuyruk / Bekleme Analitiği",
+      "sentiment-heat": "Duygu Isı Haritası",
+      wordcloud: "Kelime Bulutu ve Konu Trendleri",
+      fcr: "İlk Aramada Çözüm (FCR) Raporu",
+      roi: "AI vs İnsan ROI Karşılaştırması",
+      missed: "Kaçan Çağrı Raporu",
+      timeline: "Temsilci Kronolojisi",
+      traffic: "Çağrı Trafiği & Yoğunluk",
+      trunk: "Hat Kapasite Raporu",
+      did: "DID Raporu",
+      "trunk-minutes": "Operatör Dakika Paket Raporu",
+      "invalid-calls": "Hatalı & Eşleşmeyen Çağrı Raporu",
+      "ivr-drop": "IVR Terk Analizi",
+      "transfer-hold": "Transfer & Bekletme Analizi",
+      efficiency: "Verimlilik Karşılaştırması",
+      friction: "Müşteri Çile Noktaları",
+      compliance: "Senaryo & Uyumluluk Raporu",
+      silence: "Sessizlik & Çakışma Analizi",
+      "ceo-summary": "Yönetim (CEO) Özet Raporu",
+      intent: "Müşteri Niyet Analizi",
+    };
+    return map[viewMode] || viewMode || "Raporlar";
+  };
+
+  const buildActiveReportAuditFilters = () => {
+    const f = {};
+    if (filterStartDate || filterEndDate) {
+      const s = `${filterStartDate || "..."} ${filterStartTime || "00:00"}`;
+      const e = `${filterEndDate || "..."} ${filterEndTime || "23:59"}`;
+      f["Tarih / Saat Aralığı"] = `${s} → ${e}`;
+    }
+    if (filterCallerNumber?.trim()) f["Numara / Arama"] = filterCallerNumber.trim();
+    if (filterDirectionsSelected?.length > 0) f["Çağrı Yönü"] = filterDirectionsSelected.join(", ");
+    if (filterStatusesSelected?.length > 0) f["Çağrı Durumu"] = filterStatusesSelected.join(", ");
+    if (filterAgentsSelected?.length > 0) f["Seçili Temsilciler"] = filterAgentsSelected.join(", ");
+    if (viewMode === "timeline" && filterTimelineAgentsSelected?.length > 0) {
+      f["Seçili Kullanıcılar"] = filterTimelineAgentsSelected.join(", ");
+    }
+    if (filterQueuesSelected?.length > 0) f["Seçili Kuyruklar"] = filterQueuesSelected.join(", ");
+    if (filterTrunksSelected?.length > 0) f["Seçili Dış Hatlar"] = filterTrunksSelected.join(", ");
+    if (filterSentimentsSelected?.length > 0) f["Duygu Filtresi"] = filterSentimentsSelected.join(", ");
+    if (filterWordcloudKeyword?.trim()) f["Anahtar Kelime"] = filterWordcloudKeyword.trim();
+    if (viewMode === "fcr") {
+      f["FCR Penceresi"] = `${fcrWindowDays} Gün`;
+      f["FCR Görünümü"] = fcrActiveSubTab === "queues" ? "Kuyruk Bazlı" : "Temsilci Bazlı";
+    }
+    if (viewMode === "queue" || viewMode === "perf") {
+      f["SLA Eşiği"] = `${filterQueueSlaSeconds || 20} sn`;
+    }
+    if (viewMode === "wordcloud" && wordcloudSpeakerFilter && wordcloudSpeakerFilter !== "all") {
+      f["Konuşmacı"] = wordcloudSpeakerFilter === "customer" ? "Sadece Müşteri" : "Sadece Temsilci / AI";
+    }
+    return f;
+  };
+
   const handleExportExcel = () => {
+    const repName = getActiveReportDisplayName();
+    const activeFilters = buildActiveReportAuditFilters();
+    trackUserAudit({
+      backendHost,
+      action: "REPORT_EXPORT",
+      module: "Reports",
+      screenName: repName,
+      summary: `'${repName}' raporunu dışa aktardı (CSV • ${filteredCalls.length} kayıt).`,
+      details: {
+        report_name: repName,
+        view_mode: viewMode,
+        export: {
+          format: "CSV",
+          row_count: filteredCalls.length,
+        },
+        filters: activeFilters,
+      },
+      dedupKey: `export:${viewMode}:${filteredCalls.length}`,
+      dedupWindowMs: 2000,
+    });
     let csvContent = "\uFEFF";
 
     if (viewMode === "perf") {
@@ -10415,6 +10501,28 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       });
                       
                       if (res.ok) {
+                        trackUserAudit({
+                          backendHost,
+                          action: "QA_UPDATE",
+                          module: "Evaluation",
+                          screenName: "Kalite Raporları (QA)",
+                          summary: `${getCustomerNumber(selectedQACall)} numaralı çağrının kalite puanını güncelledi (${selectedQACall.qa_score ?? "Puanlanmadı"} → ${payloadToSave.total_score}/100).`,
+                          details: {
+                            changes: [
+                              {
+                                name: `Çağrı ${String(selectedQACall.id || "").slice(0, 8)} (${getCustomerNumber(selectedQACall)})`,
+                                action: "UPDATED",
+                                fields: {
+                                  qa_score: {
+                                    old: selectedQACall.qa_score ?? "Değerlendirilmedi",
+                                    new: `${payloadToSave.total_score} / 100`,
+                                  },
+                                },
+                              },
+                            ],
+                          },
+                          dedupKey: `qa:${selectedQACall.id}:${payloadToSave.total_score}`,
+                        });
                         // Update local calls list immediately
                         setCalls(prev => prev.map(c => {
                           if (c.id === selectedQACall.id) {
@@ -11849,6 +11957,30 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 </button>
                 <button
                   onClick={() => {
+                    const repName = getActiveReportDisplayName();
+                    const activeFilters = buildActiveReportAuditFilters();
+                    const filterKeys = Object.keys(activeFilters);
+                    const previewTxt = filterKeys
+                      .slice(0, 3)
+                      .map((k) => `${k}: ${activeFilters[k]}`)
+                      .join(" • ");
+                    trackUserAudit({
+                      backendHost,
+                      action: "REPORT_FILTER",
+                      module: "Reports",
+                      screenName: repName,
+                      summary: previewTxt
+                        ? `'${repName}' raporunda filtre uyguladı (${previewTxt}).`
+                        : `'${repName}' raporunda filtre uyguladı.`,
+                      details: {
+                        report_name: repName,
+                        view_mode: viewMode,
+                        filters: activeFilters,
+                        result_count: filteredCalls.length,
+                      },
+                      dedupKey: `filter:${viewMode}:${JSON.stringify(activeFilters)}`,
+                      dedupWindowMs: 1500,
+                    });
                     fetchCalls(true);
                     if (viewMode === "timeline") {
                       fetchAgentTimeline(filterEndDate || filterStartDate, true);
@@ -19640,6 +19772,24 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   onClick={() => {
                                     setSelectedTranscriptCall(call);
                                     setIsTranscriptPopupOpen(true);
+                                    trackUserAudit({
+                                      backendHost,
+                                      action: "TRANSCRIPT_VIEW",
+                                      module: "Reports",
+                                      screenName: "Görüşme Metinleri & Özetler",
+                                      summary: `${getCustomerNumber(call)} numaralı çağrının görüşme metnini (transkript) görüntüledi.`,
+                                      details: {
+                                        recording: {
+                                          call_id: call.id || "-",
+                                          caller_number: getCustomerNumber(call) || "-",
+                                          conversant: getConversant(call) || "-",
+                                          call_date: formatDate(call.start_time),
+                                          view_type: "Transkript (Görüşme Metni)",
+                                        },
+                                      },
+                                      dedupKey: `tr:${call.id}`,
+                                      dedupWindowMs: 4000,
+                                    });
                                   }}
                                   className="p-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-750 text-primary dark:text-primary border border-slate-200 dark:border-slate-700 rounded-xl transition cursor-pointer hover:scale-105 active:scale-95 duration-150 inline-flex items-center justify-center shadow-sm"
                                   title="Görüşme Metnini Görüntüle"
@@ -19650,6 +19800,24 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   onClick={() => {
                                     setSelectedTranscriptCall(call);
                                     setIsSummaryPopupOpen(true);
+                                    trackUserAudit({
+                                      backendHost,
+                                      action: "TRANSCRIPT_VIEW",
+                                      module: "Reports",
+                                      screenName: "Görüşme Metinleri & Özetler",
+                                      summary: `${getCustomerNumber(call)} numaralı çağrının AI özetini görüntüledi.`,
+                                      details: {
+                                        recording: {
+                                          call_id: call.id || "-",
+                                          caller_number: getCustomerNumber(call) || "-",
+                                          conversant: getConversant(call) || "-",
+                                          call_date: formatDate(call.start_time),
+                                          view_type: "AI Görüşme Özeti",
+                                        },
+                                      },
+                                      dedupKey: `sum:${call.id}`,
+                                      dedupWindowMs: 4000,
+                                    });
                                   }}
                                   className="p-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-750 text-primary dark:text-purple-500 border border-slate-200 dark:border-slate-700 rounded-xl transition cursor-pointer hover:scale-105 active:scale-95 duration-150 inline-flex items-center justify-center shadow-sm"
                                   title="Görüşme Özetini Görüntüle"

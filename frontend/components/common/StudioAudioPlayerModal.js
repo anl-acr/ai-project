@@ -12,6 +12,7 @@ import {
   RotateCw,
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
+import { trackUserAudit } from "../../utils/auditActivity";
 
 const SPEED_STEPS = [1, 1.5, 2];
 
@@ -532,6 +533,37 @@ export default function StudioAudioPlayerModal({
     [peaks, currentTime, duration, isPlaying]
   );
 
+  const lastPlayLoggedRef = useRef("");
+  useEffect(() => {
+    if (!isPlaying) return;
+    const playKey = `${call?.id || recordingUrl || "audio"}|${activeSeg?.id || "master"}`;
+    if (lastPlayLoggedRef.current === playKey) return;
+    lastPlayLoggedRef.current = playKey;
+    const segLabel = getCompactSegmentLabel(activeSeg || {}, 0, segList || []);
+    const numDisp = customerNumber || call?.caller_number || "-";
+    trackUserAudit({
+      backendHost,
+      action: "RECORDING_PLAY",
+      module: "Recordings",
+      screenName: "Ses Kayıtları",
+      summary: `${numDisp} numaralı çağrının ses kaydını dinledi (${segLabel}).`,
+      details: {
+        recording: {
+          call_id: call?.id || "-",
+          caller_number: numDisp,
+          conversant: conversantLabel || call?.agent_name || "-",
+          direction: directionLabel || "-",
+          status: statusLabel || "-",
+          call_date: dateLabel || "-",
+          segment: segLabel,
+          duration_sec: Math.round(Number(duration || 0)),
+        },
+      },
+      dedupKey: `play:${playKey}`,
+      dedupWindowMs: 5000,
+    });
+  }, [isPlaying, call?.id, activeSeg?.id]);
+
   // Smooth 60 FPS needle sweep while playing
   useEffect(() => {
     if (!isPlaying) {
@@ -612,6 +644,29 @@ export default function StudioAudioPlayerModal({
     const cleanNum = String(customerNumber || "kayit").replace(/[^\d+a-zA-Z_-]/g, "");
     const cleanSeg = String(activeSeg?.id || "ana").replace(/[^a-zA-Z0-9_-]/g, "");
     const filename = `cagri-${cleanNum}-${cleanSeg}.wav`;
+    const segLabel = getCompactSegmentLabel(activeSeg || {}, 0, segList || []);
+    trackUserAudit({
+      backendHost,
+      action: "RECORDING_DOWNLOAD",
+      module: "Recordings",
+      screenName: "Ses Kayıtları",
+      summary: `${customerNumber || call?.caller_number || "-"} numaralı çağrının ses kaydını indirdi (${filename}).`,
+      details: {
+        recording: {
+          call_id: call?.id || "-",
+          caller_number: customerNumber || call?.caller_number || "-",
+          conversant: conversantLabel || call?.agent_name || "-",
+          direction: directionLabel || "-",
+          status: statusLabel || "-",
+          call_date: dateLabel || "-",
+          segment: segLabel,
+          filename,
+          duration_sec: Math.round(Number(duration || 0)),
+        },
+      },
+      dedupKey: `dl:${call?.id || filename}`,
+      dedupWindowMs: 3000,
+    });
 
     setIsDownloading(true);
     try {

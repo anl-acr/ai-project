@@ -44,6 +44,7 @@ import {
 } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
+import { trackUserAudit } from "../../utils/auditActivity";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import WfmShiftPlannerCard from "./WfmShiftPlannerCard";
 import WfmForecastPanel from "./WfmForecastPanel";
@@ -846,8 +847,52 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     minuteRateTl
   ]);
 
+  const buildEnterpriseAuditFilters = () => {
+    const f = {};
+    if (startDate || endDate) {
+      f["Tarih / Saat Aralığı"] = `${startDate || "..."} ${startTime || "00:00"} → ${endDate || "..."} ${endTime || "23:59"}`;
+    }
+    if (searchQuery?.trim()) f["Arama Metni"] = searchQuery.trim();
+    if (reportType === "breaks-attendance") f["Maks. Mola Eşiği"] = `${maxBreakMinutes} dk`;
+    if (reportType === "omnichannel-sla") f["Kanal"] = selectedChannel === "all" ? "Tüm Kanallar" : selectedChannel;
+    if (reportType === "queue-sla-abandoned") {
+      f["SLA Hedefi"] = `${slaSeconds} sn`;
+      f["Kısa Terk Eşiği"] = `${shortAbandonSeconds} sn`;
+    }
+    if (reportType === "repeat-callers") f["Minimum Tekrar Arama"] = `${minRepeatCalls}+ Çağrı`;
+    if (reportType === "forwarding-gsm") f["Dakika Birim Maliyeti"] = `${minuteRateTl} TL/dk`;
+    return f;
+  };
+
   const handleExportExcel = () => {
     if (!data) return;
+    const outFile = `aida_${reportType}_${startDate || "rapor"}.xlsx`;
+    const activeFilters = buildEnterpriseAuditFilters();
+    trackUserAudit({
+      backendHost,
+      action: "REPORT_EXPORT",
+      module: "Reports",
+      screenName: meta.title || reportType,
+      summary: `'${meta.title || reportType}' raporunu Excel olarak dışa aktardı (${outFile}).`,
+      details: {
+        report_name: meta.title || reportType,
+        view_mode: reportType,
+        export: {
+          format: "XLSX",
+          filename: outFile,
+          row_count: Array.isArray(data.items)
+            ? data.items.length
+            : Array.isArray(data.agents)
+            ? data.agents.length
+            : Array.isArray(data.queues)
+            ? data.queues.length
+            : undefined,
+        },
+        filters: activeFilters,
+      },
+      dedupKey: `ent_export:${reportType}:${outFile}`,
+      dedupWindowMs: 2000,
+    });
     const wb = XLSX.utils.book_new();
 
     if (reportType === "breaks-attendance") {
@@ -1571,6 +1616,27 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
               <button
                 type="button"
                 onClick={() => {
+                  const activeFilters = buildEnterpriseAuditFilters();
+                  const previewTxt = Object.entries(activeFilters)
+                    .slice(0, 3)
+                    .map(([k, v]) => `${k}: ${v}`)
+                    .join(" • ");
+                  trackUserAudit({
+                    backendHost,
+                    action: "REPORT_FILTER",
+                    module: "Reports",
+                    screenName: meta.title || reportType,
+                    summary: previewTxt
+                      ? `'${meta.title || reportType}' raporunda filtre uyguladı (${previewTxt}).`
+                      : `'${meta.title || reportType}' raporunda filtre uyguladı.`,
+                    details: {
+                      report_name: meta.title || reportType,
+                      view_mode: reportType,
+                      filters: activeFilters,
+                    },
+                    dedupKey: `ent_filter:${reportType}:${JSON.stringify(activeFilters)}`,
+                    dedupWindowMs: 1500,
+                  });
                   fetchReport();
                   setIsFilterOpen(false);
                 }}

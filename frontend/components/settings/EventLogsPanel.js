@@ -2,13 +2,17 @@ import React, { useState, useEffect, useMemo } from "react";
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   CheckCircle2,
   Clock,
   Coffee,
+  Copy,
+  Download,
   Edit3,
   Eye,
   FileText,
   Filter,
+  Headphones,
   Info,
   Loader2,
   LogIn,
@@ -18,6 +22,7 @@ import {
   RefreshCcw,
   Search,
   Shield,
+  Sliders,
   Trash2,
   User,
   UserCheck,
@@ -73,6 +78,38 @@ const FIELD_LABELS_TR = {
   os: "Yeni İşletim Sistemi",
   device_key: "Cihaz Anahtarı",
   source: "Giriş Kaynağı",
+  qa_score: "Kalite Puanı (QA)",
+  auto_whisper_enabled: "AI Fısıldama Servisi",
+  whisper_priority_mode: "Fısıldama Öncelik Modu",
+  whisper_save_to_transcript: "Fısıltıları Transkripte Kaydet",
+  whisper_presets: "Hazır Sufle Şablonları",
+  auto_language_detection: "Otomatik Dil Algılama",
+  auto_emotion_management: "Dinamik Duygu Yönetimi",
+  acoustic_shout_enabled: "Akustik Bağırma Tespiti",
+  force_tls: "Zorunlu TLS",
+  force_srtp: "Zorunlu SRTP",
+  jitter_buffer_enabled: "Jitter Buffer",
+  extern_ip: "Dış IP Adresi (WAN)",
+  local_nets: "Yerel Ağlar (Local Net)",
+  enabled: "Aktif Durum",
+  color: "Renk Kodu",
+  max_duration_minutes: "Tek Sefer Maks. Süre (dk)",
+  daily_quota_minutes: "Günlük Kota (dk)",
+  counts_as_break: "Mola Havuzuna Dahil",
+  daily_pool_minutes: "Günlük Mola Havuzu (dk)",
+  question: "Değerlendirme Sorusu",
+  max_score: "Maksimum Ceza Puanı",
+  is_active: "Aktif",
+  destination_type: "Hedef Türü",
+  destination_id: "Hedef",
+  did: "DID Numarası",
+  pattern: "Arama Kalıbı",
+  prefix: "Ön Ek",
+  strip: "Silinecek Hane",
+  prepend: "Eklenecek Ön Ek",
+  trunk_id: "Dış Hat (Trunk)",
+  mode: "Çalışma Modu",
+  domain: "Alan Adı",
 };
 
 const STRATEGY_LABELS_TR = {
@@ -504,10 +541,20 @@ export default function EventLogsPanel({ backendHost }) {
     });
   };
 
+  const [copiedKey, setCopiedKey] = useState("");
+  const handleCopyText = (val, key) => {
+    if (!val || val === "-") return;
+    navigator.clipboard?.writeText(String(val));
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(""), 1500);
+  };
+
   const resolveCategory = (log) => {
     if (log.category) return log.category;
     const act = String(log.action || "").toUpperCase();
     if (["LOGIN", "LOGOUT", "QUEUE_LOGIN", "QUEUE_LOGOUT", "BREAK_START", "BREAK_END", "CLIENT_ENV_CONNECT", "CLIENT_ENV_CHANGE", "DEVICE_KEY_BLOCKED"].includes(act)) return "auth";
+    if (["REPORT_FILTER", "REPORT_EXPORT", "TRANSCRIPT_VIEW"].includes(act)) return "report";
+    if (["RECORDING_PLAY", "RECORDING_DOWNLOAD"].includes(act)) return "media";
     if (act === "PAGE_VIEW" || log.module === "Navigation") return "navigation";
     if (act.includes("DELETE") || act.includes("REMOVE")) return "delete";
     if (act.includes("CREATE") || act.includes("ADD")) return "create";
@@ -517,6 +564,37 @@ export default function EventLogsPanel({ backendHost }) {
   const getActionBadgeMeta = (log) => {
     const act = String(log.action || "").toUpperCase();
     const cat = resolveCategory(log);
+
+    if (act === "REPORT_FILTER") {
+      return {
+        Icon: Filter,
+        cls: "text-violet-700 bg-violet-50 border-violet-200/80 dark:bg-violet-950/40 dark:border-violet-800/50 dark:text-violet-300",
+      };
+    }
+    if (act === "REPORT_EXPORT") {
+      return {
+        Icon: Download,
+        cls: "text-teal-700 bg-teal-50 border-teal-200/80 dark:bg-teal-950/40 dark:border-teal-800/50 dark:text-teal-300",
+      };
+    }
+    if (act === "TRANSCRIPT_VIEW") {
+      return {
+        Icon: FileText,
+        cls: "text-indigo-700 bg-indigo-50 border-indigo-200/80 dark:bg-indigo-950/40 dark:border-indigo-800/50 dark:text-indigo-300",
+      };
+    }
+    if (act === "RECORDING_PLAY") {
+      return {
+        Icon: Headphones,
+        cls: "text-fuchsia-700 bg-fuchsia-50 border-fuchsia-200/80 dark:bg-fuchsia-950/40 dark:border-fuchsia-800/50 dark:text-fuchsia-300",
+      };
+    }
+    if (act === "RECORDING_DOWNLOAD") {
+      return {
+        Icon: Download,
+        cls: "text-pink-700 bg-pink-50 border-pink-200/80 dark:bg-pink-950/40 dark:border-pink-800/50 dark:text-pink-300",
+      };
+    }
 
     if (act === "DEVICE_KEY_BLOCKED") {
       return {
@@ -608,17 +686,23 @@ export default function EventLogsPanel({ backendHost }) {
   const stats = useMemo(() => {
     let authCount = 0;
     let navCount = 0;
+    let reportCount = 0;
+    let mediaCount = 0;
     let mutationCount = 0;
     logs.forEach((l) => {
       const cat = resolveCategory(l);
       if (cat === "auth") authCount++;
       else if (cat === "navigation") navCount++;
+      else if (cat === "report") reportCount++;
+      else if (cat === "media") mediaCount++;
       else mutationCount++;
     });
     return {
       total: logs.length,
       auth: authCount,
       navigation: navCount,
+      report: reportCount,
+      media: mediaCount,
       mutations: mutationCount,
     };
   }, [logs]);
@@ -688,10 +772,12 @@ export default function EventLogsPanel({ backendHost }) {
 
   const categoryPills = [
     { id: "all", label: "Tüm Hareketler", count: stats.total },
+    { id: "report", label: "Rapor & Filtre", count: stats.report },
+    { id: "media", label: "Ses Kaydı / Medya", count: stats.media },
     { id: "auth", label: "Giriş / Çıkış & Mola", count: stats.auth },
     { id: "navigation", label: "Ekran Gezinmeleri", count: stats.navigation },
     { id: "create", label: "Yeni Eklenenler" },
-    { id: "update", label: "Düzenleme & Çıkarma" },
+    { id: "update", label: "Düzenleme & Ayarlar" },
     { id: "delete", label: "Silinenler" },
   ];
 
@@ -1284,6 +1370,159 @@ export default function EventLogsPanel({ backendHost }) {
                 </p>
               </div>
 
+              {/* 1. Export Details Card (CSV / Excel) */}
+              {selectedLog.details?.export && typeof selectedLog.details.export === "object" && (
+                <div className="p-4 rounded-xl bg-teal-50/50 dark:bg-teal-950/20 border border-teal-200/70 dark:border-teal-900/50 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-extrabold text-teal-800 dark:text-teal-300 uppercase tracking-wider flex items-center gap-1.5">
+                      <Download size={14} />
+                      Dışa Aktarım Detayları
+                    </h4>
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30">
+                      {selectedLog.details.export.format || "CSV"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    {selectedLog.details.report_name && (
+                      <div className="bg-white/80 dark:bg-slate-900/60 px-3 py-2 rounded-lg border border-teal-100 dark:border-teal-900/40">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase block">Rapor</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-100">{selectedLog.details.report_name}</span>
+                      </div>
+                    )}
+                    {selectedLog.details.export.row_count !== undefined && (
+                      <div className="bg-white/80 dark:bg-slate-900/60 px-3 py-2 rounded-lg border border-teal-100 dark:border-teal-900/40">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase block">Aktarılan Satır Sayısı</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-100">{selectedLog.details.export.row_count} kayıt</span>
+                      </div>
+                    )}
+                    {selectedLog.details.export.filename && (
+                      <div className="sm:col-span-2 bg-white/80 dark:bg-slate-900/60 px-3 py-2 rounded-lg border border-teal-100 dark:border-teal-900/40">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase block">Dosya Adı</span>
+                        <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{selectedLog.details.export.filename}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* 2. Applied Report Filters Card */}
+              {selectedLog.details?.filters && typeof selectedLog.details.filters === "object" && Object.keys(selectedLog.details.filters).length > 0 && (
+                <div className="p-4 rounded-xl bg-violet-50/40 dark:bg-violet-950/20 border border-violet-200/70 dark:border-violet-900/50 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-extrabold text-violet-800 dark:text-violet-300 uppercase tracking-wider flex items-center gap-1.5">
+                      <Filter size={14} />
+                      Uygulanan Rapor Filtreleri
+                    </h4>
+                    {selectedLog.details.result_count !== undefined && (
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30">
+                        {selectedLog.details.result_count} sonuç
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    {Object.entries(selectedLog.details.filters).map(([k, v]) => (
+                      <div
+                        key={k}
+                        className="bg-white/85 dark:bg-slate-900/60 px-3 py-2 rounded-lg border border-violet-100 dark:border-violet-900/40"
+                      >
+                        <span className="text-[10px] font-bold text-slate-400 uppercase block">{k}</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-100 break-words">{formatValueTr(v)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Audio Recording / Transcript Access Card */}
+              {selectedLog.details?.recording && typeof selectedLog.details.recording === "object" && (
+                <div className="p-4 rounded-xl bg-fuchsia-50/40 dark:bg-fuchsia-950/20 border border-fuchsia-200/70 dark:border-fuchsia-900/50 space-y-2.5">
+                  <h4 className="text-xs font-extrabold text-fuchsia-800 dark:text-fuchsia-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <Headphones size={14} />
+                    {selectedLog.action === "TRANSCRIPT_VIEW" ? "İncelenen Çağrı Kaydı" : "Erişilen Ses Kaydı Detayı"}
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    {selectedLog.details.recording.caller_number && (
+                      <div className="bg-white/85 dark:bg-slate-900/60 px-3 py-2 rounded-lg border border-fuchsia-100 dark:border-fuchsia-900/40">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase block">Numara</span>
+                        <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{selectedLog.details.recording.caller_number}</span>
+                      </div>
+                    )}
+                    {selectedLog.details.recording.conversant && (
+                      <div className="bg-white/85 dark:bg-slate-900/60 px-3 py-2 rounded-lg border border-fuchsia-100 dark:border-fuchsia-900/40">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase block">Görüşen Temsilci / AI</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-100">{selectedLog.details.recording.conversant}</span>
+                      </div>
+                    )}
+                    {selectedLog.details.recording.call_date && (
+                      <div className="bg-white/85 dark:bg-slate-900/60 px-3 py-2 rounded-lg border border-fuchsia-100 dark:border-fuchsia-900/40">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase block">Çağrı Tarihi / Saati</span>
+                        <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{selectedLog.details.recording.call_date}</span>
+                      </div>
+                    )}
+                    {(selectedLog.details.recording.segment || selectedLog.details.recording.view_type) && (
+                      <div className="bg-white/85 dark:bg-slate-900/60 px-3 py-2 rounded-lg border border-fuchsia-100 dark:border-fuchsia-900/40">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase block">
+                          {selectedLog.details.recording.view_type ? "Görüntülenen İçerik" : "Ses Kanalı / Segment"}
+                        </span>
+                        <span className="font-bold text-slate-800 dark:text-slate-100">
+                          {selectedLog.details.recording.view_type || selectedLog.details.recording.segment}
+                          {selectedLog.details.recording.duration_sec > 0 ? ` (${selectedLog.details.recording.duration_sec} sn)` : ""}
+                        </span>
+                      </div>
+                    )}
+                    {selectedLog.details.recording.filename && (
+                      <div className="sm:col-span-2 bg-white/85 dark:bg-slate-900/60 px-3 py-2 rounded-lg border border-fuchsia-100 dark:border-fuchsia-900/40">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase block">İndirilen Dosya</span>
+                        <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{selectedLog.details.recording.filename}</span>
+                      </div>
+                    )}
+                    {selectedLog.details.recording.call_id && selectedLog.details.recording.call_id !== "-" && (
+                      <div className="sm:col-span-2 bg-white/85 dark:bg-slate-900/60 px-3 py-2 rounded-lg border border-fuchsia-100 dark:border-fuchsia-900/40 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase block">Çağrı ID</span>
+                          <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate block">
+                            {selectedLog.details.recording.call_id}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyText(selectedLog.details.recording.call_id, "rec_cid")}
+                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-white transition cursor-pointer shrink-0"
+                          title="Çağrı ID Kopyala"
+                        >
+                          {copiedKey === "rec_cid" ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* 4. Configuration Snapshot Card (when backend captured submitted config parameters) */}
+              {selectedLog.details?.config_snapshot && typeof selectedLog.details.config_snapshot === "object" && Object.keys(selectedLog.details.config_snapshot).length > 0 && (
+                <div className="p-4 rounded-xl bg-sky-50/40 dark:bg-sky-950/20 border border-sky-200/70 dark:border-sky-900/50 space-y-2.5">
+                  <h4 className="text-xs font-extrabold text-sky-800 dark:text-sky-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <Sliders size={14} />
+                    Yapılandırılan Parametreler
+                  </h4>
+                  <div className="space-y-1.5">
+                    {Object.entries(selectedLog.details.config_snapshot).map(([k, v]) => (
+                      <div
+                        key={k}
+                        className="grid grid-cols-1 sm:grid-cols-[180px_1fr] items-center gap-2 text-xs bg-white/85 dark:bg-slate-900/60 px-3 py-2 rounded-lg border border-sky-100 dark:border-sky-900/40"
+                      >
+                        <span className="font-bold text-slate-600 dark:text-slate-400 truncate">
+                          {FIELD_LABELS_TR[k] || k}
+                        </span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-100 break-words">
+                          {formatValueTr(v)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Detailed Changes if present */}
               {Array.isArray(selectedLog.details?.changes) && selectedLog.details.changes.length > 0 && (
                 <div className="space-y-3">
@@ -1404,6 +1643,21 @@ export default function EventLogsPanel({ backendHost }) {
                       </div>
                     );
                   })}
+                </div>
+              )}
+              {/* Endpoint / Technical Metadata Footer if present */}
+              {(selectedLog.details?.endpoint || selectedLog.details?.device_key) && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-400">
+                  {selectedLog.details?.method && selectedLog.details?.endpoint && (
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-slate-600 dark:text-slate-300">
+                      {selectedLog.details.method} {selectedLog.details.endpoint}
+                    </span>
+                  )}
+                  {selectedLog.details?.device_key && (
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-slate-600 dark:text-slate-300">
+                      Cihaz: {selectedLog.details.device_key}
+                    </span>
+                  )}
                 </div>
               )}
             </div>

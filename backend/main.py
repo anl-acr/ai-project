@@ -666,170 +666,95 @@ async def auto_api_prefix_middleware(request: Request, call_next):
     except Exception:
         pass
 
+    # Capture safe pre-state & sanitized JSON body BEFORE call_next for rich configuration audit diffs
+    _audit_method = request.method.upper()
+    _audit_path = request.scope.get("path", "")
+    _audit_skip_prefixes = (
+        "/api/audit/",
+        "/api/settings/users",
+        "/api/settings/roles",
+        "/api/settings/queues",
+        "/api/settings/ring-groups",
+        "/api/settings/trunks",
+        "/api/agent/status",
+        "/api/agent/chat",
+        "/api/webrtc/",
+        "/api/webhook",
+        "/api/webhooks",
+        "/api/calls/",
+        "/api/system/logs",
+        "/api/settings/needs-apply",
+        "/api/v1/telemetry",
+        "/api/auth/",
+        "/api/omnichannel/sessions",
+        "/api/chat/",
+    )
+    _audit_should_capture = (
+        _audit_method in ("POST", "PUT", "DELETE", "PATCH")
+        and _audit_path != "/api/settings"
+        and not any(_audit_path.startswith(sp) for sp in _audit_skip_prefixes)
+    )
+    _audit_req_payload = None
+    _audit_before_settings = None
+    if _audit_should_capture:
+        try:
+            _ctype = str(request.headers.get("content-type") or "").lower()
+            if "application/json" in _ctype:
+                _raw_b = await request.body()
+                if _raw_b and len(_raw_b) <= 262144:
+                    _audit_req_payload = json.loads(_raw_b.decode("utf-8", errors="ignore"))
+        except Exception:
+            _audit_req_payload = None
+        try:
+            _audit_before_settings = _snapshot_settings_section_for_audit(_audit_path)
+        except Exception:
+            _audit_before_settings = None
+
     response = await call_next(request)
 
     try:
-        method = request.method.upper()
-        req_path = request.scope.get("path", "")
-        if method in ("POST", "PUT", "DELETE", "PATCH") and 200 <= response.status_code < 300:
-            # Skip endpoints that already log explicitly or are high-frequency background/realtime endpoints
-            skip_prefixes = (
-                "/api/audit/",
-                "/api/settings/users",
-                "/api/settings/roles",
-                "/api/settings/queues",
-                "/api/settings/ring-groups",
-                "/api/settings/trunks",
-                "/api/agent/status",
-                "/api/agent/chat",
-                "/api/webrtc/",
-                "/api/webhook",
-                "/api/webhooks",
-                "/api/calls/",
-                "/api/system/logs",
-                "/api/settings/needs-apply",
-                "/api/v1/telemetry",
-                "/api/auth/",
-                "/api/omnichannel/sessions",
-                "/api/chat/",
+        method = _audit_method
+        req_path = _audit_path
+        if _audit_should_capture and 200 <= response.status_code < 300:
+            raw_uid = (
+                request.headers.get("X-User-ID")
+                or request.headers.get("User-ID")
+                or request.query_params.get("user_id")
+                or (str(auth_payload.get("sub") or auth_payload.get("user_id") or "") if isinstance(auth_payload, dict) else "")
             )
-            if req_path != "/api/settings" and not any(req_path.startswith(sp) for sp in skip_prefixes):
-                raw_uid = request.headers.get("X-User-ID") or request.headers.get("User-ID") or request.query_params.get("user_id")
-                if raw_uid:
-                    user_label = resolve_audit_user_label(raw_uid)
-                    client_ip = extract_client_ip(request)
-                    audit_mod = None
-                    audit_act = None
-                    audit_sum = None
+            if raw_uid:
+                user_label = resolve_audit_user_label(raw_uid)
+                client_ip = extract_client_ip(request)
+                eff_tid = (
+                    request.headers.get("X-Tenant-ID")
+                    or request.query_params.get("tenant_id")
+                    or "tenant-default"
+                )
+                audit_mod, audit_act, audit_sum = _resolve_audit_route_meta(req_path, method)
 
-                    if req_path.startswith("/api/contacts"):
-                        audit_mod = "Contacts"
-                        if method == "DELETE":
-                            cid = req_path.rstrip("/").split("/")[-1]
-                            audit_act = "DELETE_CONTACT"
-                            audit_sum = f"Rehberden kişi kaydı silindi (Kayıt ID: #{cid})."
-                        elif method == "PUT":
-                            cid = req_path.rstrip("/").split("/")[-1]
-                            audit_act = "UPDATE_CONTACT"
-                            audit_sum = f"Rehberdeki kişi bilgileri güncellendi (Kayıt ID: #{cid})."
-                        else:
-                            audit_act = "CREATE_CONTACT"
-                            audit_sum = "Rehbere yeni kişi eklendi."
-                    elif req_path.startswith("/api/blacklist"):
-                        audit_mod = "Blacklist"
-                        if method == "DELETE":
-                            bid = req_path.rstrip("/").split("/")[-1]
-                            audit_act = "DELETE_BLACKLIST"
-                            audit_sum = f"Kara listeden numara engeli kaldırıldı (ID: #{bid})."
-                        else:
-                            audit_act = "CREATE_BLACKLIST"
-                            audit_sum = "Kara listeye yeni engelli numara eklendi."
-                    elif req_path.startswith("/api/block-words"):
-                        audit_mod = "Blacklist"
-                        if method == "DELETE":
-                            wid = req_path.rstrip("/").split("/")[-1]
-                            audit_act = "DELETE_BLOCK_WORD"
-                            audit_sum = f"Yasaklı kelime listesinden kayıt silindi (ID: #{wid})."
-                        else:
-                            audit_act = "CREATE_BLOCK_WORD"
-                            audit_sum = "Yasaklı kelime listesine yeni ifade eklendi."
-                    elif req_path.startswith("/api/canned-responses"):
-                        audit_mod = "Settings"
-                        if method == "DELETE":
-                            audit_act = "DELETE_ITEM"
-                            audit_sum = "Hazır yanıt şablonu silindi."
-                        elif method == "PUT":
-                            audit_act = "UPDATE_SETTINGS"
-                            audit_sum = "Hazır yanıt şablonu güncellendi."
-                        else:
-                            audit_act = "CREATE_ITEM"
-                            audit_sum = "Yeni hazır yanıt şablonu eklendi."
-                    elif req_path.startswith("/api/settings/inbound_rules") or req_path.startswith("/api/settings/inbound-rules"):
-                        audit_mod = "Inbound Rules"
-                        audit_act = "DELETE_RULE" if method == "DELETE" else "UPDATE_SETTINGS"
-                        audit_sum = "Gelen arama yönlendirme kuralı silindi." if method == "DELETE" else "Gelen arama yönlendirme kuralları güncellendi."
-                    elif req_path.startswith("/api/settings/outbound_rules") or req_path.startswith("/api/settings/outbound-rules"):
-                        audit_mod = "Outbound Rules"
-                        audit_act = "DELETE_RULE" if method == "DELETE" else "UPDATE_SETTINGS"
-                        audit_sum = "Giden arama kuralı silindi." if method == "DELETE" else "Giden arama kuralları güncellendi."
-                    elif req_path.startswith("/api/settings/breaks"):
-                        audit_mod = "Breaks"
-                        audit_act = "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS"
-                        audit_sum = "Mola tanımı silindi." if method == "DELETE" else "Sistem mola tanımları güncellendi."
-                    elif req_path.startswith("/api/settings/announcements"):
-                        audit_mod = "Announcements"
-                        audit_act = "DELETE_ITEM" if method == "DELETE" else "CREATE_ITEM"
-                        audit_sum = "Sesli karşılama anons dosyası silindi." if method == "DELETE" else "Sesli karşılama anonsu eklendi / güncellendi."
-                    elif req_path.startswith("/api/settings/speed_dials") or req_path.startswith("/api/settings/speed-dials"):
-                        audit_mod = "Speed Dials"
-                        audit_act = "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS"
-                        audit_sum = "Hızlı arama kodu silindi." if method == "DELETE" else "Hızlı arama numaraları güncellendi."
-                    elif req_path.startswith("/api/settings/conferences"):
-                        audit_mod = "Conferences"
-                        audit_act = "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS"
-                        audit_sum = "Konferans odası silindi." if method == "DELETE" else "Konferans odası ayarları güncellendi."
-                    elif req_path.startswith("/api/settings/call_pickup_groups"):
-                        audit_mod = "Call Pickup Groups"
-                        audit_act = "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS"
-                        audit_sum = "Çağrı yakalama grubu silindi." if method == "DELETE" else "Çağrı yakalama grupları güncellendi."
-                    elif req_path.startswith("/api/settings/subscriber_groups"):
-                        audit_mod = "Subscriber Groups"
-                        audit_act = "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS"
-                        audit_sum = "Abone grubu silindi." if method == "DELETE" else "Abone grupları güncellendi."
-                    elif req_path.startswith("/api/settings/autoprovision"):
-                        audit_mod = "AutoProvision"
-                        audit_act = "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS"
-                        audit_sum = "IP Telefon (AutoProvision) cihaz kaydı silindi." if method == "DELETE" else "IP Telefon (AutoProvision) cihaz ayarları güncellendi."
-                    elif req_path.startswith("/api/settings/call-flow"):
-                        audit_mod = "CallFlow"
-                        audit_act = "UPDATE_SETTINGS"
-                        audit_sum = "Görsel çağrı akışı (IVR / CallFlow) tasarımı güncellendi."
-                    elif req_path.startswith("/api/settings/ai-agents"):
-                        audit_mod = "AI Agents"
-                        audit_act = "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS"
-                        audit_sum = "Yapay zeka asistanı silindi." if method == "DELETE" else "Yapay zeka asistanı / senaryo ayarları güncellendi."
-                    elif req_path.startswith("/api/settings/apply"):
-                        audit_mod = "Settings"
-                        audit_act = "APPLY_CONFIG"
-                        audit_sum = "Santral yapılandırma değişiklikleri Asterisk sunucusuna uygulandı."
-                    elif req_path.startswith("/api/agent/profile/"):
-                        ext_part = req_path.rstrip("/").split("/")[-1]
-                        audit_mod = "Profile"
-                        audit_act = "UPDATE_PROFILE"
-                        audit_sum = f"Kullanıcı kendi profil ayarlarını güncelledi (Dahili: {ext_part})."
-                    elif req_path.startswith("/api/tenants") or req_path.startswith("/api/settings/tenants"):
-                        audit_mod = "Tenants"
-                        audit_act = "DELETE_ITEM" if method == "DELETE" else ("CREATE_ITEM" if method == "POST" else "UPDATE_SETTINGS")
-                        audit_sum = "Müşteri (Tenant) hesabı silindi." if method == "DELETE" else "Müşteri (Tenant) hesabı eklendi / güncellendi."
-                    elif req_path.startswith("/api/settings/channels"):
-                        audit_mod = "Channels"
-                        audit_act = "UPDATE_SETTINGS"
-                        audit_sum = "Omnichannel iletişim kanalı (WhatsApp / Telegram / Meta) ayarları güncellendi."
-                    elif req_path.startswith("/api/settings/nat"):
-                        audit_mod = "Network & NAT"
-                        audit_act = "UPDATE_SETTINGS"
-                        audit_sum = "Ağ ve NAT (Dış IP) yapılandırma ayarları güncellendi."
-                    elif req_path.startswith("/api/settings/holidays") or req_path.startswith("/api/settings/work-hours"):
-                        audit_mod = "Work Hours"
-                        audit_act = "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS"
-                        audit_sum = "Çalışma saatleri ve tatil günleri yapılandırması güncellendi."
-                    elif req_path.startswith("/api/knowledge-base"):
-                        audit_mod = "Knowledge Base"
-                        audit_act = "DELETE_ITEM" if method == "DELETE" else "CREATE_ITEM"
-                        audit_sum = "Bilgi bankasından doküman/içerik silindi." if method == "DELETE" else "Bilgi bankasına yeni içerik/doküman eklendi."
-                    elif req_path.startswith("/api/rules"):
-                        audit_mod = "Evaluation"
-                        audit_act = "DELETE_RULE" if method == "DELETE" else "CREATE_RULE"
-                        audit_sum = "Kalite değerlendirme kriteri silindi." if method == "DELETE" else "Kalite değerlendirme kriteri eklendi / güncellendi."
+                if audit_mod and audit_act and audit_sum:
+                    _after_settings = None
+                    try:
+                        _after_settings = _snapshot_settings_section_for_audit(req_path)
+                    except Exception:
+                        _after_settings = None
 
-                    if audit_mod and audit_act and audit_sum:
-                        asyncio.create_task(log_event(
-                            user_id=user_label,
-                            action=audit_act,
-                            module=audit_mod,
-                            details={"summary": audit_sum, "endpoint": req_path, "method": method},
-                            ip_address=client_ip
-                        ))
+                    audit_det = _build_rich_config_audit_details(
+                        summary=audit_sum,
+                        req_path=req_path,
+                        method=method,
+                        before_val=_audit_before_settings,
+                        after_val=_after_settings,
+                        req_payload=_audit_req_payload,
+                    )
+                    asyncio.create_task(log_event(
+                        user_id=user_label,
+                        action=audit_act,
+                        module=audit_mod,
+                        details=audit_det,
+                        ip_address=client_ip,
+                        tenant_id=eff_tid,
+                    ))
     except Exception as _ae:
         pass
 
@@ -47933,9 +47858,274 @@ TECHNICAL_LOG_ACTIONS = {
     "INBOUND_MESSAGE", "PARSE_ERROR", "PROCESS_ERROR"
 }
 
+_AUDIT_SENSITIVE_KEY_TOKENS = (
+    "password", "passwd", "secret", "token", "api_key", "apikey", "private_key",
+    "privkey", "credential", "smtp_pass", "imap_pass", "auth_key", "access_key",
+    "client_secret", "license_secret", "totp_secret",
+)
+
+
+def _audit_is_sensitive_key(key: str) -> bool:
+    low = str(key or "").strip().lower()
+    return any(tok in low for tok in _AUDIT_SENSITIVE_KEY_TOKENS)
+
+
+def _audit_mask_value(key: str, val: Any, depth: int = 0) -> Any:
+    if _audit_is_sensitive_key(key):
+        return "••••••••" if val not in (None, "", []) else "-"
+    if depth > 3:
+        return "[Detay]"
+    if isinstance(val, dict):
+        out = {}
+        for idx, (k, v) in enumerate(val.items()):
+            if idx >= 30:
+                break
+            out[k] = _audit_mask_value(k, v, depth + 1)
+        return out
+    if isinstance(val, list):
+        if len(val) > 15:
+            return f"{len(val)} öğe"
+        return [_audit_mask_value("", item, depth + 1) for item in val]
+    if isinstance(val, str) and len(val) > 220:
+        return val[:217] + "..."
+    return val
+
+
+def _snapshot_settings_section_for_audit(req_path: str) -> Any:
+    """Returns a deep copy of the relevant settings_db section for before/after diffing."""
+    import copy
+    p = str(req_path or "").lower()
+    section_map = [
+        ("/api/settings/pbx", "pbx"),
+        ("/api/settings/nat", "nat"),
+        ("/api/settings/channels", "channels"),
+        ("/api/settings/breaks/policy", "break_policy"),
+        ("/api/settings/breaks", "breaks"),
+        ("/api/settings/inbound_rules", "inbound_rules"),
+        ("/api/settings/inbound-rules", "inbound_rules"),
+        ("/api/settings/outbound_rules", "outbound_rules"),
+        ("/api/settings/outbound-rules", "outbound_rules"),
+        ("/api/settings/ai-agents", "ai_agents"),
+        ("/api/settings/api-keys", "api_keys"),
+        ("/api/settings/ai-providers", "api_keys"),
+        ("/api/settings/ai-task-routing", "ai_task_routing"),
+        ("/api/settings/live-translator", "live_translator"),
+        ("/api/settings/holidays", "holidays"),
+        ("/api/settings/work-hours", "work_hours"),
+        ("/api/settings/speed_dials", "speed_dials"),
+        ("/api/settings/speed-dials", "speed_dials"),
+        ("/api/settings/conferences", "conferences"),
+        ("/api/settings/call_pickup_groups", "call_pickup_groups"),
+        ("/api/settings/subscriber_groups", "subscriber_groups"),
+        ("/api/settings/ssl", "ssl"),
+        ("/api/settings/roi", "roi"),
+        ("/api/settings/wallboard", "wallboard_layout"),
+        ("/api/settings/tenants", "tenants"),
+    ]
+    for prefix, key in section_map:
+        if p.startswith(prefix):
+            return copy.deepcopy(settings_db.get(key))
+    return None
+
+
+def _resolve_audit_route_meta(req_path: str, method: str) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    if req_path.startswith("/api/contacts"):
+        if method == "DELETE":
+            cid = req_path.rstrip("/").split("/")[-1]
+            return ("Contacts", "DELETE_CONTACT", f"Rehberden kişi kaydı silindi (Kayıt ID: #{cid}).")
+        if method == "PUT":
+            cid = req_path.rstrip("/").split("/")[-1]
+            return ("Contacts", "UPDATE_CONTACT", f"Rehberdeki kişi bilgileri güncellendi (Kayıt ID: #{cid}).")
+        return ("Contacts", "CREATE_CONTACT", "Rehbere yeni kişi eklendi.")
+    if req_path.startswith("/api/blacklist"):
+        if method == "DELETE":
+            bid = req_path.rstrip("/").split("/")[-1]
+            return ("Blacklist", "DELETE_BLACKLIST", f"Kara listeden numara engeli kaldırıldı (ID: #{bid}).")
+        return ("Blacklist", "CREATE_BLACKLIST", "Kara listeye yeni engelli numara eklendi.")
+    if req_path.startswith("/api/block-words"):
+        if method == "DELETE":
+            wid = req_path.rstrip("/").split("/")[-1]
+            return ("Blacklist", "DELETE_BLOCK_WORD", f"Yasaklı kelime listesinden kayıt silindi (ID: #{wid}).")
+        return ("Blacklist", "CREATE_BLOCK_WORD", "Yasaklı kelime listesine yeni ifade eklendi.")
+    if req_path.startswith("/api/canned-responses"):
+        if method == "DELETE":
+            return ("CannedResponses", "DELETE_ITEM", "Hazır yanıt şablonu silindi.")
+        if method == "PUT":
+            return ("CannedResponses", "UPDATE_SETTINGS", "Hazır yanıt şablonu güncellendi.")
+        return ("CannedResponses", "CREATE_ITEM", "Yeni hazır yanıt şablonu eklendi.")
+    if req_path.startswith("/api/settings/pbx"):
+        return ("SystemSettings", "UPDATE_SETTINGS", "Santral & AI servis yapılandırma ayarları güncellendi.")
+    if req_path.startswith("/api/settings/ssl"):
+        if "sync-letsencrypt" in req_path:
+            return ("SSL", "UPDATE_SETTINGS", "Let's Encrypt SSL sertifikası Asterisk WebRTC/TLS servisine senkronize edildi.")
+        return ("SSL", "UPDATE_SETTINGS", "SSL sertifikaları yüklendi ve Asterisk servisine uygulandı.")
+    if req_path.startswith("/api/settings/network"):
+        return ("Network & NAT", "UPDATE_SETTINGS", "Sunucu ağ (IP / Rota / DNS) yapılandırması güncellendi.")
+    if req_path.startswith("/api/settings/ai-providers") or req_path.startswith("/api/settings/api-keys"):
+        return ("AI Providers", "UPDATE_SETTINGS", "Yapay zeka sağlayıcı ve API anahtarı ayarları güncellendi.")
+    if req_path.startswith("/api/settings/ai-task-routing"):
+        return ("AI Providers", "UPDATE_SETTINGS", "AI görev & model yönlendirme yapılandırması güncellendi.")
+    if req_path.startswith("/api/settings/live-translator"):
+        return ("Live Translator", "UPDATE_SETTINGS", "Canlı çeviri (Live Translator) ayarları güncellendi.")
+    if req_path.startswith("/api/settings/wallboard"):
+        return ("Wallboard", "UPDATE_SETTINGS", "İzleme paneli (Wallboard) şablon ve görünüm ayarları güncellendi.")
+    if req_path.startswith("/api/settings/roi"):
+        return ("SystemSettings", "UPDATE_SETTINGS", "ROI rapor maliyet ve hesaplama parametreleri güncellendi.")
+    if req_path.startswith("/api/qa/questions"):
+        if method == "DELETE":
+            return ("Evaluation", "DELETE_RULE", "Kalite kontrol (QA) değerlendirme sorusu silindi.")
+        if method == "PUT":
+            return ("Evaluation", "UPDATE_SETTINGS", "Kalite kontrol (QA) değerlendirme sorusu güncellendi.")
+        return ("Evaluation", "CREATE_RULE", "Yeni kalite kontrol (QA) değerlendirme sorusu eklendi.")
+    if req_path.startswith("/api/settings/inbound_rules") or req_path.startswith("/api/settings/inbound-rules"):
+        return ("InboundRules", "DELETE_RULE" if method == "DELETE" else "UPDATE_SETTINGS", "Gelen arama yönlendirme kuralı silindi." if method == "DELETE" else "Gelen arama yönlendirme kuralları güncellendi.")
+    if req_path.startswith("/api/settings/outbound_rules") or req_path.startswith("/api/settings/outbound-rules"):
+        return ("OutboundRules", "DELETE_RULE" if method == "DELETE" else "UPDATE_SETTINGS", "Giden arama kuralı silindi." if method == "DELETE" else "Giden arama kuralları güncellendi.")
+    if req_path.startswith("/api/settings/breaks"):
+        return ("Breaks", "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS", "Mola tanımı silindi." if method == "DELETE" else "Sistem mola tanımları / politika ayarları güncellendi.")
+    if req_path.startswith("/api/settings/announcements"):
+        return ("Announcements", "DELETE_ITEM" if method == "DELETE" else "CREATE_ITEM", "Sesli karşılama anons dosyası silindi." if method == "DELETE" else "Sesli karşılama anonsu eklendi / güncellendi.")
+    if req_path.startswith("/api/settings/speed_dials") or req_path.startswith("/api/settings/speed-dials"):
+        return ("SpeedDials", "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS", "Hızlı arama kodu silindi." if method == "DELETE" else "Hızlı arama numaraları güncellendi.")
+    if req_path.startswith("/api/settings/conferences"):
+        return ("Conferences", "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS", "Konferans odası silindi." if method == "DELETE" else "Konferans odası ayarları güncellendi.")
+    if req_path.startswith("/api/settings/call_pickup_groups"):
+        return ("PickupGroups", "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS", "Çağrı yakalama grubu silindi." if method == "DELETE" else "Çağrı yakalama grupları güncellendi.")
+    if req_path.startswith("/api/settings/subscriber_groups"):
+        return ("SubscriberGroups", "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS", "Abone grubu silindi." if method == "DELETE" else "Abone grupları güncellendi.")
+    if req_path.startswith("/api/settings/autoprovision"):
+        return ("Autoprovision", "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS", "IP Telefon (AutoProvision) cihaz kaydı silindi." if method == "DELETE" else "IP Telefon (AutoProvision) cihaz ayarları güncellendi.")
+    if req_path.startswith("/api/settings/call-flow"):
+        return ("CallFlow", "UPDATE_SETTINGS", "Görsel çağrı akışı (IVR / CallFlow) tasarımı güncellendi.")
+    if req_path.startswith("/api/settings/ai-agents"):
+        return ("AIAgents", "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS", "Yapay zeka asistanı silindi." if method == "DELETE" else "Yapay zeka asistanı / senaryo ayarları güncellendi.")
+    if req_path.startswith("/api/settings/apply"):
+        return ("SystemSettings", "APPLY_CONFIG", "Santral yapılandırma değişiklikleri Asterisk sunucusuna uygulandı.")
+    if req_path.startswith("/api/agent/profile/"):
+        ext_part = req_path.rstrip("/").split("/")[-1]
+        return ("Profile", "UPDATE_PROFILE", f"Kullanıcı kendi profil ayarlarını güncelledi (Dahili: {ext_part}).")
+    if req_path.startswith("/api/tenants") or req_path.startswith("/api/settings/tenants"):
+        return ("Tenants", "DELETE_ITEM" if method == "DELETE" else ("CREATE_ITEM" if method == "POST" else "UPDATE_SETTINGS"), "Müşteri (Tenant) hesabı silindi." if method == "DELETE" else "Müşteri (Tenant) hesabı eklendi / güncellendi.")
+    if req_path.startswith("/api/settings/channels"):
+        return ("Channels", "UPDATE_SETTINGS", "Omnichannel iletişim kanalı (WhatsApp / Telegram / Meta) ayarları güncellendi.")
+    if req_path.startswith("/api/settings/nat"):
+        return ("Network & NAT", "UPDATE_SETTINGS", "Ağ ve NAT (Dış IP) yapılandırma ayarları güncellendi.")
+    if req_path.startswith("/api/settings/holidays") or req_path.startswith("/api/settings/work-hours"):
+        return ("Work Hours", "DELETE_ITEM" if method == "DELETE" else "UPDATE_SETTINGS", "Çalışma saatleri ve tatil günleri yapılandırması güncellendi.")
+    if req_path.startswith("/api/knowledge-base"):
+        return ("KnowledgeBase", "DELETE_ITEM" if method == "DELETE" else "CREATE_ITEM", "Bilgi bankasından doküman/içerik silindi." if method == "DELETE" else "Bilgi bankasına yeni içerik/doküman eklendi.")
+    if req_path.startswith("/api/rules"):
+        return ("Evaluation", "DELETE_RULE" if method == "DELETE" else "CREATE_RULE", "Kalite değerlendirme kriteri silindi." if method == "DELETE" else "Kalite değerlendirme kriteri eklendi / güncellendi.")
+    return (None, None, None)
+
+
+def _compute_dict_field_diffs(old_d: dict, new_d: dict) -> dict:
+    diffs = {}
+    all_keys = sorted(set(list((old_d or {}).keys()) + list((new_d or {}).keys())))
+    for k in all_keys:
+        ov = (old_d or {}).get(k)
+        nv = (new_d or {}).get(k)
+        if ov != nv:
+            diffs[k] = {
+                "old": _audit_mask_value(k, ov),
+                "new": _audit_mask_value(k, nv),
+            }
+            if len(diffs) >= 25:
+                break
+    return diffs
+
+
+def _compute_list_item_changes(old_list: list, new_list: list) -> list:
+    def _item_key(it, idx):
+        if isinstance(it, dict):
+            return str(it.get("id") or it.get("name") or it.get("title") or it.get("pattern") or it.get("number") or idx)
+        return str(it)
+
+    def _item_name(it, fallback):
+        if isinstance(it, dict):
+            return str(it.get("name") or it.get("title") or it.get("did") or it.get("pattern") or it.get("number") or it.get("id") or fallback)
+        return str(it)
+
+    old_map = {_item_key(it, i): it for i, it in enumerate(old_list or [])}
+    new_map = {_item_key(it, i): it for i, it in enumerate(new_list or [])}
+    changes = []
+
+    for k, nv in new_map.items():
+        if k not in old_map:
+            fields = {}
+            if isinstance(nv, dict):
+                for fk, fv in nv.items():
+                    if fk in ("id", "tenant_id") or fv in (None, "", []):
+                        continue
+                    fields[fk] = {"old": "-", "new": _audit_mask_value(fk, fv)}
+                    if len(fields) >= 12:
+                        break
+            changes.append({"name": _item_name(nv, k), "action": "CREATED", "fields": fields})
+        else:
+            ov = old_map[k]
+            if ov != nv:
+                fields = _compute_dict_field_diffs(ov, nv) if isinstance(ov, dict) and isinstance(nv, dict) else {"value": {"old": ov, "new": nv}}
+                if fields:
+                    changes.append({"name": _item_name(nv, k), "action": "UPDATED", "fields": fields})
+
+    for k, ov in old_map.items():
+        if k not in new_map:
+            changes.append({"name": _item_name(ov, k), "action": "DELETED", "fields": {}})
+
+    return changes[:15]
+
+
+def _build_rich_config_audit_details(
+    summary: str,
+    req_path: str,
+    method: str,
+    before_val: Any = None,
+    after_val: Any = None,
+    req_payload: Any = None,
+) -> dict:
+    det: Dict[str, Any] = {
+        "summary": summary,
+        "endpoint": req_path,
+        "method": method,
+    }
+    changes = []
+    if isinstance(before_val, dict) and isinstance(after_val, dict):
+        field_diffs = _compute_dict_field_diffs(before_val, after_val)
+        if field_diffs:
+            changes.append({
+                "name": "Yapılandırma Parametreleri",
+                "action": "UPDATED",
+                "fields": field_diffs,
+            })
+    elif isinstance(before_val, list) and isinstance(after_val, list):
+        changes = _compute_list_item_changes(before_val, after_val)
+
+    if changes:
+        det["changes"] = changes
+    elif isinstance(req_payload, dict) and req_payload:
+        snap = {}
+        for idx, (k, v) in enumerate(req_payload.items()):
+            if idx >= 20:
+                break
+            if k in ("tenant_id",):
+                continue
+            if v in (None, "", []):
+                continue
+            snap[k] = _audit_mask_value(k, v)
+        if snap:
+            det["config_snapshot"] = snap
+    elif isinstance(req_payload, list) and req_payload:
+        det["config_snapshot"] = {"Kayıt Sayısı": f"{len(req_payload)} kayıt gönderildi"}
+
+    return det
+
+
 AUDIT_MODULE_TRANSLATIONS = {
     "Auth": "Oturum & Kimlik Doğrulama",
     "Navigation": "Menü & Ekran Gezinme",
+    "Reports": "Raporlar & Analitik",
+    "Recordings": "Ses Kayıtları & Medya",
+    "Evaluation": "Kalite Değerlendirme (QA)",
     "CallPanel": "Temsilci Çağrı Paneli",
     "Users": "Kullanıcı Yönetimi",
     "Roles": "Rol & Yetki Yönetimi",
@@ -47944,7 +48134,9 @@ AUDIT_MODULE_TRANSLATIONS = {
     "SIP Trunks": "Dış Hatlar (SIP Trunk)",
     "Trunks": "Dış Hatlar (SIP Trunk)",
     "InboundRules": "Gelen Arama Kuralları",
+    "Inbound Rules": "Gelen Arama Kuralları",
     "OutboundRules": "Giden Arama Kuralları",
+    "Outbound Rules": "Giden Arama Kuralları",
     "Contacts": "Rehber Yönetimi",
     "Blacklist": "Numara Engelleme (Kara Liste)",
     "BlockWords": "Yasaklı Kelimeler",
@@ -47952,16 +48144,30 @@ AUDIT_MODULE_TRANSLATIONS = {
     "Breaks": "Mola Tanımları",
     "Announcements": "Sesli Karşılama & Anonslar",
     "SpeedDials": "Hızlı Arama Kısayolları",
+    "Speed Dials": "Hızlı Arama Kısayolları",
     "Conferences": "Konferans Odaları",
     "PickupGroups": "Çağrı Çekme Grupları",
+    "Call Pickup Groups": "Çağrı Çekme Grupları",
     "SubscriberGroups": "Abone Grupları",
+    "Subscriber Groups": "Abone Grupları",
     "Autoprovision": "Oto-Provizyon (Masa Telefonu)",
+    "AutoProvision": "Oto-Provizyon (Masa Telefonu)",
     "CallFlow": "Görsel Çağrı Akışı (IVR)",
     "AIAgents": "Yapay Zeka Ajanları",
+    "AI Agents": "Yapay Zeka Ajanları",
+    "AI Providers": "AI Sağlayıcı & Model Yönetimi",
+    "Live Translator": "Canlı Çeviri Ayarları",
+    "Wallboard": "İzleme Paneli (Wallboard)",
+    "Channels": "Kanal Entegrasyonları",
+    "Network & NAT": "Ağ, IP & NAT Yönetimi",
+    "SSL": "SSL Sertifikaları",
+    "Work Hours": "Çalışma Saatleri & Tatiller",
     "KnowledgeBase": "Bilgi Bankası (RAG)",
+    "Knowledge Base": "Bilgi Bankası (RAG)",
     "Rules": "İş & Otomasyon Kuralları",
     "Profile": "Kişisel Profil Ayarları",
     "Tenants": "Müşteri (Tenant) Yönetimi",
+    "Settings": "Sistem Yapılandırması",
     "SystemSettings": "Sistem Yapılandırması"
 }
 
@@ -47975,13 +48181,25 @@ AUDIT_ACTION_META = {
     "CLIENT_ENV_CONNECT": ("Cihaz & Bağlantı Kaydı", "auth"),
     "CLIENT_ENV_CHANGE": ("IP / Tarayıcı / OS Değişimi", "auth"),
     "PAGE_VIEW": ("Ekran / Menü Girişi", "navigation"),
+    "REPORT_FILTER": ("Rapor Filtreleme", "report"),
+    "REPORT_EXPORT": ("Rapor Dışa Aktarma", "report"),
+    "TRANSCRIPT_VIEW": ("Transkript / Özet İnceleme", "report"),
+    "RECORDING_PLAY": ("Ses Kaydı Dinleme", "media"),
+    "RECORDING_DOWNLOAD": ("Ses Kaydı İndirme", "media"),
+    "QA_UPDATE": ("Kalite Puanı Güncelleme", "update"),
     "CREATE": ("Yeni Kayıt Ekleme", "create"),
+    "CREATE_ITEM": ("Yeni Kayıt Ekleme", "create"),
     "CREATE_USER": ("Kullanıcı Ekleme", "create"),
     "CREATE_ROLE": ("Rol Oluşturma", "create"),
     "CREATE_QUEUE": ("Kuyruk Oluşturma", "create"),
     "CREATE_TRUNK": ("Dış Hat Ekleme", "create"),
+    "CREATE_CONTACT": ("Rehbere Kişi Ekleme", "create"),
+    "CREATE_BLACKLIST": ("Numara Engelleme", "create"),
+    "CREATE_BLOCK_WORD": ("Yasaklı Kelime Ekleme", "create"),
+    "CREATE_RULE": ("Kural / Kriter Ekleme", "create"),
     "ADD_BLACKLIST": ("Numara Engelleme", "create"),
     "UPDATE": ("Düzenleme / Güncelleme", "update"),
+    "UPDATE_SETTINGS": ("Yapılandırma Güncelleme", "update"),
     "UPDATE_USERS": ("Kullanıcı Düzenleme", "update"),
     "UPDATE_USER": ("Kullanıcı Düzenleme", "update"),
     "UPDATE_ROLES": ("Rol & Yetki Düzenleme", "update"),
@@ -47991,13 +48209,20 @@ AUDIT_ACTION_META = {
     "SAVE_QUEUE": ("Kuyruk Düzenleme", "update"),
     "SAVE_TRUNK": ("Dış Hat Düzenleme", "update"),
     "UPDATE_TRUNK": ("Dış Hat Düzenleme", "update"),
+    "UPDATE_CONTACT": ("Rehber Kişi Güncelleme", "update"),
     "UPDATE_PROFILE": ("Profil Ayarı Güncelleme", "update"),
     "APPLY_SETTINGS": ("Santral Ayarlarını Uygulama", "update"),
+    "APPLY_CONFIG": ("Santral Ayarlarını Uygulama", "update"),
     "DELETE": ("Kayıt Silme", "delete"),
+    "DELETE_ITEM": ("Kayıt Silme", "delete"),
     "DELETE_USER": ("Kullanıcı Silme", "delete"),
     "DELETE_ROLE": ("Rol Silme", "delete"),
     "DELETE_QUEUE": ("Kuyruk Silme", "delete"),
     "DELETE_TRUNK": ("Dış Hat Silme", "delete"),
+    "DELETE_CONTACT": ("Rehberden Kişi Silme", "delete"),
+    "DELETE_BLACKLIST": ("Engel Kaldırma", "delete"),
+    "DELETE_BLOCK_WORD": ("Yasaklı Kelime Silme", "delete"),
+    "DELETE_RULE": ("Kural / Kriter Silme", "delete"),
     "REMOVE_BLACKLIST": ("Engel Kaldırma", "delete"),
 }
 
@@ -48067,7 +48292,8 @@ async def record_user_activity_audit(
         action=payload.action,
         module=payload.module or "Navigation",
         details=det,
-        ip_address=client_ip
+        ip_address=client_ip,
+        tenant_id=user_info.get("tenant_id") or "tenant-default",
     )
     return {"status": "success"}
 
@@ -48144,6 +48370,10 @@ async def get_system_logs(
                 resolved_cat = "auth"
             elif raw_act == "PAGE_VIEW":
                 resolved_cat = "navigation"
+            elif raw_act in ("REPORT_FILTER", "REPORT_EXPORT", "TRANSCRIPT_VIEW"):
+                resolved_cat = "report"
+            elif raw_act in ("RECORDING_PLAY", "RECORDING_DOWNLOAD"):
+                resolved_cat = "media"
 
             if category and category != "all" and resolved_cat != category:
                 continue
