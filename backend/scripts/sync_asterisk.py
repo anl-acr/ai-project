@@ -3064,6 +3064,10 @@ same => n,Set(DIAL_NUM=${IF($["${EXTEN:0:1}"="0"]?90${EXTEN:1}:${EXTEN})})
 same => n,Gosub(outbound_failover_dial_sub,s,1(${EXTEN},${DIAL_NUM},60,0))
 same => n,Hangup()
 
+; AMI Bridge (Kontrollü Transfer) sonrası karşı taraf kapattığında callee kanalının 'i' (hatalı tuşlama) dalına düşmesini engelle
+exten => s,1,NoOp(Bridged kanal temiz kapatiliyor: Kanal=${CHANNEL(name)}, CallID=${CALL_UUID})
+same => n,Hangup()
+
 exten => h,1,NoOp(Temsilci aramasi sonlandi. Call ID: ${CALL_UUID}, Status: ${DIALSTATUS}, QueueStatus: ${QUEUESTATUS}, Member: ${MEMBERINTERFACE}, Cause: ${HANGUPCAUSE})
 same => n,StopMixMonitor()
 same => n,GotoIf($["${CALL_UUID}" = ""]?done_h)
