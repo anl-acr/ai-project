@@ -204,15 +204,23 @@ export const EDIT_GUIDES_PART5 = {
         ]
       },
       {
-        tabTitle: "Alt Ekran 3: SSL Sertifikaları (Nginx HTTPS + Asterisk WSS 8089)",
+        tabTitle: "Alt Ekran 3: SSL Sertifikaları (Aktif Sertifika Envanteri, Kalan Gün Takibi & Let's Encrypt Senkronu)",
         badge: "Santral & Ağ 9/9",
-        screenshot: { src: "/screenshots/tabs/settings/09-ssl.jpg", caption: "Sistem Ayarları → SSL Sertifikaları — Sertifika (.crt/.pem), Özel Anahtar (.key) ve CA Bundle yükleme", routeHint: "Sistem Ayarları → SSL Sertifikaları" },
-        description: "Kurumsal veya Wildcard SSL sertifikalarını hem web paneline (Nginx 443) hem de Asterisk WebRTC/TLS (8089 / 5061) servisine tek tıkla ve doğru dosya izinleriyle uygular.",
+        screenshot: { src: "/screenshots/tabs/settings/09-ssl.jpg", caption: "Sistem Ayarları → SSL Sertifikaları — Kurulu sertifika envanteri, alan adları (SAN), kalan geçerlilik günü, Asterisk WSS durumu ve özel sertifika yükleme", routeHint: "Sistem Ayarları → SSL Sertifikaları" },
+        description: "Sunucuda aktif kurulu SSL sertifikalarını (Nginx HTTPS + Asterisk WSS 8089) kalan geçerlilik gün sayısıyla canlı izler, Let's Encrypt sertifikalarını tek tıkla Asterisk'e senkronize eder ve özel .crt/.key yüklemelerini OpenSSL ile doğrulayıp uygular.",
         fields: [
-          { name: "Sertifika Dosyası (.crt, .pem)", type: "Dosya Yükleme", defaultVal: "Zorunlu", required: true, effect: "Alan adınıza ait açık anahtar sertifika dosyası (fullchain.pem veya domain.crt)." },
-          { name: "Özel Anahtar (.key)", type: "Dosya Yükleme", defaultVal: "Zorunlu", required: true, effect: "Sertifikaya ait şifresiz PEM formatındaki özel anahtar dosyası (privkey.pem)." },
-          { name: "CA Bundle / Ara Sertifika Zinciri (Opsiyonel)", type: "Dosya Yükleme", defaultVal: "Opsiyonel", required: false, effect: "Tam zincir (fullchain) ayrıysa ara sertifikaları birleştirerek mobil ve Chrome WebRTC güven zinciri hatasını önler." },
-          { name: "Otomatik Asterisk WSS Birleştirme & İzinler", type: "/etc/asterisk/keys/asterisk.pem (chmod 644)", defaultVal: "Otomatik Uygulanır", required: false, effect: "fullchain + privkey birleştirilip Asterisk servisinin okuyabileceği izinle kaydedilir ve Nginx + Asterisk TLS güvenle yenilenir." }
+          { name: "Aktif Sertifika Envanteri, Kalan Gün Sayacı & Üst Bar (i) Uyarısı", type: "Canlı OpenSSL Denetimi (GET /api/settings/ssl)", defaultVal: "Otomatik Tarama", required: false, description: "", effect: "Sunucudaki tüm aktif sertifikaların alan adını (CN/SAN), veren kurumu, bitiş tarihini ve kalan gün sayısını gösterir; sertifika yaklaşan bitiş veya süre dolumu durumunda üst bardaki Sistem Bilgisi (i) penceresinde de uyarı verir." },
+          { name: "Sertifika (.crt/.pem), Özel Anahtar (.key) & CA Bundle Yükleme", type: "OpenSSL Eşleşme Doğrulamalı", defaultVal: "Otomatik asterisk.pem (chmod 644)", required: false, effect: "Yüklenen sertifika ve özel anahtarın birbirine ait olduğu doğrulanır, fullchain+privkey birleştirilip Nginx ve Asterisk WSS (8089) kesintisiz yenilenir." }
+        ]
+      },
+      {
+        level: 3,
+        tabTitle: "Üst Bar (i) Sistem Bilgisi — Lisans & SSL Sertifika Geçerlilik Kartı",
+        badge: "Üst Bar → (i) Bilgi",
+        screenshot: { src: "/screenshots/tabs/deep/system-info-ssl-modal.jpg", caption: "Üst Bar → Sistem Bilgisi (i) — Lisans kotası (İç Hat, Çağrı, AI Ajan) ile birlikte canlı SSL Sertifika geçerlilik ve kalan gün uyarısı", routeHint: "Üst Bar → (i) Sistem Bilgisi" },
+        description: "Yöneticilerin herhangi bir ekrandayken üst çubuktaki (i) butonundan tek tıkla lisans kotalarını ve Web Telefon/WSS bağlantısı için kritik olan SSL sertifika bitiş tarihini görmesini sağlar.",
+        fields: [
+          { name: "SSL Sertifikası (HTTPS / WebPhone) Alan Adı, Veren Kurum & Kalan Süre", type: "Canlı Geri Sayım + Süre Dolum Uyarısı", defaultVal: "Her Ekrandan Tek Tık", required: false, effect: "SSL süresi dolmadan önce yöneticileri erken uyararak Web Telefon ve mobil uygulama erişim kesintilerini önler." }
         ]
       }
     ]
@@ -289,7 +297,7 @@ export const EDIT_GUIDES_PART5 = {
           { name: "Mola Adı", type: "Örn. Yemek Molası, İhtiyaç Molası, Eğitim, Toplantı", defaultVal: "Zorunlu", required: true, effect: "Temsilci mola menüsünde, Wallboard matrisinde ve Mola & Puantaj Raporu'nda görünen ad." },
           { name: "Tek Sefer Maks (Dk)", type: "Dakika Limiti", defaultVal: "Örn. 15 / 60 dk", required: false, effect: "Bir seferde bu süre aşıldığında Temsilci Oturumu sayacı ve süpervizör Wallboard kartı kırmızı aşım uyarısına döner." },
           { name: "Günlük Kota (Dk)", type: "Toplam Günlük Hak", defaultVal: "Örn. 30 / 60 dk", required: false, effect: "Temsilcinin gün boyu (00:00 sıfırlamalı) bu mola tipinde harcayabileceği toplam dakika kotasını belirler." },
-          { name: "Renk Seçimi & Özel Renk Kodu (Hex)", type: "Hazır Palet + #RRGGBB", defaultVal: "Tema Uyumlu", required: false, effect: "Wallboard ve Temsilci Kronolojisi Gantt çizelgesinde bu mola türünün hangi renkle gösterileceğini belirler." }
+          { name: "Renk Seçimi & İnteraktif Renk Paleti (Hex)", type: "Hazır Renk Kartları + İnteraktif 'Palet' Seçici + #RRGGBB", defaultVal: "Tema Uyumlu", required: false, effect: "Hem yeni mola ekleme hem satır içi düzenleme formunda interaktif renk paletiyle istenen ton seçilir; Wallboard ve Temsilci Kronolojisi Gantt çizelgesinde bu mola türünün rengini belirler." }
         ]
       }
     ]
@@ -392,13 +400,13 @@ export const EDIT_GUIDES_PART5 = {
         ]
       },
       {
-        tabTitle: "Alt Ekran 6: AI Fısıldama Yönetimi (Canlı Temsilci Koçluğu / Whispering)",
+        tabTitle: "Alt Ekran 6: AI Fısıldama Yönetimi (Enjeksiyon Modu, Hazır Sufle Şablonları & Denetim Geçmişi)",
         badge: "AI & Analiz 6/8",
-        screenshot: { src: "/screenshots/tabs/settings/22-ai-fisildama.jpg", caption: "Sistem Ayarları → AI Fısıldama Yönetimi — Görüşme sırasında temsilciye anlık RAG yanıt önerileri", routeHint: "Sistem Ayarları → AI Fısıldama Yönetimi" },
-        description: "İnsan temsilci müşteriyle konuşurken AI'ın soruyu canlı analiz edip Bilgi Bankası'ndan (RAG) doğru yanıtı yalnızca temsilcinin ekranına anında önermesini sağlar.",
+        screenshot: { src: "/screenshots/tabs/settings/22-ai-fisildama.jpg", caption: "Sistem Ayarları → AI Fısıldama Yönetimi — Direktif enjeksiyon modu, transkript kaydı, hazır süpervizör sufle şablonları ve canlı geçmiş", routeHint: "Sistem Ayarları → AI Fısıldama Yönetimi" },
+        description: "Aktif AI görüşmelerinde süpervizörün yapay zeka temsilcisine anlık yönlendirme (sufle) vermesini, enjeksiyon önceliğini ve hazır sufle şablonlarını yönetir.",
         fields: [
-          { name: "AI Fısıldama Servisi Durumu", type: "Açık / Kapalı Anahtar", defaultVal: "Opsiyonel", required: false, effect: "Açıldığında yeni başlayan temsilciler fiyat, kampanya veya teknik sorularda bekleme yapmadan ekrandaki AI kartından doğru bilgiyi okuyabilir." },
-          { name: "RAG Bilgi Bankası Bağlantısı", type: "Otomatik Senkron", defaultVal: "768d Vektör Arama", required: false, effect: "Bilgi Bankası'na yeni yüklenen PDF ve fiyat listeleri saniyeler içinde canlı fısıldama önerilerine dahil olur." }
+          { name: "AI Fısıldama Servisi Durumu & Direktif Enjeksiyon Modu", type: "Doğal Akışa Yedir (Standart) / Anında Uygula (Yüksek Öncelik)", defaultVal: "Doğal Akışa Yedir", required: false, effect: "Süpervizör talimatının müşterinin cümlesi bitince doğal akışta mı yoksa bir sonraki ilk yanıtta zorunlu öncelikli kural olarak mı uygulanacağını belirler." },
+          { name: "Çağrı Dökümünde (Transkript) Sakla, Hazır Sufle Şablonları & Geçmiş", type: "Toggle + Şablon CRUD + GET /api/whisper/history", defaultVal: "Aktif", required: false, effect: "Gönderilen tüm fısıldama direktiflerini denetim için çağrı transkriptine kaydeder; sık kullanılan talimatları (İndirim, KVKK Teyidi vb.) tek tık şablon olarak saklar." }
         ]
       },
       {

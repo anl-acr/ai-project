@@ -62,6 +62,11 @@ export const CHAPTERS_SANTRAL_B = [
         src: "/screenshots/20-contacts.jpg",
         caption: "Rehber — Müşteri kartları, hızlı arama, CSV toplu yükleme ve çoklu rehber defterleri",
         routeHint: "Santral → Rehber"
+      },
+      {
+        src: "/screenshots/tabs/modals/contact-360-modal.jpg",
+        caption: "Müşteri 360° Kartı (Merkezi Popup Modal) — Geçmiş çağrılar, Omnichannel yazışmalar, randevular, notlar ve ses izi tek pencerede",
+        routeHint: "Santral → Rehber → 360° Kart İkonu"
       }
     ],
     fieldTable: [
@@ -108,7 +113,7 @@ export const CHAPTERS_SANTRAL_B = [
       { field: "Sekme 1: Genel — Trunk Adı & Operatör Host/Port", type: "Metin + IP/FQDN + Port", defaultVal: "Port 5060 (UDP/TCP/TLS)", required: true, description: "Operatör SBC sunucu adresi ve sinyal protokolü." },
       { field: "Kimlik Doğrulama Modu", type: "Registration (User/Pass) / IP-Auth (Static IP)", defaultVal: "Registration (120 sn)", required: true, description: "Sabit IP / Metro Ethernet SIP Trunk'larda IP-Auth, 0850 bulut operatörlerde Registration seçilir. NAT/tünel arkasında soket düşmemesi için kayıt yenileme süresi otomatik 120 sn (expiration=120) olarak ayarlanır." },
       { field: "DID Numarası & Varsayılan CallerID", type: "E.164", defaultVal: "908503607390", required: true, description: "Bu hattan çıkacak aramalarda operatöre bildirilecek resmi şirket numarası." },
-      { field: "Eşzamanlı Kanal Limiti (Max Channels)", type: "Integer", defaultVal: "30", required: false, description: "Operatörle sözleşmeli maksimum eşzamanlı konuşma kanalı; dolduğunda yedek Trunk'a taşar." },
+      { field: "Eşzamanlı Hat Kapasitesi & Sert Çağrı Limiti (Ayrıştırılmış)", type: "channel_capacity (Rapor) + call_limit (Sert Sınır)", defaultVal: "Kapasite: 30 / Limit: Opsiyonel", required: false, description: "Operatör sözleşmenizdeki toplam kanal kapasitesi (channel_capacity — Hat Kapasite Raporu yüzdesi buna göre hesaplanır) ile santralin yeni çağrıyı engelleyeceği veya yedek Trunk'a taşıracağı sert çağrı limiti (call_limit) bağımsız yönetilir." },
       { field: "Sekme 2: Dakika Paketi (package)", type: "Aylık Dakika + Yenileme Günü", defaultVal: "Opsiyonel", required: false, description: "Örn. aylık 5.000 dakika paket tanımlayıp Operatör Dakika & Paket Raporu'nda anlık kalan dakikayı ve uyarı eşiklerini izlersiniz." },
       { field: "Sekme 3: Gelişmiş — Kodek & DTMF & Keepalive", type: "alaw/ulaw/g722/g729 + rfc4733", defaultVal: "alaw, ulaw + 30 sn qualify", required: false, description: "Operatör uyumluluğu için Türkiye'de birincil kodek olarak mutlaka G.711 A-Law (alaw) ilk sırada olmalıdır." },
       { field: "Sekme 4: Nornia Connect Tünel (SIP Edge) Üzerinden Geçir", type: "Toggle (use_tunnel_proxy)", defaultVal: "Kapalı (Opsiyonel)", required: false, description: "CGNAT veya port açılamayan katı kurumsal firewall arkasındaki lokasyonlarda yalnızca bu dış hattı WireGuard + Kamailio SIP Edge (10.200.0.1:5060) üzerinden geçirir. Aynı operatörde birden fazla müşteri olsa dahi gelen çağrılar RFC 3261 ;line= parametresi ve benzersiz DID tablosu (nornia_did_routes) ile 2 katmanlı olarak çakışmadan ayrıştırılır." },

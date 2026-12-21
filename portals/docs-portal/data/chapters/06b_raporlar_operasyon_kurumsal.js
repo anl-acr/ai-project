@@ -132,7 +132,7 @@ export const CHAPTERS_RAPORLAR_B = [
       { src: "/screenshots/reports/rapor-verimlilik-ab.jpg", caption: "Verimlilik Karşılaştırması (A/B) — AI vs. İnsan veya farklı kuyruk/senaryo performans kıyası", routeHint: "Çağrı Raporları & Analiz → Verimlilik Karşılaştırması" }
     ],
     fieldTable: [
-      { field: "Grup A vs. Grup B Karşılaştırma Kartları", type: "AHT / FCR % / QA / Pozitif Duygu %", defaultVal: "AI vs. İnsan", required: false, description: "Yeni bir AI prompt veya senaryo değişikliğinin çözüm oranını gerçekten artırıp artırmadığını ölçer." },
+      { field: "Grup A vs. Grup B Karşılaştırma Kartları (Gerçek AI Algılama)", type: "AHT / FCR % / QA / Pozitif Duygu %", defaultVal: "AI vs. İnsan (isAiHandledCall)", required: false, description: "AI Temsilci çağrılarını gerçek oturum ve AI kimlik verisiyle tespit ederek insan temsilci çağrılarıyla karşılaştırır; yeni bir AI prompt veya senaryo değişikliğinin çözüm oranını gerçekten artırıp artırmadığını ölçer." },
       { field: "Kazanan Varyant & Yüzdesel Fark Göstergesi", type: "+% / -% Delta", defaultVal: "Otomatik Hesap", required: false, description: "Veriye dayalı optimizasyon kararları almanızı sağlar." }
     ],
     sections: [
@@ -283,7 +283,7 @@ export const CHAPTERS_RAPORLAR_B = [
       { src: "/screenshots/reports/rapor-ceo-ozeti.jpg", caption: "CEO Özet Raporu — Tek sayfa stratejik KPI'lar, AI tasarruf özeti, duygu/QA karnesi ve yönetici aksiyonları", routeHint: "Çağrı Raporları & Analiz → CEO Özet Raporu" }
     ],
     fieldTable: [
-      { field: "Stratejik Özet Kartları", type: "Toplam Etkileşim / Cevaplama % / AI Otomasyon % / Net ROI / CSAT / QA", defaultVal: "Dönem Kıyaslı", required: false, description: "Şirketin tüm müşteri iletişim sağlığını 30 saniyede okunabilir tek özet halinde verir." },
+      { field: "Stratejik Özet Kartları (Gerçek AI Karşılama Payı)", type: "Toplam Etkileşim / Cevaplama % / AI Karşılama Payı % / Net ROI / CSAT / QA", defaultVal: "Dönem Kıyaslı", required: false, description: "Şirketin tüm müşteri iletişim sağlığını ve gerçek AI karşılama payını 30 saniyede okunabilir tek yönetici özeti halinde verir." },
       { field: "AI Yönetici Değerlendirmesi & Zamanlanmış Gönderim", type: "Otomatik Türkçe Özet + PDF", defaultVal: "Haftalık / Aylık", required: false, description: "Zamanlanmış Raporlar üzerinden her Pazartesi sabahı genel müdürün e-postasına otomatik gönderilebilir." }
     ],
     sections: [
@@ -437,7 +437,7 @@ export const CHAPTERS_RAPORLAR_B = [
       { src: "/screenshots/reports/charts/rapor-kampanya-geri-arama-grafik.jpg", caption: "Kampanya & Geri Arama — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Kampanya & Geri Arama → Grafik Görünümü" }
     ],
     fieldTable: [
-      { field: "Kampanya İlerleme & Ulaşma Oranı (%)", type: "Toplam / Aranan / Cevaplanan / Meşgul / Cevapsız", defaultVal: "Kampanya Bazlı", required: false, description: "Yüklenen numara listesinin yüzde kaçına başarıyla ulaşıldığını ve ortalama görüşme süresini ölçer." },
+      { field: "Kampanya İlerleme, Numara Bazlı Detay & CDR Senkronlu Ulaşma (%)", type: "Toplam / Aranan / Cevaplanan / Meşgul / Cevapsız + Numara Dökümü", defaultVal: "Kampanya Bazlı + Excel", required: false, description: "Yüklenen numara listesinin yüzde kaçına başarıyla ulaşıldığını, ortalama konuşma süresini ve her bir numaranın deneme/temsilci/sonuç kodu detayını CDR ile senkronize şekilde ölçer." },
       { field: "Smart Callback Başarı & Ortalama Dönüş Süresi", type: "Kuyruk Bazlı", defaultVal: "Otomatik Geri Arama", required: false, description: "Kuyrukta bekleyemeyip geri arama talep eden müşterilere kaç dakika içinde dönüldüğünü raporlar." }
     ],
     sections: [
@@ -513,7 +513,7 @@ export const CHAPTERS_RAPORLAR_B = [
       { src: "/screenshots/reports/charts/rapor-tekrar-arayanlar-grafik.jpg", caption: "Tekrar Eden Arayanlar — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Tekrar Eden Arayanlar → Grafik Görünümü" }
     ],
     fieldTable: [
-      { field: "Arayan Numara / Rehber Adı & Tekrar Sayısı", type: "Minimum Eşik (2+ / 3+ / 5+)", defaultVal: "En Çok Arayandan Aza", required: false, description: "Aynı gün içinde 5 kez arayan bir müşterinin acil çözümsüzlük yaşadığını veya hattı meşgul ettiğini anında gösterir." },
+      { field: "Kronik Arayan Numara, Risk Seviyesi & Tekrar Sayısı", type: "Minimum Eşik (2+ / 3+ / 5+)", defaultVal: "Kronik Arayan Odaklı", required: false, description: "FCR Temsilci/Kuyruk Puan Kartı'ndan ayrı olarak doğrudan kronik/sık arayan dış numaralara odaklanır; aynı dönemde defalarca arayan müşterileri risk seviyesi ve çözümsüzlük göstergesiyle öne çıkarır." },
       { field: "Cevaplanan / Cevapsız Dağılımı & Son Temsilci", type: "Çağrı Geçmişi Linkli", defaultVal: "Tek Tık İnceleme", required: false, description: "Numaraya tıklandığında o müşterinin tüm geçmiş çağrılarını ve transkriptlerini açar." }
     ],
     sections: [

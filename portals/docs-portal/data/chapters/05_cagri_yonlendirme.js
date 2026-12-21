@@ -137,7 +137,8 @@ export const CHAPTERS_CAGRI_YONLENDIRME = [
       { field: "Kampanya Adı & Çağrı Yanıtlandığında Hedef", type: "AI Asistan / ACD Kuyruk / Anons Oku & Kapat / Arama Akışı (IVR)", defaultVal: "AI Asistan", required: true, description: "AI Modu: Müşteri açtığında seçilen AI Temsilci kişiselleştirilmiş veriyle konuşur. Kuyruk Modu: Müsait temsilciye aktarır. Anons Oku & Kapat: Seçili sesli anonsu çalıp çağrıyı otomatik sonlandırır ve CDR'a işler. Arama Akışına Git: Seçili görsel IVR / çağrı akışını (AudioSocket) başlatır." },
       { field: "Eşzamanlı Kanal Sayısı (Concurrency)", type: "Integer (1–50)", defaultVal: "3", required: true, description: "Aynı anda kaç dış arama yapılacağını belirler. Lisans ve SIP Trunk kanal limitini aşmamalıdır." },
       { field: "Çıkış CallerID & Zaman Penceresi", type: "DID + Saat Aralığı", defaultVal: "09:30–18:30", required: true, description: "Müşterilerin gece veya mesai dışında aranmasını yasal olarak engelleyen çalışma saati penceresi." },
-      { field: "Tekrar Deneme (Retry) Politikası", type: "Deneme Sayısı + Bekleme (dk)", defaultVal: "2 deneme / 30 dk arayla", required: false, description: "Meşgul veya cevapsız kalan numaraları belirtilen dakika sonra otomatik tekrar arar." },
+      { field: "Kampanya Bazlı Gerçek Zamanlı Canlı Pano (Live Dashboard)", type: "Satır İkonu (Canlı Pano)", defaultVal: "Anlık Trafik & Hız", required: false, description: "Her kampanya satırındaki canlı pano ikonuna tıklandığında o kampanyanın anlık aktif çağrılarını, ulaşma/cevaplama/meşgul/cevapsız dağılımını, çağrı hızını (pacing) ve CDR senkronlu sonuç akışını gerçek zamanlı izlersiniz." },
+      { field: "Tekrar Deneme (Retry) Politikası & Detaylı Kampanya Raporu", type: "Deneme Sayısı + Bekleme (dk) + Rapor", defaultVal: "2 deneme / 30 dk arayla", required: false, description: "Meşgul veya cevapsız kalan numaraları belirtilen dakika sonra otomatik tekrar arar; tüm numara bazlı sonuçlar Kampanya & Geri Arama Raporu'na ve grafik görünümüne anlık aktarılır." },
       { field: "CSV / Excel Liste Yükleme", type: "phone, name, custom_data", defaultVal: "UTF-8 CSV", required: true, description: "Müşteriye özel sütunlar (örn. fatura_tutari, arac_plakasi) AI asistanın sistem bağlamına otomatik geçer." }
     ],
     sections: [
@@ -169,10 +170,10 @@ export const CHAPTERS_CAGRI_YONLENDIRME = [
     menuPath: "Çağrı & Yönlendirme → Randevu Takvimi",
     pbxRoute: "/?tab=takvim",
     permissions: ["calendar:read", "calendar:write", "calendar:delete"],
-    badge: "AI Otomatik Kayıt • Aylık/Haftalık • Durum Takibi",
+    badge: "AI Otomatik Kayıt • Tam CRUD • Çakışma Kontrolü • ICS & Excel",
     readMinutes: 6,
     summary:
-      "Sesli asistanların, WhatsApp botlarının ve temsilcilerin oluşturduğu tüm müşteri randevularını takvim ve liste görünümünde takip edip yönettiğiniz ekran.",
+      "Sesli asistanların, WhatsApp botlarının ve temsilcilerin oluşturduğu tüm müşteri randevularını tam CRUD yönetimi, çakışma kontrolü, tek tık arama ve ICS/Excel dışa aktarımıyla yönettiğiniz ekran.",
     screenshots: [
       {
         src: "/screenshots/29-calendar.jpg",
@@ -184,6 +185,7 @@ export const CHAPTERS_CAGRI_YONLENDIRME = [
       { field: "Müşteri Adı & Telefonu", type: "Metin + Telefon", defaultVal: "Zorunlu", required: true, description: "Randevu sahibinin kimliği; tek tıkla WebPhone ile aranabilir veya WhatsApp teyit mesajı gönderilebilir." },
       { field: "Randevu Tarih & Saati", type: "YYYY-MM-DD HH:MM", defaultVal: "Zorunlu", required: true, description: "AI Asistan canlı çağrıda çakışma kontrolü yaparak müsait saate doğrudan kayıt oluşturur." },
       { field: "Kaynak (AI / Temsilci / API)", type: "Otomatik Rozet", defaultVal: "Otomatik", required: false, description: "Randevunun telefon AI asistanından mı, WhatsApp'tan mı yoksa dış API'den mi geldiğini gösterir." },
+      { field: "Tam CRUD, Çakışma Kontrolü & ICS / Excel Dışa Aktarım", type: "Ekle / Düzenle / Sil + .ics & .xlsx", defaultVal: "Tenant İzoleli", required: false, description: "Yeni randevu ekleme, saat/durum güncelleme, aynı saat çakışma uyarısı, tek tıkla Web Telefon araması ve takvim uygulamaları (Outlook / Google / Apple Calendar) için .ics ile raporlama için Excel (.xlsx) dışa aktarımı sunar." },
       { field: "Durum", type: "Bekliyor / Onaylandı / Tamamlandı / İptal", defaultVal: "Onaylandı", required: false, description: "AI Randevu & Bilgi Bankası Raporu'nda dönüşüm oranı hesaplanır." }
     ],
     sections: [

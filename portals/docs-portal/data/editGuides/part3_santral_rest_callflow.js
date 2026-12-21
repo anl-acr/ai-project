@@ -108,7 +108,7 @@ export const EDIT_GUIDES_PART3 = {
         description: "Ses/video kodek sıralaması, sözleşmeli kanal kapasitesi ve arama yönü kısıtlamaları.",
         fields: [
           { name: "Kodek Sırası", type: "alaw, ulaw, g722, g729, opus, gsm, ilbc, h264, vp8", defaultVal: "alaw, ulaw", required: true, effect: "Türkiye'de tüm PSTN/GSM operatörleriyle sorunsuz ses için G.711 A-Law (alaw) ilk sırada olmalıdır." },
-          { name: "Maksimum Eş Zamanlı Çağrı & Giden/Gelen Arama Yönü", type: "Integer + Çift Yön / Sadece Gelen / Sadece Giden", defaultVal: "30 kanal / Çift Yön", required: false, effect: "Kanal tavanı dolduğunda yeni çağrılar Giden Arama Kuralındaki 2. yedek Trunk'a taşar." }
+          { name: "Eş Zamanlı Hat Kapasitesi (Rapor) & Sert Maksimum Çağrı Limiti", type: "channel_capacity + call_limit + Yön", defaultVal: "30 kanal / Çift Yön", required: false, effect: "Sözleşmeli hat kapasitesi Hat Kapasite Raporu yüzdesini besler; isteğe bağlı sert çağrı limiti dolduğunda ise yeni çağrılar Giden Arama Kuralındaki 2. yedek Trunk'a taşar." }
         ]
       },
       {
@@ -243,6 +243,16 @@ export const EDIT_GUIDES_PART3 = {
         fields: [
           { name: "Kampanya Adı, Çıkış Hattı (Trunk), Eşzamanlı Arama Limiti, Tekrar Deneme & Aralığı (dk)", type: "Concurrency + Retry + Delay", defaultVal: "3 kanal / 2 deneme / 30 dk", required: true, effect: "Lisans ve operatör kanal limitini aşmadan kontrollü hızda arama yapar." },
           { name: "Yanıtlandığında Hedef, Yasal Başlangıç–Bitiş Saati & Numara Listesi", type: "AI Temsilci / Kuyruk / Anons + CSV", defaultVal: "09:30–18:30", required: true, effect: "Müşteri açtığında seçilen AI asistana veya kuyruğa bağlar; pencere dışında otomatik bekler." }
+        ]
+      },
+      {
+        level: 3,
+        tabTitle: "Alt Pencere: Kampanya Gerçek Zamanlı Canlı Panosu (Live Dashboard)",
+        badge: "Dialer → Canlı Pano İkonu",
+        screenshot: { src: "/screenshots/tabs/deep/dialer-live-dashboard.jpg", caption: "Dış Arama (Dialer) → Kampanya Satırı Canlı Pano İkonu: Gerçek zamanlı çağrı trafiği, ulaşma/cevaplama oranları ve hız/retry kontrolü", routeHint: "Dış Arama (Dialer) → Kampanya Satırı → Canlı Pano İkonu" },
+        description: "Her kampanya satırındaki canlı pano ikonuna tıklandığında açılan ve o kampanyanın aktif dış arama trafiğini, CDR senkronlu sonuç dağılımını ve kanal hızını anlık gösteren izleme penceresidir.",
+        fields: [
+          { name: "Canlı İlerleme, Aktif Kanal, Cevaplanan / Meşgul / Cevapsız & Hız Kontrolü", type: "Gerçek Zamanlı KPI + Pacing", defaultVal: "Anlık CDR Senkron", required: false, effect: "Kampanya devam ederken ulaşma yüzdesini, konuşma sürelerini ve kalan numara kuyruğunu canlı takip edip hız/duraklatma müdahalesi yapmanızı sağlar." }
         ]
       },
       {

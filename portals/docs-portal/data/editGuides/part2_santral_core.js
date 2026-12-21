@@ -134,7 +134,8 @@ export const EDIT_GUIDES_PART2 = {
           { name: "Ses Kayıt Modu", type: "Yapay Zeka (AI) / Standart / Kapalı", defaultVal: "Standart", required: false, effect: "AI: Çift kanal RX/TX kayıt + otomatik transkript, duygu ve QA puanlama. Standart: WAV kayıt. Kapalı: Kayıt yok." },
           { name: "Sesli Posta (Voicemail *97)", type: "Aktif + 4 Rakam PIN + Karşılama Anonsu + E-Posta WAV", defaultVal: "Kapalı", required: false, effect: "Bırakılan sesli mesajları *97'den veya Çağrı Paneli'nden dinleme ve e-postaya otomatik WAV gönderme." },
           { name: "Ortak Masa Telefonu (Hot-Desking *75 / *76)", type: "Aktif + PIN + Gece Yarısı Otomatik Çıkış", defaultVal: "auto_logout_midnight: true", required: false, effect: "Vardiyalı çalışanların boş masadaki IP telefona PIN ile giriş yapmasını ve gece 00:00'da masanın otomatik boşalmasını sağlar." },
-          { name: "Patron-Sekreter (*74)", type: "Atanan Sekreter Dahilileri + VIP Doğrudan Erişim Listesi", defaultVal: "Kapalı", required: false, effect: "Patrona gelen aramaları önce sekretere düşürür; sadece VIP listedeki dahili/GSM numaraları doğrudan patronu çaldırır." }
+          { name: "Patron-Sekreter (*74) & Aramalı VIP Seçici", type: "Atanan Sekreter Dahilileri + Canlı Aramalı VIP Combobox", defaultVal: "Kapalı", required: false, effect: "Patrona gelen aramaları önce sekretere düşürür; VIP kutusuna isim veya numara yazıldığında sistem kullanıcıları ile kurumsal rehber anlık aranır, kayıtlı değilse manuel numara doğrudan eklenebilir." },
+          { name: "Akıllı Mobil Aktarım (AI GSM) & Yönetici AI Sekreter (*90)", type: "Özellikler Sekmesine Taşındı", defaultVal: "Opsiyonel", required: false, effect: "Daha önce Profil & Yönlendirme altında yer alan Akıllı Mobil Aktarım (AI GSM) ve Yönetici AI Sekreter (Giden Arama & Bağlama) kartları artık Özellikler sekmesinde merkezi olarak yönetilir." }
         ]
       },
       {
@@ -425,7 +426,7 @@ export const EDIT_GUIDES_PART2 = {
         fields: [
           { name: "Genel & Birincil/Yedek Dış Hatlar (Failover)", type: "Sıralı Trunk Listesi", defaultVal: "1. Trunk → 2. Trunk", required: true, effect: "Birincil operatör dolu/erişilemezse çağrı otomatik yedek Trunk'tan çıkar." },
           { name: "Arama Düzeni, Strip/Prepend & Görünür Numara (CallerID Override)", type: "Örn. 05. → Strip 1, Prepend 90", defaultVal: "TR Standardı", required: true, effect: "Numarayı operatörün beklediği E.164 formatına çevirir ve çıkış CallerID'sini zorlar." },
-          { name: "Giden Arama Parolası (PIN) & Başlangıç–Bitiş Saati", type: "4–6 Hane PIN + Saat Aralığı", defaultVal: "Opsiyonel", required: false, effect: "Mesai dışında veya uluslararası aramalarda çıkış öncesi sesli PIN ister." }
+          { name: "Giden Arama Parolası (PIN), Başlangıç–Bitiş Saati & CallerID Eşleşme Kutusu", type: "4–6 Hane PIN + Alt Bölümde CallerID/Format Bloğu", defaultVal: "Opsiyonel", required: false, effect: "Mesai dışında veya uluslararası aramalarda çıkış öncesi sesli PIN ister; CallerID eşleştirme ve numara formatı kutusu modalın en altında sadeleştirilmiş düzende yer alır." }
         ]
       }
     ]
@@ -440,6 +441,7 @@ export const EDIT_GUIDES_PART2 = {
         fields: [
           { name: "DID Modeli & Arayan Numara (CID) Filtresi", type: "Tam DID / Wildcard", defaultVal: "908503607390", required: true, effect: "Asterisk REAL_DID çıkarıcı ile operatörün gönderdiği gerçek DID'yi yakalar." },
           { name: "Varsayılan Hedef Türü & Hedef Seçimi", type: "Seçiniz (Boş) / CallFlow / ACD Kuyruk / Çalma Grubu / Acil Durum / Dahili / SIP Trunk", defaultVal: "Seçiniz (Opsiyonel)", required: false, effect: "Hedef seçmeden ('Seçiniz') sadece DID numara tanımıyla kural kaydedilebilir; hedef atanırsa gelen çağrı anında ilgili hedefe yönlendirilir." },
+          { name: "Zaman Koşulu — Gün Bazlı Özel Çalışma Saatleri", type: "Her Gün İçin Bağımsız Başlangıç–Bitiş", defaultVal: "Örn. Hafta İçi 09:00–18:00, Cmt 09:00–14:00", required: false, effect: "Özel Saat açıldığında her gün (Pzt–Paz) için ayrı açılış/kapanış saati girilebilir; canlı simülatör akordeonu sadeleştirilmek üzere kaldırılmıştır." },
           { name: "Zil Sesi Profili (Distinctive Ring / Alert-Info)", type: "Varsayılan / İç / Dış / VIP / Kuyruk / Acil", defaultVal: "Varsayılan (Otomatik)", required: false, effect: "Bu DID hattına gelen çağrıların fiziksel IP telefonlarda ve WebPhone/Runa'da özel bir zil sesiyle çalmasını sağlar." }
         ]
       }

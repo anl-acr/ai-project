@@ -394,8 +394,9 @@ export const EDIT_GUIDES_PART1 = {
         tabTitle: "Profil Sekmesi 11/11: Canlı İzleme Paneli (Kişisel Wallboard Tercihleri)",
         badge: "Profil Ayarları 11/11",
         screenshot: { src: "/screenshots/tabs/profile/11-canli-izleme.jpg", caption: "Temsilci Profil Ayarları → Sekme 11: Kişisel Canlı İzleme Paneli (Wallboard) Görünüm ve Yenileme Tercihleri", routeHint: "Avatar → Profil Ayarları → Canlı İzleme Paneli" },
-        description: "Kullanıcının Canlı İzleme Paneli (Wallboard) ekranındaki kart yoğunluğu, durum/mola renkleri, sütun sıralaması, Transfer Ettiği / Transferden Aldığı alan görünürlüğü ve alarm eşiklerini yönetir.",
+        description: "Kullanıcının Canlı İzleme Paneli (Wallboard) ekranındaki kart yoğunluğu, durum/mola renkleri, sütun sıralaması, Servis Seviyesi (SL) hedef saniyesi (5–300 sn), Transfer Ettiği / Transferden Aldığı alan görünürlüğü ve alarm eşiklerini yönetir.",
         fields: [
+          { name: "Üst KPI Sayaç Kartları & Özelleştirilebilir Servis Seviyesi (SL 5–300 sn)", type: "Sürükle-Bırak Kartlar + SL Saniye Seçici", defaultVal: "SL 20 sn (5–300 sn)", required: false, effect: "Servis Seviyesi kartı açıldığında SL hesaplamasında baz alınacak hedef saniye (5 ile 300 sn arası) doğrudan buradan seçilir; Wallboard ve backend hesaplaması seçilen SL hedefine göre anlık güncellenir." },
           { name: "Wallboard Kart Yoğunluğu, Gösterilecek Bilgiler (Transfer Ettiği / Transferden Aldığı Dahil) & Sütun Sıralaması", type: "Kişisel Wallboard Ayarı", defaultVal: "Otomatik", required: false, effect: "Süpervizörlerin ve TV ekranlarının kendilerine özel alanlarla (Gelen/Giden/Cevapsız, Transfer Ettiği, Transferden Aldığı, Toplam, Login/Mesai, Mola türleri) sadeleştirilmiş canlı izleme düzeniyle açılmasını sağlar." }
         ]
       }
@@ -553,6 +554,15 @@ export const EDIT_GUIDES_PART1 = {
           { name: "Temsilci Adı, Görev/Unvan & Canlı Aktarım Hedefi (Dahili/Kuyruk)", type: "Metin + Hedef No", defaultVal: "Aktif", required: true, effect: "Asistan müşteri talebi veya kriz durumunda çağrıyı doğrudan bu dahili/kuyruğa aktarır." },
           { name: "Hazır Karakter Şablonları (Tek Tıkla Uygula)", type: "Satış / Teknik Destek / Sekreterya-Randevu / Finans-Tahsilat", defaultVal: "4 Hazır Şablon", required: false, effect: "Sektöre göre optimize edilmiş profesyonel Türkçe sistem talimatını tek tıkla doldurur." },
           { name: "Çağrı Karşılama Cümlesi, Veda Cümlesi & Sistem Talimatı", type: "Çok Satırlı Metin", defaultVal: "Zorunlu", required: true, effect: "İlk söylenen karşılama cümlesini ve tüm görüşme kurallarını belirler." }
+        ]
+      },
+      {
+        tabTitle: "Sekme 1b: Avatar & Görünüm (52 Hazır AI Bot / Karakter Avatarı & Özel Fotoğraf Yükleme)",
+        badge: "AI Düzenle • Avatar",
+        screenshot: { src: "/screenshots/tabs/ai-agents/01b-avatar-gorunum.jpg", caption: "AI Temsilcisi → Avatar & Görünüm — 52 hazır avatar (12 Yapay Zeka & Robot dahil) ve bilgisayardan özel fotoğraf yükleme", routeHint: "AI Temsilcileri → Düzenle → Avatar & Görünüm" },
+        description: "Yapay zeka temsilcisinin CDR, raporlar, canlı izleme ve senaryo kartlarında görünecek görsel kimliğini seçmenizi sağlar.",
+        fields: [
+          { name: "Hazır Avatar Koleksiyonu (52 Seçenek) & Özel Fotoğraf Yükle", type: "Yapay Zeka & Robot (12) • Sinema • Klasik • Çizim + Dosya Yükle", defaultVal: "Otomatik Bot Avatarı", required: false, effect: "Seçilen avatar veya yüklenen kurumsal fotoğraf tüm AI raporlarında, canlı panolarda ve temsilci listesinde anında görünür." }
         ]
       },
       {

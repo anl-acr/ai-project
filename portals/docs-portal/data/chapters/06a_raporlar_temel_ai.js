@@ -109,7 +109,8 @@ export const CHAPTERS_RAPORLAR_A = [
       { field: "Arama Akışı (Kronoloji, Görsel Şema & Kuyruk Serüveni)", type: "3 Alt Sekme + Excel/Kopyala", defaultVal: "Tam Yükseklik", required: false, description: "Kronoloji Listesi çağrının tüm adımlarını saniye saniye 'Tarih | İşlem | Bilgi' tablosunda verir; Görsel Akış Şeması geçmiş IVR yolculuğunu tam yükseklik kanvasta canlandırır; Kuyruk Serüveni ise giriş sırasını, denenen her temsilciyi, açmayanları (RONA), bekleme ve hold adımlarını listeler." },
       { field: "Teknik İz — 2 Katmanlı Otomatik Sorun Tespit Sistemi", type: "Katman 1: 40+ Anlık Kural • Katman 2: Önbellekli AI Derin Analiz", defaultVal: "cdr_technical_trace:access", required: false, description: "Teknik log okumayı bilmeyen destek ekipleri için geliştirilmiştir. Katman 1 (maliyetsiz/anlık) SIP kodlarını, Q.850 sebeplerini, NAT/ACK eksiklerini, Asterisk/PJSIP/ACL/MOH hatalarını ve RTP paket kaybını analiz edip sorumlu tarafı (Operatör, Ağ/Firewall, Temsilci Cihazı, Santral) ve çözüm önerisini anında gösterir. Katman 2 ('AI ile Derin Analiz Et') tek tıkla tüm SIP + Core logunu yapay zekâya yorumlatır, kök nedeni, çözüm adımlarını ve müşteri/ticket cevap taslağını üretip veritabanında önbellekler." },
       { field: "Teknik İz — Sürekli SIP (RTP Hariç), Asterisk Core Log & Tek Tık Destek Paketi (.zip)", type: "Gzip Arşiv • .pcap • .log • .zip", defaultVal: "Yılda ~1–2 GB", required: false, description: "Her çağrının yalnızca SIP sinyalizasyon paketleri (INVITE, 100/183/200 OK, ACK, BYE — RTP hariç) sabit 5 sütunlu IP hizalamasıyla ve gerçek 'asterisk -rvvvv' konsol çıktısı mor/camgöbeği/amber sözdizimi renklendirmesiyle kalıcı arşivlenir. Tek tıkla Wireshark/sngrep uyumlu '.pcap' indirilebilir veya üst çubuktaki 'Destek Paketi (.zip)' butonuyla otomatik sorun analizi + Asterisk Core logu + SIP .pcap + parolaları maskelenmiş NAT/Trunk özeti tek KVKK-uyumlu arşiv halinde operatör/destek ekiplerine iletilebilir." },
-      { field: "Çağrı Bacakları, Masa Telefonu Transferi & Birleşik CDR", type: "Kör & Ön Görüşmeli Transfer • Çoklu Ses Bölümü", defaultVal: "Otomatik Birleştirme", required: false, description: "WebPhone, Runa veya fiziksel masa telefonundan yapılan kör (Blind) ve ön görüşmeli (Attended) transferler ile AI → Temsilci/GSM aktarımları tek satırda birleşik süreyle tutulur; detay ekranında tüm ses kayıt bölümleri ayrı ayrı dinlenip indirilebilir." }
+      { field: "KVKK Ses Kaydı Erişim Onayı & Denetim Raporu", type: "Zorunlu Onay Penceresi", defaultVal: "Tüm Oynatıcılarda Aktif", required: false, description: "CDR Detay penceresindeki herhangi bir ses kaydı (Birleşik, RX, TX veya bölüm) dinlenmeden veya indirilmeden önce KVKK onay penceresi açılır. Onay verildiğinde kullanıcı, tarih/saat, IP, çağrı bilgisi ve isteğe bağlı gerekçe otomatik olarak 'Ses Kaydı Erişim & Dinleme Raporu'na işlenir." },
+      { field: "Çağrı Bacakları, Masa Telefonu Transferi & Birleşik CDR", type: "Kör & Ön Görüşmeli Transfer • Çoklu Ses Bölümü", defaultVal: "Otomatik Birleştirme", required: false, description: "WebPhone, Runa veya fiziksel masa telefonundan yapılan kör (Blind) ve ön görüşmeli (Attended) transferler ile AI → Temsilci/GSM aktarımları tek satırda birleşik süreyle tutulur; detay ekranında tüm ses kayıt bölümleri ayrı ayrı dinlenip indirilebilir. IVR anonsunda kapatılan çağrılar yanlışlıkla AI temsilci yerine gerçek IVR aşamasıyla raporlanır." }
     ],
     sections: [
       {
@@ -146,9 +147,11 @@ export const CHAPTERS_RAPORLAR_A = [
     summary:
       "Kaydedilen tüm görüşmeleri sade tablodaki Dinle butonuyla açılan Stüdyo Dalga Popup Oynatıcısında gerçek WAV dalga formu üzerinden dinleyebilir, AI/Temsilci bölümleri arasında geçiş yapabilir, 2x hızlandırabilir veya tek tıkla WAV olarak indirebilirsiniz.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-ses-kayitlari.jpg", caption: "Ses Kayıtları Arşivi — Geniş Stüdyo Dalga Popup Oynatıcısı (240 gerçek akustik iğne, zaman cetveli, çok bölümlü geçiş, ±10 sn, hız ve WAV indirme ikonu)", routeHint: "Çağrı Raporları & Analiz → Ses Kayıtları" }
+      { src: "/screenshots/reports/rapor-ses-kayitlari.jpg", caption: "Ses Kayıtları Arşivi — Geniş Stüdyo Dalga Popup Oynatıcısı (240 gerçek akustik iğne, zaman cetveli, çok bölümlü geçiş, ±10 sn, hız ve WAV indirme ikonu)", routeHint: "Çağrı Raporları & Analiz → Ses Kayıtları" },
+      { src: "/screenshots/reports/rapor-kvkk-ses-onay-modal.jpg", caption: "KVKK Ses Kaydı Dinleme / İndirme Onay Penceresi — Oynatma veya indirme öncesi zorunlu onay, hızlı gerekçe seçimi ve denetim kaydı uyarısı", routeHint: "Ses Kayıtları / CDR → Dinle veya İndir" }
     ],
     fieldTable: [
+      { field: "KVKK Ses Kaydı Dinleme & İndirme Onay Penceresi", type: "Zorunlu Denetim Onayı + Opsiyonel Gerekçe", defaultVal: "Onaysız Oynatılamaz", required: false, description: "Ses Kayıtları veya CDR ekranında 'Dinle' ya da 'İndir' butonuna tıklandığında önce KVKK onay penceresi açılır. Vazgeçilirse kayıt çalmaz/inmez; onaylanırsa kullanıcı, tarih/saat, IP ve çağrı bilgisi 'Ses Kaydı Erişim & Dinleme Raporu'na kaydedilerek oynatma başlar." },
       { field: "Sade Tablo 'Dinle' Butonu & Stüdyo Dalga Popup Oynatıcısı", type: "Merkezi Popup Modal (Light/Dark + Dinamik Tema)", defaultVal: "240 Gerçek Akustik İğne", required: false, description: "Ses Kaydı sütununda yalnızca kompakt 'Dinle' butonu (çok bölümlü çağrılarda bölüm sayısı rozetiyle) görünür. Tıklandığında açılan geniş popup içinde Web Audio API (decodeAudioData) ile gerçek WAV kaydından çıkarılan 240 hassas ses iğnesi, üst zaman cetveli ve fare üzerinde gezerken çıkan manyetik saniye balonu sunulur." },
       { field: "Çok Bölümlü Kayıt Seçici (Tüm Kayıt / AI / Canlı Temsilci)", type: "Tek Satır Segmented Kontrol + Süre Rozetleri", defaultVal: "Anlık Önbellekli Geçiş", required: false, description: "AI asistanla başlayıp canlı temsilciye veya harici GSM'e aktarılan görüşmelerde 'Tüm Kayıt', 'AI • Destek Temsilcisi' ve 'Temsilci • 0538...' sekmeleri arasında tek tıkla geçiş yaparak her bölümü ayrı ayrı dinleyip indirebilirsiniz." },
       { field: "Oynatma Kontrolleri & Klavye Kısayolları", type: "±10 sn • 1x / 1.5x / 2x • Ses Düzeyi • İndirme İkonu", defaultVal: "Boşluk / ← → / ESC", required: false, description: "Uzun görüşmeleri 1.5x–2x hızda tarayabilir, Boşluk tuşuyla duraklatıp devam ettirebilir, yön tuşlarıyla ±5 sn veya butonlarla ±10 sn atlayabilir, sağ alttaki indirme ikonuyla yetkili WAV dosyasını kaydedebilirsiniz." },
@@ -171,8 +174,49 @@ export const CHAPTERS_RAPORLAR_A = [
     troubleshooting: [
       { problem: "Bazı çağrılarda ses kaydı ikonu pasif görünüyor", cause: "İlgili kullanıcının Ses Kayıt Modu 'Kapalı' veya çağrı cevaplanmadan kapandı.", solution: "Kullanıcılar → Düzenle → Özellikler sekmesinden Ses Kayıt Modunu 'Standart' veya 'Yapay Zeka (AI)' yapın." }
     ],
-    relatedPages: ["rapor-cagri-transkripti", "bakim-yedekleme-ve-kayit-saklama", "rapor-cdr"],
+    relatedPages: ["rapor-ses-kaydi-erisim", "rapor-cagri-transkripti", "bakim-yedekleme-ve-kayit-saklama", "rapor-cdr"],
     relatedApis: ["GET /api/v1/recordings/{call_id}"]
+  },
+  {
+    id: "rapor-ses-kaydi-erisim",
+    number: "36b",
+    groupId: "raporlar",
+    category: "Çağrı Raporları & Analiz",
+    title: "Ses Kaydı Erişim & Dinleme Raporu (KVKK Denetim Dökümü)",
+    shortTitle: "Ses Kaydı Erişim & Dinleme",
+    menuPath: "Raporlar & Analiz → Santral Raporları → Ses Kaydı Erişim & Dinleme",
+    pbxRoute: "/?tab=raporlar-ses-kaydi-erisim-dinleme",
+    permissions: ["reports_recording_access:access"],
+    badge: "Santral Raporu • Starter+ • KVKK Onay İzi • Dinleme & İndirme",
+    readMinutes: 6,
+    summary:
+      "6698 sayılı KVKK ve iç denetim uyumluluğu kapsamında hangi kullanıcının, ne zaman, hangi IP adresinden, hangi çağrının ses kaydını onaylayarak dinlediğini veya WAV olarak indirdiğini raporlar.",
+    screenshots: [
+      { src: "/screenshots/reports/rapor-ses-kaydi-erisim.jpg", caption: "Ses Kaydı Erişim & Dinleme Raporu — Toplam erişim KPI kartları, işlem rozetleri (Dinledi/İndirdi), KVKK onay durumu, gerekçe ve IP adresi tablosu", routeHint: "Raporlar & Analiz → Santral Raporları → Ses Kaydı Erişim & Dinleme" },
+      { src: "/screenshots/reports/charts/rapor-ses-kaydi-erisim-grafik.jpg", caption: "Ses Kaydı Erişim & Dinleme Raporu — Grafik Görünümü (Dinleme vs. İndirme dağılımı, en çok erişen kullanıcılar ve günlük erişim trendi)", routeHint: "Raporlar & Analiz → Santral Raporları → Ses Kaydı Erişim & Dinleme → Grafik Görünümü" }
+    ],
+    fieldTable: [
+      { field: "4 Özet KPI Kartı", type: "Toplam Erişim / Dinleme / İndirme / Kullanıcı", defaultVal: "Tarih & Saat Filtreli", required: false, description: "Seçilen tarih aralığında toplam onaylı ses kaydı erişimi, dinleme adedi, WAV indirme adedi ve erişim yapan tekil kullanıcı sayısını anlık özetler." },
+      { field: "Erişim Kayıtları Sekmesi", type: "Kronolojik KVKK Denetim Tablosu", defaultVal: "Tümü / Dinleme / İndirme", required: false, description: "Her satırda Tarih/Saat, Kullanıcı (Ad + Dahili), İşlem (Dinledi / İndirdi), Arayan Numara, Görüşen, Çağrı ID & Segment, Kaynak Ekran (CDR / Ses Kayıtları), KVKK Onay Rozeti, Erişim Gerekçesi ve İstemci IP adresini gösterir." },
+      { field: "Kullanıcı Bazlı Özet Sekmesi & 2 Sekmeli Excel", type: "Kullanıcı Karnesi + .xlsx", defaultVal: "Otomatik Gruplama", required: false, description: "Hangi kullanıcının kaç kez dinleme/indirme yaptığını, kaç farklı çağrıya eriştiğini ve son erişim IP/zamanını tek tabloda toplar; Excel dışa aktarımında hem Erişim Kayıtları hem Kullanıcı Özeti ayrı sayfalar halinde üretilir." },
+      { field: "Grafik Görünümü (3 SVG Grafik)", type: "Dağılım + Sıralama + Günlük Trend", defaultVal: "Sağ Üst Grafik Butonu", required: false, description: "Dinleme vs. İndirme oranını, ses kayıtlarına en sık erişen kullanıcı sıralamasını ve gün bazlı erişim trendini görselleştirir." }
+    ],
+    sections: [
+      {
+        heading: "1. KVKK & Bilgi Güvenliği Denetim Akışı",
+        body: "Ses Kayıtları veya CDR Raporu üzerinden bir çağrının ses kaydı açılmak ya da indirilmek istendiğinde kullanıcıya zorunlu onay penceresi gösterilir. Onay verilmeden ses oynatılmaz; onay verildiğinde işlem saniyesinde bu rapora ve Olay Günlükleri'ne işlenir.",
+        steps: [
+          "Raporlar & Analiz → Santral Raporları → Ses Kaydı Erişim & Dinleme ekranını açın.",
+          "Üstteki hızlı filtre butonlarından Tümü / Dinleme / İndirme seçin veya Detaylı Filtreleme penceresinden tarih/saat aralığını belirleyin.",
+          "Kullanıcı bazlı yoğunluğu görmek için 'Kullanıcı Bazlı Özet' sekmesine veya 'Grafik Görünümü'ne geçin; denetim dosyası için sağ üstten Excel (.xlsx) indirin."
+        ]
+      }
+    ],
+    troubleshooting: [
+      { problem: "Rapor sol menüde görünmüyor", cause: "İlgili rolün 'Ses Kaydı Erişim & Dinleme Raporu' (reports_recording_access:access) yetkisi kapalı olabilir.", solution: "Sistem Ayarları → Roller ekranından ilgili role 'Ses Kaydı Erişim & Dinleme Raporu' erişim iznini verin." }
+    ],
+    relatedPages: ["rapor-ses-kayitlari", "rapor-cdr", "olay-gunlukleri", "roller-kvkk-ve-ldap"],
+    relatedApis: ["GET /api/reports/enterprise/recording-access", "POST /api/audit/activity"]
   },
   {
     id: "rapor-cagri-transkripti",
@@ -309,7 +353,7 @@ export const CHAPTERS_RAPORLAR_A = [
       { src: "/screenshots/reports/charts/rapor-kalite-degerlendirmeleri-grafik.jpg", caption: "Kalite Değerlendirmeleri — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Kalite Değerlendirmeleri → Grafik Görünümü" }
     ],
     fieldTable: [
-      { field: "Genel & Temsilci Bazlı QA Ortalaması", type: "0–100 Puan", defaultVal: "Ağırlıklı Kriter", required: false, description: "Her temsilcinin selamlama, KVKK, doğru bilgilendirme ve kapanış standartlarına uyumunu objektif puanlar." },
+      { field: "Kanıta Dayalı Gerçek QA Puanlama (Boş Çağrı Koruması)", type: "0–100 Puan • Katı Uygunluk Denetimi", defaultVal: "Yetersiz Transkript = Puanlanmaz", required: false, description: "Her temsilcinin selamlama, KVKK, doğru bilgilendirme ve kapanış standartlarına uyumunu yalnızca gerçek konuşma transkriptine dayanarak objektif puanlar. Sessiz/boşlukta bekleyen veya yeterli konuşma içermeyen test çağrılarına yapay 90/100 gibi varsayılan puanlar kesinlikle üretilmez." },
       { field: "Kriter Bazlı Geçti / Kaldı Detayı", type: "Soru Seti Matrisi", defaultVal: "Sistem Ayarları → QA", required: false, description: "Ekibin en çok hangi kuralda (örn. KVKK aydınlatması veya çapraz satış) puan kaybettiğini gösterir." },
       { field: "AI Koçluk & Gelişim Notu", type: "Otomatik Öneri", defaultVal: "Çağrı Bazlı", required: false, description: "Takım liderinin birebir geri bildirim toplantılarında doğrudan kullanabileceği somut öneriler üretir." }
     ],
@@ -541,7 +585,7 @@ export const CHAPTERS_RAPORLAR_A = [
       { src: "/screenshots/reports/rapor-kelime-bulutu.jpg", caption: "Kelime Bulutu & Trendler — En sık geçen müşteri ifadeleri ve tek tıkla ilgili çağrıları süzme", routeHint: "Çağrı Raporları & Analiz → Kelime Bulutu & Trendler" }
     ],
     fieldTable: [
-      { field: "Etkileşimli Kelime Bulutu", type: "Frekans Boyutlu Etiketler", defaultVal: "Türkçe Stop-Word Temizli", required: false, description: "Büyük puntolu kelimeler müşterilerin o dönemde en çok gündeme getirdiği konuları gösterir." },
+      { field: "Gerçek Transkript Tabanlı Etkileşimli Kelime Bulutu", type: "Frekans Boyutlu Etiketler (GET /api/reports/wordcloud)", defaultVal: "Türkçe Stop-Word Temizli • Demo Veri Yok", required: false, description: "Tamamen veritabanındaki gerçek çağrı transkriptlerinden hesaplanır (demo/sabit örnek kelime göstermez). Büyük puntolu kelimeler müşterilerin seçili dönemde gerçekten en çok gündeme getirdiği konuları gösterir." },
       { field: "Tıkla-Filtrele (Drill-Down)", type: "Anlık Çağrı Listesi", defaultVal: "Tek Tık", required: false, description: "Herhangi bir kelimeye tıkladığınızda yalnızca o kelimenin geçtiği çağrıları ve dökümleri aşağıda listeler." }
     ],
     sections: [
@@ -579,7 +623,7 @@ export const CHAPTERS_RAPORLAR_A = [
       { src: "/screenshots/reports/charts/rapor-fcr-grafik.jpg", caption: "İlk Aramada Çözüm (FCR) — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → İlk Aramada Çözüm (FCR) → Grafik Görünümü" }
     ],
     fieldTable: [
-      { field: "FCR Oranı (%) Formülü", type: "(İlk Aramada Çözülen / Toplam Tekil Müşteri) × 100", defaultVal: "Hedef > %80", required: false, description: "Yüksek FCR hem müşteri memnuniyetini artırır hem tekrar eden gereksiz çağrı maliyetini düşürür." },
+      { field: "Temsilci & Kuyruk FCR Puan Kartı (Scorecard)", type: "(İlk Aramada Çözülen / Toplam Tekil Müşteri) × 100", defaultVal: "Hedef > %80 • Temsilci & Kuyruk Karnesi", required: false, description: "Tekrar Eden Arayanlar raporundan ayrışarak doğrudan temsilci ve kuyruk bazlı İlk Aramada Çözüm puan kartı sunar; yüksek FCR hem müşteri memnuniyetini artırır hem gereksiz tekrar çağrı maliyetini düşürür." },
       { field: "Tekrar Arama Zaman Penceresi", type: "24 Saat / 48 Saat / 72 Saat / 7 Gün", defaultVal: "48 Saat", required: false, description: "Sektörünüze göre (örn. teknik destek 72 saat, kargo 24 saat) pencereyi özelleştirir." }
     ],
     sections: [
@@ -767,7 +811,7 @@ export const CHAPTERS_RAPORLAR_A = [
       { src: "/screenshots/reports/charts/rapor-hat-kapasite-grafik.jpg", caption: "Hat Kapasite Raporu — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → Hat Kapasite Raporu → Grafik Görünümü" }
     ],
     fieldTable: [
-      { field: "Maksimum Eşzamanlı Kanal (Peak) & Tanımlı Kapasite", type: "Kanal Adedi & %", defaultVal: "Trunk Bazlı", required: false, description: "30 kanallı bir SIP Trunk'ta zirve 28'e ulaştıysa yeni kanal paketi veya yedek Trunk gereksinimini erken bildirir." },
+      { field: "Maksimum Eşzamanlı Kanal (Peak) & Tanımlı Hat Kapasitesi", type: "Kanal Adedi & % (channel_capacity)", defaultVal: "Dış Hat Kapasitesinden Okunur", required: false, description: "Dış Hat Tanımı ekranında belirlenen sözleşmeli kanal kapasitesini (sert çağrı limitinden bağımsız olarak) baz alır ve eşzamanlı kanal zirvesini gerçek doluluk yüzdesiyle raporlar." },
       { field: "Kanal Doluluk Tarih/Saat Damgası", type: "Zirve Anı", defaultVal: "Saniye Bazlı", required: false, description: "En yüksek eşzamanlı çağrının tam hangi gün ve saatte yaşandığını gösterir." }
     ],
     sections: [
@@ -805,7 +849,7 @@ export const CHAPTERS_RAPORLAR_A = [
       { src: "/screenshots/reports/charts/rapor-did-grafik.jpg", caption: "DID Raporu — Grafik Görünümü (Sağ üstteki Grafik butonuyla açılan dağılım, trend ve karşılaştırma grafikleri)", routeHint: "Çağrı Raporları & Analiz → DID Raporu → Grafik Görünümü" }
     ],
     fieldTable: [
-      { field: "Aranan DID Numarası & Kural Açıklaması", type: "E.164 / 0850 / Coğrafi", defaultVal: "Gelen Kural Eşleşmeli", required: false, description: "Farklı şubeler, markalar veya reklam kampanyaları için ayrılan numaraları ayrı satırlarda ölçer." },
+      { field: "Aranan DID Numarası & Uçtan Uca DID Koruması", type: "E.164 / 0850 / Coğrafi", defaultVal: "IVR/Kuyruk/Abone Dahil Korunur", required: false, description: "Farklı şubeler, markalar veya reklam kampanyaları için ayrılan numaraları ayrı satırlarda ölçer; çağrı IVR tuşlamasından geçip aboneye veya kuyruğa aktarılsa ve cevapsız kalsa dahi ilk aranan DID numarası korunarak doğru hatta sayılır." },
       { field: "Gelen / Cevaplanan / Cevapsız / Cevaplama % / Ort. Süre", type: "KPI Satırı", defaultVal: "Excel Dışa Aktar", required: false, description: "Hangi reklam kanalının veya şube hattının en çok arama ürettiğini kanıtlar." }
     ],
     sections: [

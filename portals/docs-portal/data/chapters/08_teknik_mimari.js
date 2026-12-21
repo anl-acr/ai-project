@@ -479,6 +479,13 @@ PM2_HOME=/root/.pm2 pm2 logs aida-backend --lines 50 | grep -E "AudioSocket|TOOL
         description: "Sıkı kurumsal güvenlik duvarları veya çift CGNAT arkasındaki mobil/tarayıcı kullanıcılarında UDP doğrudan erişemediğinde ses paketlerini şifreli röle üzerinden aktararak tek yönlü sesi tamamen önler."
       },
       {
+        field: "Merkezi Tünel SIP & Çağrı Loglayıcı (WSS + SIP Edge)",
+        type: "Ladder Diyagram • JSONL Arşiv • PCAP",
+        defaultVal: "Hub Panelinde Canlı & Arşivli",
+        required: false,
+        description: "Merkez Hub üzerinden geçen tüm WSS ve Kamailio SIP Edge sinyal paketlerini müşteri (alt alan adı) bazlı izole günlük JSONL arşivlerinde tutar; Hub arayüzünde canlı SIP akış (ladder) diyagramı ve tek tık Wireshark/sngrep uyumlu .PCAP dışa aktarımı sunar."
+      },
+      {
         field: "Multi-Tenant Telemetri & Web-SSH",
         type: "Heartbeat + İzinli Terminal",
         defaultVal: "POST /api/v1/telemetry/heartbeat",

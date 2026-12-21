@@ -277,10 +277,16 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
         src: "/screenshots/45-event-logs.jpg",
         caption: "Olay Günlükleri — Seviye/kaynak filtreleri, kullanıcı aksiyonları, gerçek IP adresi ve detay inceleme",
         routeHint: "Yönetim & Ayarlar → Olay Günlükleri"
+      },
+      {
+        src: "/screenshots/tabs/deep/event-log-detail-modal.jpg",
+        caption: "Olay Günlüğü Detay Penceresi — Uygulanan rapor filtreleri, Excel/CSV dışa aktarım özeti, ses kaydı dinleme bilgisi ve maskeli önce → sonra ayar farkları",
+        routeHint: "Yönetim & Ayarlar → Olay Günlükleri → Detay"
       }
     ],
     fieldTable: [
       { field: "Kaynak & Seviye Filtresi", type: "INFO / WARNING / ERROR / SECURITY / AUDIT", defaultVal: "Tümü", required: false, description: "Yalnızca hata (PROCESS_ERROR) veya güvenlik olaylarını anında süzmenizi sağlar." },
+      { field: "Zenginleştirilmiş Detay Modalı (Filtre, Export, Ses Erişimi & Önce → Sonra Diff)", type: "Yapılandırılmış Denetim Kartları", defaultVal: "Otomatik Yakalama", required: false, description: "Herhangi bir satırda 'Detay' butonuna tıklandığında: raporlarda uygulanan tüm filtreler (tarih, kuyruk, dahili, arama metni), dışa aktarılan Excel/CSV dosya adı ve satır sayısı, dinlenen/indirilen ses kaydı bilgisi ve yapılan konfigürasyon değişikliklerinin şifre/anahtarları maskelenmiş 'Önceki Değer → Yeni Değer' fark tablosu gösterilir." },
       { field: "Aktör & İstemci IP Adresi", type: "Kullanıcı + X-Forwarded-For IP", defaultVal: "Otomatik Middleware", required: false, description: "audit_client_ip_middleware sayesinde her değişikliğin hangi kullanıcı ve hangi dış/iç IP'den yapıldığı kayıt altındadır." },
       { field: "Arama & CSV Dışa Aktarım", type: "Metin Arama + Export", defaultVal: "Tarih Filtreli", required: false, description: "ISO 27001 ve KVKK denetimleri için log dökümü alınabilir." }
     ],
