@@ -34165,9 +34165,9 @@ async def get_license_status(request: Request):
             for compat_feat in ("locations", "ring_groups", "emergency_alerts", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"):
                 if compat_feat not in allowed_features and f"-{compat_feat}" not in allowed_features:
                     allowed_features.append(compat_feat)
-        has_core_reports = any(k in allowed_features for k in ("reports_cdr", "reports_pano", "reports_missed", "reports_all", "reports"))
+        has_core_reports = any(k in allowed_features for k in ("reports_audio", "reports_cdr", "reports_pano", "reports_missed", "reports_all", "reports"))
         if has_core_reports:
-            for compat_rep in ("reports_ring_group", "reports_emergency_alerts", "reports_subscriber_summary", "reports_direct_missed"):
+            for compat_rep in ("reports_ring_group", "reports_emergency_alerts", "reports_subscriber_summary", "reports_direct_missed", "reports_recording_access"):
                 if compat_rep not in allowed_features and f"-{compat_rep}" not in allowed_features:
                     allowed_features.append(compat_rep)
 

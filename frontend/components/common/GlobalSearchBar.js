@@ -41,7 +41,8 @@ import {
   ArrowRight,
   Sparkles,
   PhoneForwarded,
-  Clock
+  Clock,
+  Headphones
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getTurkishSlugForSubtab } from "../../utils/slugHelper";
@@ -826,6 +827,16 @@ export default function GlobalSearchBar({
         keywords: "sesli posta voicemail mesaj telesekreter geri dönüş raporu",
         icon: Mail,
         run: () => navigateTo("reports-voicemail")
+      },
+      {
+        id: "menu-reports-recording-access",
+        category: "menu",
+        groupLabel: "Raporlar & Analitik",
+        title: "Ses Kaydı Erişim & Dinleme Raporu",
+        subtitle: "KVKK kapsamında ses kayıtlarını dinleyen ve indiren kullanıcıların onaylı denetim dökümü",
+        keywords: "ses kaydı erişim dinleme indirme kvkk onay denetim log raporu",
+        icon: Headphones,
+        run: () => navigateTo("reports-recording-access")
       },
       {
         id: "menu-reports-conferences",

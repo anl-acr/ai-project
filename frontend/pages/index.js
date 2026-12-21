@@ -4361,9 +4361,9 @@ export default function Home() {
       if (af.includes("-qa_triage")) return false;
       return af.includes("qa_triage") || af.includes("qa") || af.includes("ai_agents") || af.includes("acd_queues") || af.includes("supervisor");
     }
-    if (["reports_ring_group", "reports_emergency_alerts", "reports_subscriber_summary", "reports_direct_missed"].includes(featId)) {
+    if (["reports_ring_group", "reports_emergency_alerts", "reports_subscriber_summary", "reports_direct_missed", "reports_recording_access"].includes(featId)) {
       if (af.includes(`-${featId}`)) return false;
-      return af.includes(featId) || af.includes("reports_cdr") || af.includes("reports_pano") || af.includes("reports_all") || af.includes("reports");
+      return af.includes(featId) || af.includes("reports_audio") || af.includes("reports_cdr") || af.includes("reports_pano") || af.includes("reports_all") || af.includes("reports");
     }
     if ((featId.startsWith("reports_") || featId === "agent_timeline") && (af.includes("reports_all") || af.includes("reports"))) return true;
     return af.includes(featId);

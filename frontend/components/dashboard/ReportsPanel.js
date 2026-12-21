@@ -2667,7 +2667,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       "reports_trunk", "reports_did", "reports_ring_group", "reports_trunk_minutes",
       "reports_invalid_calls", "reports_ivr_drop", "reports_transfer_hold", "reports_dept_pickup",
       "reports_forwarding_gsm", "reports_voip_quality", "reports_voicemail", "reports_conferences",
-      "reports_emergency_alerts", "reports_blacklist_security", "reports_audio"
+      "reports_emergency_alerts", "reports_blacklist_security", "reports_audio", "reports_recording_access"
     );
     const canCc = hasAny(
       "reports_queue", "reports_queue_sla", "reports_missed", "reports_traffic_load",

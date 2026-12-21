@@ -33,6 +33,7 @@ export const TAB_TURKISH_SLUGS = {
   "reports-pano": "raporlar-pano",
   "reports-cdr": "raporlar-detayli-cagri",
   "reports-audio": "raporlar-ses-kayitlari",
+  "reports-recording-access": "raporlar-ses-kaydi-erisim-dinleme",
   "reports-transcripts": "raporlar-ses-dokumleri",
   "reports-qa": "raporlar-kalite-degerlendirme",
   "reports-survey": "anket-raporlari",

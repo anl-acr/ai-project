@@ -141,7 +141,7 @@ export function isFeatureAllowedByLicense(licenseStatus, featId) {
     if (hasCorePbx) return true;
   }
   if (LEGACY_PBX_REPORT_AUTO_COMPAT.has(featId)) {
-    const hasCoreReports = ["reports_cdr", "reports_pano", "reports_missed", "reports_all", "reports"].some((k) => af.includes(k));
+    const hasCoreReports = ["reports_audio", "reports_cdr", "reports_pano", "reports_missed", "reports_all", "reports"].some((k) => af.includes(k));
     if (hasCoreReports) return true;
   }
   return false;

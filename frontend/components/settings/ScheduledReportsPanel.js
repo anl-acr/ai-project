@@ -71,7 +71,8 @@ const DEFAULT_REPORT_MODULES = {
   reports_blacklist_security: "Engellenen Çağrı & İhlal Raporu",
   reports_ai_appointments_rag: "AI Randevu & Bilgi Bankası (RAG)",
   reports_voicemail: "Sesli Posta Raporu",
-  reports_conferences: "Konferans Odası Kullanım Raporu"
+  reports_conferences: "Konferans Odası Kullanım Raporu",
+  reports_recording_access: "Ses Kaydı Erişim & Dinleme Raporu"
 };
 
 const LEGACY_REPORT_KEY_MAP = {

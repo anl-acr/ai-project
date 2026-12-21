@@ -554,6 +554,13 @@ export const LANDING_SCREEN_CATALOG = [
     shortLabel: "Konferans Rap.",
     perms: ["reports", "reports_conferences"]
   },
+  {
+    id: "reports-recording-access",
+    group: "Çağrı Raporları & Analiz",
+    label: "Ses Kaydı Erişim & Dinleme",
+    shortLabel: "Kayıt Erişim",
+    perms: ["reports", "reports_recording_access"]
+  },
 
   // 6. Yönetim & Ayarlar
   {

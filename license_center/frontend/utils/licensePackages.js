@@ -105,13 +105,14 @@ export const SANTRAL_MODULE_CATEGORIES = [
   },
   {
     id: "reports_basic",
-    title: "5A. Raporlama — Temel & Gelişmiş Santral (19 Rapor)",
+    title: "5A. Raporlama — Temel & Gelişmiş Santral (20 Rapor)",
     items: [
       { id: "reports_pano", label: "Rapor Panosu" },
       { id: "reports_cdr", label: "CDR Çağrı Kayıtları" },
       { id: "reports_subscriber_summary", label: "Abone Çağrı Özeti & Pasif Dahililer" },
       { id: "reports_direct_missed", label: "Doğrudan Cevapsız & Geri Dönüş" },
       { id: "reports_audio", label: "Ses Kayıtları" },
+      { id: "reports_recording_access", label: "Ses Kaydı Erişim & Dinleme Raporu" },
       { id: "reports_trunk", label: "Hat Kapasite Raporu" },
       { id: "reports_did", label: "DID Raporu" },
       { id: "reports_trunk_minutes", label: "Operatör Dakika & Paket Raporu" },
@@ -213,7 +214,8 @@ export const EXPLICIT_OPT_OUT_COMPAT_MODULES = [
   "reports_ring_group",
   "reports_emergency_alerts",
   "reports_subscriber_summary",
-  "reports_direct_missed"
+  "reports_direct_missed",
+  "reports_recording_access"
 ];
 
 export function serializeAllowedFeaturesWithOptOuts(selectedList) {
@@ -268,8 +270,8 @@ const STARTER_MODULES = [
   "numbering_plan", "autoprovision", "autoprovision_templates", "bulk_config", "realtime_calls",
   // 2. Temel Web Telefon & Zamanlanmış Raporlar
   "call_panel", "scheduled_reports",
-  // 5A. Temel & Gelişmiş Santral Raporları (19)
-  "reports_pano", "reports_cdr", "reports_subscriber_summary", "reports_direct_missed", "reports_audio",
+  // 5A. Temel & Gelişmiş Santral Raporları (20)
+  "reports_pano", "reports_cdr", "reports_subscriber_summary", "reports_direct_missed", "reports_audio", "reports_recording_access",
   "reports_trunk", "reports_did", "reports_trunk_minutes",
   "reports_invalid_calls", "reports_voicemail", "reports_conferences", "reports_ring_group", "reports_emergency_alerts",
   "reports_blacklist_security", "reports_ivr_drop", "reports_transfer_hold",
