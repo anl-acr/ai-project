@@ -7425,6 +7425,18 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
                         _merged_tftp_users.append(_su_item)
             users_all = _merged_tftp_users
         ap_all = settings_db.get("autoprovision", []) or []
+        ap_owner_by_mac_tftp = {}
+        for _ap_t in ap_all:
+            if isinstance(_ap_t, dict):
+                _, _ap_th = normalize_mac_address(_ap_t.get("mac") or "")
+                if _ap_th:
+                    _ap_okeys = {
+                        str(v).strip()
+                        for v in (_ap_t.get("assigned_user"), _ap_t.get("extension"))
+                        if str(v or "").strip()
+                    }
+                    if _ap_okeys:
+                        ap_owner_by_mac_tftp[_ap_th] = _ap_okeys
         desk_cfgs_all = settings_db.get("user_deskphone_configs", {}) or {}
         ext_name_map = {
             str(u.get("extension") or "").strip(): str(u.get("full_name") or u.get("username") or "").strip()
@@ -7435,6 +7447,7 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
             if not isinstance(u, dict) or u.get("is_active") is False:
                 continue
             ext_s = str(u.get("extension") or "").strip()
+            uid_tftp = str(u.get("id") or "").strip()
             full_n = str(u.get("full_name") or u.get("username") or ext_s).strip()
             u_devs = normalize_user_sip_devices(u, ap_all, desk_cfgs_all)
             used_csip_ext = False
@@ -7445,6 +7458,8 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
                     continue
                 mac_c, mac_hex = normalize_mac_address(d.get("mac") or "")
                 if not mac_hex:
+                    continue
+                if mac_hex in ap_owner_by_mac_tftp and not ({ext_s, uid_tftp} & ap_owner_by_mac_tftp[mac_hex]):
                     continue
                 d_drv = str(d.get("sip_driver") or "pjsip").strip().lower()
                 d_su = str(d.get("sip_username") or "").strip()
@@ -20887,7 +20902,17 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
     except Exception as _e_pg_ap:
         print(f"[Autoprovision PG User Lookup Warning]: {_e_pg_ap}")
 
-    # 1. Remove this MAC (and old swapped MAC) from any OTHER user's sip_devices if it was reassigned
+    # 1. Remove this MAC (and old swapped MAC) from any OTHER user's sip_devices (both settings_db & PostgreSQL)
+    #    and from stale user_deskphone_configs entries so old subscriber never steals config on reboot
+    target_match_keys = {
+        str(v).strip()
+        for v in (
+            (matched_user.get("id") if isinstance(matched_user, dict) else None),
+            (matched_user.get("extension") if isinstance(matched_user, dict) else None),
+            assigned_raw,
+        )
+        if str(v or "").strip()
+    }
     for u in settings_db.get("users", []) or []:
         if not isinstance(u, dict) or u is matched_user:
             continue
@@ -20897,6 +20922,57 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
                     _, sd_hex = normalize_mac_address(sd.get("mac") or "")
                     if sd_hex == mac_hex or (is_mac_swap and sd_hex == orig_mac_hex):
                         sd["mac"] = ""
+
+    if isinstance(settings_db.get("user_deskphone_configs"), dict):
+        for dp_k, dp_v in list(settings_db["user_deskphone_configs"].items()):
+            if not isinstance(dp_v, dict):
+                continue
+            dp_ext_v = str(dp_v.get("extension") or str(dp_k).split("::")[0]).strip()
+            if dp_ext_v and dp_ext_v in target_match_keys:
+                continue
+            _, dp_mhex = normalize_mac_address(dp_v.get("mac") or "")
+            if dp_mhex and (dp_mhex == mac_hex or (is_mac_swap and dp_mhex == orig_mac_hex)):
+                dp_v["mac"] = ""
+
+    try:
+        from sqlalchemy.orm.attributes import flag_modified as _ap_clear_flag_modified
+        async with AsyncSessionLocal() as _clr_sess:
+            _res_all_u = await _clr_sess.execute(select(SystemUser))
+            _pg_cleared_any = False
+            for _ou in _res_all_u.scalars().all():
+                _ou_tid = getattr(_ou, "tenant_id", None) or "tenant-default"
+                if not _tenant_owns_record(_ou_tid, target_tenant):
+                    continue
+                _ou_keys = {
+                    str(v).strip()
+                    for v in (getattr(_ou, "id", None), getattr(_ou, "extension", None))
+                    if str(v or "").strip()
+                }
+                if _ou_keys & target_match_keys:
+                    continue
+                _ou_devs = getattr(_ou, "sip_devices", None)
+                if not isinstance(_ou_devs, list):
+                    continue
+                _new_ou_devs = []
+                _ou_changed = False
+                for _sd in _ou_devs:
+                    if isinstance(_sd, dict):
+                        _sd_copy = dict(_sd)
+                        _, _sd_hex = normalize_mac_address(_sd_copy.get("mac") or "")
+                        if _sd_hex == mac_hex or (is_mac_swap and _sd_hex == orig_mac_hex):
+                            _sd_copy["mac"] = ""
+                            _ou_changed = True
+                        _new_ou_devs.append(_sd_copy)
+                    else:
+                        _new_ou_devs.append(_sd)
+                if _ou_changed:
+                    _ou.sip_devices = _new_ou_devs
+                    _ap_clear_flag_modified(_ou, "sip_devices")
+                    _pg_cleared_any = True
+            if _pg_cleared_any:
+                await _clr_sess.commit()
+    except Exception as _e_clr_pg:
+        print(f"[Autoprovision PG Reassign Clear Warning]: {_e_clr_pg}")
 
     # 2. Bind or Create exact target physical SIP device under matched_user["sip_devices"]
     resolved_sip_dev_id = req_sip_dev_id if req_sip_dev_id != "__CREATE_NEW__" else ""
@@ -21076,18 +21152,29 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
                         "connection_mode": conn_mode,
                     }
 
-        # Persist to PostgreSQL SystemUser.sip_devices if available
+        # Persist to PostgreSQL SystemUser.sip_devices if available (tenant-scoped)
         try:
             from sqlalchemy.orm.attributes import flag_modified as _ap_flag_modified
             async with AsyncSessionLocal() as sess:
-                res_dbu = await sess.execute(select(SystemUser).where(SystemUser.extension == ext_s))
-                dbu = res_dbu.scalars().first()
+                dbu = None
+                _mu_id_s = str(matched_user.get("id") or "").strip()
+                if _mu_id_s.isdigit():
+                    _res_id_u = await sess.execute(select(SystemUser).where(SystemUser.id == int(_mu_id_s)))
+                    _cand_id = _res_id_u.scalars().first()
+                    if _cand_id and _tenant_owns_record(getattr(_cand_id, "tenant_id", None), target_tenant):
+                        dbu = _cand_id
+                if dbu is None and ext_s:
+                    res_dbu = await sess.execute(select(SystemUser).where(SystemUser.extension == ext_s))
+                    dbu = next(
+                        (c for c in res_dbu.scalars().all() if _tenant_owns_record(getattr(c, "tenant_id", None), target_tenant)),
+                        None,
+                    )
                 if dbu and hasattr(dbu, "sip_devices"):
-                    dbu.sip_devices = norm_devs
+                    dbu.sip_devices = [dict(d) if isinstance(d, dict) else d for d in norm_devs]
                     _ap_flag_modified(dbu, "sip_devices")
                     await sess.commit()
-        except Exception:
-            pass
+        except Exception as _e_save_pg:
+            print(f"[Autoprovision PG Save Warning]: {_e_save_pg}")
 
     # 3. Upsert in settings_db["autoprovision"] by normalized MAC hex (with exact sip_device_id + sip_username + sip_driver)
     resolved_sip_drv = str((target_sd.get("sip_driver") if isinstance(target_sd, dict) else "") or payload.get("sip_driver") or "").strip().lower()
@@ -21211,36 +21298,63 @@ async def delete_autoprovision(
         )
     ]
 
-    # Also clear MAC from matching-tenant user's sip_devices so it doesn't ghost-reappear
-    cleared_exts = []
+    # Also clear MAC from matching-tenant user's sip_devices (both settings_db & PostgreSQL) & user_deskphone_configs
     for u in settings_db.get("users", []) or []:
         if not isinstance(u, dict) or not isinstance(u.get("sip_devices"), list):
             continue
         if not _belongs_to_target_tenant(u.get("tenant_id")):
             continue
-        changed_u = False
         for sd in u["sip_devices"]:
             if isinstance(sd, dict) and normalize_mac_address(sd.get("mac") or "")[1] == mac_hex:
                 sd["mac"] = ""
                 sd["brand"] = ""
                 sd["model"] = ""
                 sd["manual_model_selected"] = False
-                changed_u = True
-        if changed_u and u.get("extension"):
-            cleared_exts.append((str(u.get("extension")), u["sip_devices"]))
 
-    for ext_s, sds in cleared_exts:
-        try:
-            async with AsyncSessionLocal() as sess:
-                res_dbu = await sess.execute(select(SystemUser).where(SystemUser.extension == ext_s))
-                dbu = res_dbu.scalars().first()
-                if dbu and hasattr(dbu, "sip_devices"):
-                    dbu.sip_devices = sds
-                    await sess.commit()
-        except Exception:
-            pass
+    if isinstance(settings_db.get("user_deskphone_configs"), dict):
+        for dp_v in settings_db["user_deskphone_configs"].values():
+            if isinstance(dp_v, dict) and normalize_mac_address(dp_v.get("mac") or "")[1] == mac_hex:
+                dp_v["mac"] = ""
+
+    try:
+        from sqlalchemy.orm.attributes import flag_modified as _del_flag_modified
+        async with AsyncSessionLocal() as sess:
+            _res_del_u = await sess.execute(select(SystemUser))
+            _del_pg_dirty = False
+            for dbu in _res_del_u.scalars().all():
+                if not _belongs_to_target_tenant(getattr(dbu, "tenant_id", None)):
+                    continue
+                _sds = getattr(dbu, "sip_devices", None)
+                if not isinstance(_sds, list):
+                    continue
+                _new_sds = []
+                _u_dirty = False
+                for _sd in _sds:
+                    if isinstance(_sd, dict) and normalize_mac_address(_sd.get("mac") or "")[1] == mac_hex:
+                        _sd_c = dict(_sd)
+                        _sd_c["mac"] = ""
+                        _sd_c["brand"] = ""
+                        _sd_c["model"] = ""
+                        _sd_c["manual_model_selected"] = False
+                        _new_sds.append(_sd_c)
+                        _u_dirty = True
+                    else:
+                        _new_sds.append(_sd)
+                if _u_dirty:
+                    dbu.sip_devices = _new_sds
+                    _del_flag_modified(dbu, "sip_devices")
+                    _del_pg_dirty = True
+            if _del_pg_dirty:
+                await sess.commit()
+    except Exception as _e_del_pg:
+        print(f"[Autoprovision Delete PG Clear Warning]: {_e_del_pg}")
 
     save_settings(settings_db)
+    try:
+        regenerate_pjsip_custom_conf()
+        regenerate_extensions_custom_conf()
+    except Exception:
+        pass
     devices = _build_enriched_autoprovision_list(target_tenant)
     user_sip_devices = _build_tenant_user_sip_devices_map(target_tenant)
     return {
@@ -23500,7 +23614,14 @@ async def _render_autoprovision_file_for_phone(
             continue
         ext_s = str(u.get("extension") or "").strip()
         uid_s = str(u.get("id") or "").strip()
-        u_matches_ap = bool(ap_target_assigned and ap_target_assigned in (ext_s, uid_s))
+        ap_target_ext = str((ap_target_rec or {}).get("extension") or "").strip()
+        u_matches_ap = bool(
+            (ap_target_assigned and ap_target_assigned in (ext_s, uid_s))
+            or (ap_target_ext and ext_s and ap_target_ext == ext_s)
+        )
+        # If autoprovision explicitly binds this MAC to another subscriber, never let a stale old subscriber steal it
+        if mac_hex and (ap_target_assigned or ap_target_ext) and not u_matches_ap:
+            continue
         u_norm_devs = normalize_user_sip_devices(u, ap_all, dp_all, fallback_password_fn=resolve_secure_sip_password)
         for dev in u_norm_devs:
             _, dev_mac_hex = normalize_mac_address(dev.get("mac") or "")

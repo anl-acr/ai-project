@@ -1015,6 +1015,7 @@ def normalize_user_sip_devices(
     legacy_dp = dp_cfgs.get(ext_s) if (ext_s and isinstance(dp_cfgs.get(ext_s), dict)) else {}
 
     bound_ap_devices: List[Dict[str, Any]] = []
+    reassigned_elsewhere_macs: set = set()
     match_keys = {k for k in (ext_s, uid_s) if k}
     for d in ap_list:
         if not isinstance(d, dict):
@@ -1028,6 +1029,10 @@ def normalize_user_sip_devices(
         ap_ext = str(d.get("extension") or "").strip()
         if (ap_assigned and ap_assigned in match_keys) or (ap_ext and ext_s and ap_ext == ext_s):
             bound_ap_devices.append(d)
+        elif ap_assigned or ap_ext:
+            _, other_mhex = normalize_mac_address(d.get("mac") or "")
+            if other_mhex:
+                reassigned_elsewhere_macs.add(other_mhex)
 
     def _clean_pwd(raw_p: Any) -> str:
         p_s = str(raw_p or "").strip()
@@ -1210,7 +1215,11 @@ def normalize_user_sip_devices(
                 if dev_tr not in ("UDP", "TCP", "TLS"):
                     dev_tr = "TCP" if dev_driver == "chan_sip" else "UDP"
 
-        mac_colon, _ = normalize_mac_address(dev.get("mac") or "")
+        mac_colon, mac_hex_cur = normalize_mac_address(dev.get("mac") or "")
+        # Never let a stale MAC on an old subscriber steal a phone explicitly reassigned in autoprovision
+        if mac_hex_cur and mac_hex_cur in reassigned_elsewhere_macs:
+            mac_colon = ""
+            mac_hex_cur = ""
         matched_ap = None
         if dev_type not in ("web_phone", "virtual_subscriber"):
             for ap_d in bound_ap_devices:
