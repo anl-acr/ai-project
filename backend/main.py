@@ -12493,56 +12493,44 @@ async def test_crm_integration_endpoint(crm_id: str, payload: dict = Body(defaul
                 "status": "error",
                 "message": f"Lütfen {crm_name} için geçerli bir http(s):// API / Webhook URL adresi girin.",
             }
-        # Real live HTTP connectivity & lookup test against the customer's CRM endpoint
-        import httpx
-        req_headers = {"Accept": "application/json", "User-Agent": "Nornia-PBX-CRM/3.14"}
-        api_token = str(payload.get("api_key") or payload.get("access_token") or payload.get("token") or "").strip()
-        auth_type = str(payload.get("auth_type") or "bearer").strip().lower()
-        if api_token:
-            if auth_type == "api_key":
-                req_headers["X-API-Key"] = api_token
-            elif auth_type == "basic":
-                req_headers["Authorization"] = f"Basic {api_token}"
-            else:
-                req_headers["Authorization"] = f"Bearer {api_token}"
-        t0 = time.time()
-        try:
-            async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
-                resp = await client.get(api_url, headers=req_headers, params={"phone": test_phone})
-            latency_ms = max(1, int((time.time() - t0) * 1000))
-            ok_live = 200 <= resp.status_code < 400
-            if isinstance(saved_map, dict) and crm_id in saved_map:
-                saved_map[crm_id]["last_test_status"] = "success" if ok_live else f"http_{resp.status_code}"
-                save_settings(settings_db)
-            try:
-                body_preview = resp.json()
-            except Exception:
-                body_preview = {"raw_text": (resp.text or "")[:600]}
-            return {
-                "status": "success" if ok_live else "error",
-                "mode": "live",
-                "http_status": resp.status_code,
-                "latency_ms": latency_ms,
-                "tested_at": now_iso,
-                "message": (
-                    f"{crm_name} canlı API bağlantısı başarılı (HTTP {resp.status_code}, {latency_ms} ms)."
-                    if ok_live
-                    else f"{crm_name} canlı API HTTP {resp.status_code} yanıtı döndürdü."
-                ),
-                "sample_payload": body_preview,
-            }
-        except Exception as live_err:
-            latency_ms = max(1, int((time.time() - t0) * 1000))
-            if isinstance(saved_map, dict) and crm_id in saved_map:
-                saved_map[crm_id]["last_test_status"] = "error"
-                save_settings(settings_db)
-            return {
-                "status": "error",
-                "mode": "live",
-                "latency_ms": latency_ms,
-                "tested_at": now_iso,
-                "message": f"{crm_name} canlı API bağlantı hatası: {live_err}",
-            }
+        # Provider-native live connectivity & caller lookup test (with ENC_V1 decryption)
+        from backend.services.crm_dispatch_service import lookup_caller_in_single_crm, _decrypt_crm_secret
+        saved_item = saved_map.get(crm_id) if isinstance(saved_map.get(crm_id), dict) else {}
+        raw_tok = payload.get("api_key") or payload.get("access_token") or payload.get("token") or saved_item.get("api_key") or ""
+        test_crm = {
+            **(meta or {}),
+            "id": crm_id,
+            "name": crm_name,
+            "api_url": api_url,
+            "org_id": payload.get("org_id") or saved_item.get("org_id") or "",
+            "client_id": payload.get("client_id") or saved_item.get("client_id") or "",
+            "_api_key_plain": _decrypt_crm_secret(raw_tok),
+            "_timeout_sec": 8.0,
+        }
+        live_res = await lookup_caller_in_single_crm(test_crm, test_phone)
+        ok_live = bool(live_res.get("ok"))
+        if isinstance(saved_map, dict) and crm_id in saved_map:
+            saved_map[crm_id]["last_test_status"] = "success" if ok_live else f"http_{live_res.get('http_status') or 'err'}"
+            save_settings(settings_db)
+        return {
+            "status": "success" if ok_live else "error",
+            "mode": "live",
+            "http_status": live_res.get("http_status", 0),
+            "latency_ms": live_res.get("latency_ms", 0),
+            "tested_at": now_iso,
+            "message": (
+                f"{crm_name} canlı API bağlantısı başarılı (HTTP {live_res.get('http_status', 200)}, {live_res.get('latency_ms', 1)} ms)."
+                if ok_live
+                else (
+                    live_res.get("error")
+                    or f"{crm_name} canlı API HTTP {live_res.get('http_status', 0)} yanıtı döndürdü."
+                )
+            ),
+            "sample_payload": {
+                "matched_contact": live_res.get("matched_contact"),
+                "screen_pop_url": live_res.get("screen_pop_url"),
+            },
+        }
 
     return {
         "status": "success",
@@ -12552,6 +12540,16 @@ async def test_crm_integration_endpoint(crm_id: str, payload: dict = Body(defaul
         "message": f"{crm_name} simülasyon testi tamamlandı (Canlı bağlantı için Simülasyon Modunu kapatıp API URL girin).",
         "sample_payload": sample_response,
     }
+
+
+@app.get("/api/crm/lookup")
+async def crm_live_caller_lookup_endpoint(phone: str = ""):
+    """Live cached caller lookup across enabled non-simulation CRM/ERP connectors."""
+    from backend.services.crm_dispatch_service import lookup_caller_in_active_crms
+    if not str(phone or "").strip():
+        return {"matched": False, "result": None}
+    res = await lookup_caller_in_active_crms(phone, settings_db)
+    return {"matched": bool(res and res.get("matched_contact")), "result": res}
 
 
 @app.post("/api/settings/custom-apis/assistant")
@@ -39414,6 +39412,28 @@ async def end_call_endpoint(
                         tenant_id=getattr(db_call, "tenant_id", None) or "tenant-default",
                     )
                 )
+        except Exception:
+            pass
+        # Live CRM / ERP / Teams Post-Call Activity Dispatch (isolated background task; zero-op when no CRM is enabled)
+        try:
+            if db_call and not str(getattr(db_call, "hangup_source", "") or "").startswith("call_error:"):
+                _crm_td = db_call.transfer_details if isinstance(db_call.transfer_details, dict) else {}
+                if not _crm_td.get("is_consultation_leg"):
+                    from backend.services.crm_dispatch_service import dispatch_crm_call_ended
+                    asyncio.create_task(
+                        dispatch_crm_call_ended(
+                            call_id=str(db_call.id or call_id),
+                            caller_number=str(db_call.caller_number or ""),
+                            callee_number=str(db_call.callee_number or ""),
+                            direction=str(db_call.direction or "inbound"),
+                            status=str(resolved_status or db_call.status or "completed"),
+                            talk_duration=int(db_call.talk_duration or db_call.duration_seconds or 0),
+                            agent_name=str(db_call.agent_name or ""),
+                            summary=str(db_call.summary or ""),
+                            recording_url=str(db_call.recording_path or ""),
+                            settings_db=settings_db,
+                        )
+                    )
         except Exception:
             pass
     return {"status": "success", "call_status": resolved_status}

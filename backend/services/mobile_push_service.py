@@ -37,6 +37,20 @@ _CACHED_APNS_JWT: Dict[str, Any] = {"token": "", "exp": 0.0}
 _CACHED_FCM_ACCESS: Dict[str, Any] = {"token": "", "exp": 0.0}
 
 
+def _decrypt_push_secret(val: Any) -> str:
+    s = str(val or "").strip()
+    if not s:
+        return ""
+    if s.startswith("ENC_V1:"):
+        try:
+            from backend.services.crypto_vault import decrypt_secret
+            s = str(decrypt_secret(s) or "").strip()
+        except Exception as e_dec:
+            print(f"[MobilePush] Secret decrypt warning: {e_dec}")
+            return ""
+    return s
+
+
 def get_mobile_push_config() -> Dict[str, Any]:
     cfg = dict(DEFAULT_MOBILE_PUSH_CONFIG)
     try:
@@ -46,6 +60,13 @@ def get_mobile_push_config() -> Dict[str, Any]:
             cfg.update({k: v for k, v in saved.items() if v is not None})
     except Exception:
         pass
+    # Transparently decrypt ENC_V1: secrets and normalize escaped newlines in PEM keys
+    for sec_k in ("apns_p8_key", "fcm_service_account_json", "fcm_legacy_server_key"):
+        if cfg.get(sec_k):
+            dec = _decrypt_push_secret(cfg.get(sec_k))
+            if sec_k == "apns_p8_key" and "\\n" in dec and "-----BEGIN" in dec:
+                dec = dec.replace("\\n", "\n")
+            cfg[sec_k] = dec
     # Optional environment overrides
     if os.getenv("APNS_TEAM_ID"):
         cfg["apns_team_id"] = os.getenv("APNS_TEAM_ID", "")
@@ -66,6 +87,11 @@ def save_mobile_push_config(updates: Dict[str, Any]) -> Dict[str, Any]:
             if k in ("apns_p8_key", "fcm_service_account_json", "fcm_legacy_server_key") and str(v).strip() == "***":
                 continue
             cfg[k] = v
+    # Invalidate cached tokens so newly uploaded APNs .p8 / FCM credentials take effect immediately
+    _CACHED_APNS_JWT["token"] = ""
+    _CACHED_APNS_JWT["exp"] = 0.0
+    _CACHED_FCM_ACCESS["token"] = ""
+    _CACHED_FCM_ACCESS["exp"] = 0.0
     try:
         from backend.main import settings_db, save_settings
         settings_db["mobile_push_config"] = cfg

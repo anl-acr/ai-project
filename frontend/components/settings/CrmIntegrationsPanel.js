@@ -127,6 +127,39 @@ function CrmBrandLogo({ id, size = 42 }) {
           </svg>
         </div>
       );
+    case "ms_teams":
+      return (
+        <div className={boxCls} style={style} title="Microsoft Teams">
+          <svg viewBox="0 0 64 64" className="w-8 h-8">
+            <rect x="4" y="4" width="56" height="56" rx="14" fill="#5059C9" />
+            <circle cx="44" cy="21" r="6" fill="#A6A9ED" />
+            <rect x="34" y="29" width="18" height="17" rx="5" fill="#7B83EB" />
+            <rect x="12" y="20" width="26" height="26" rx="5" fill="#3B42A3" />
+            <text x="25" y="39" textAnchor="middle" fill="#fff" fontSize="18" fontWeight="900" fontFamily="Arial, sans-serif">T</text>
+          </svg>
+        </div>
+      );
+    case "parasut":
+      return (
+        <div className={boxCls} style={style} title="Paraşüt">
+          <svg viewBox="0 0 64 64" className="w-8 h-8">
+            <rect x="4" y="4" width="56" height="56" rx="14" fill="#E85A4F" />
+            <path d="M16 32a16 16 0 0 1 32 0z" fill="#fff" />
+            <line x1="22" y1="32" x2="32" y2="48" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="42" y1="32" x2="32" y2="48" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="32" y1="32" x2="32" y2="48" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
+          </svg>
+        </div>
+      );
+    case "logo_mikro_erp":
+      return (
+        <div className={boxCls} style={style} title="Logo / Mikro ERP">
+          <svg viewBox="0 0 64 64" className="w-8 h-8">
+            <rect x="4" y="4" width="56" height="56" rx="14" fill="#DC2626" />
+            <text x="32" y="39" textAnchor="middle" fill="#fff" fontSize="18" fontWeight="900" fontFamily="Arial, sans-serif">ERP</text>
+          </svg>
+        </div>
+      );
     default:
       return (
         <div className={boxCls} style={style}>

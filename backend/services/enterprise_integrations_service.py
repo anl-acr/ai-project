@@ -164,6 +164,51 @@ CRM_CATALOG_METADATA: List[Dict[str, Any]] = [
             {"key": "api_key", "label": "Client Secret / Bearer Token", "placeholder": "d365_secret_..."},
         ],
     },
+    {
+        "id": "ms_teams",
+        "name": "Microsoft Teams",
+        "vendor": "Microsoft",
+        "category": "Ekip İletişimi & Bildirim",
+        "badge": "Kurumsal",
+        "description": "Microsoft Teams kanallarına cevapsız çağrı, tamamlanan görüşme süresi ve AI çağrı özetini anlık Adaptive/Message Card olarak otomatik iletir.",
+        "auth_type": "webhook",
+        "default_api_url": "https://kurum.webhook.office.com/webhookb2/...",
+        "screen_pop_template": "",
+        "fields": [
+            {"key": "api_url", "label": "Teams Incoming Webhook / Workflow URL", "placeholder": "https://kurum.webhook.office.com/webhookb2/..."},
+        ],
+    },
+    {
+        "id": "parasut",
+        "name": "Paraşüt (Ön Muhasebe & Cari)",
+        "vendor": "Paraşüt",
+        "category": "Yerel Muhasebe & ERP",
+        "badge": "Yerli ERP",
+        "description": "Gelen aramalarda Paraşüt müşteri/tedarikçi cari kartını telefonla sorgulama, arayan firma bilgisini gösterme ve çağrı kayıtlarını webhook ile işleme.",
+        "auth_type": "bearer_token",
+        "default_api_url": "https://api.parasut.com/v4",
+        "screen_pop_template": "https://uygulama.parasut.com",
+        "fields": [
+            {"key": "api_url", "label": "Paraşüt API Adresi", "placeholder": "https://api.parasut.com/v4"},
+            {"key": "org_id", "label": "Paraşüt Firma (Company) ID", "placeholder": "Örn: 123456"},
+            {"key": "api_key", "label": "Paraşüt OAuth Access Token", "placeholder": "parasut_token_..."},
+        ],
+    },
+    {
+        "id": "logo_mikro_erp",
+        "name": "Logo / Mikro ERP (REST API)",
+        "vendor": "Logo & Mikro",
+        "category": "Yerel Muhasebe & ERP",
+        "badge": "Yerli ERP",
+        "description": "Logo Tiger/Go/J-Platform veya Mikro ERP ara katman REST API'sine bağlanarak cari karttan arayanı tanıma ve çağrı sonu not/ses kaydı bağlantısı gönderme.",
+        "auth_type": "bearer_token",
+        "default_api_url": "https://erp.kurum.com.tr/api/pbx/calls",
+        "screen_pop_template": "https://erp.kurum.com.tr/cari?phone={caller}",
+        "fields": [
+            {"key": "api_url", "label": "ERP REST API / Webhook URL", "placeholder": "https://erp.kurum.com.tr/api/pbx/calls"},
+            {"key": "api_key", "label": "ERP Bearer Token / API Key", "placeholder": "erp_api_key_..."},
+        ],
+    },
 ]
 
 
