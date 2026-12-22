@@ -59,7 +59,7 @@ export const TRAINING_VIDEOS = {
       {
         "slug": "uygulama-runa-masaustu-egitimi",
         "platform": "desktop",
-        "badge": "RUNA MASAÜSTÜ • TAM EĞİTİM",
+        "badge": "RUNA MASAÜSTÜ • EĞİTİM",
         "tabLabel": "RUNA Masaüstü (Win/Mac)",
         "poster": "/screenshots/apps/runa-desktop-overview.jpg",
         "tr": {
@@ -67,70 +67,55 @@ export const TRAINING_VIDEOS = {
           "lang": "tr",
           "src": "/videos/tr/uygulama-runa-masaustu-egitimi.mp4",
           "downloadName": "nornia-uygulama-runa-masaustu-egitimi-tr.mp4",
-          "title": "RUNA Masaüstü Uygulaması (Windows & macOS) Tam Eğitimi",
-          "description": "Kurulum, Magic Link girişi, kesinti koruması, sistem tepsisi, 3 ses aygıtı, USB WebHID kulaklık, aktif çağrı, transfer, çeviri ve profil ayarları.",
-          "duration": "05:55",
-          "sizeMb": "7.6 MB",
+          "title": "RUNA Masaüstü Uygulaması Eğitimi",
+          "description": "RUNA Masaüstü (Windows & macOS) kurulumu, giriş ve Magic Link, offline koruma, sistem tepsisi, 3 ses aygıtı, aktif çağrı ve profil ayarları.",
+          "duration": "03:53",
+          "sizeMb": "5.3 MB",
           "chapters": [
             {
               "timeSec": 3,
               "timeStr": "00:03",
-              "label": "İndirme & Kurulum Paketleri"
+              "label": "İndirme & Kurulum"
             },
             {
-              "timeSec": 36,
-              "timeStr": "00:36",
+              "timeSec": 23,
+              "timeStr": "00:23",
               "label": "Masaüstü Giriş & Magic Link"
             },
             {
-              "timeSec": 68,
-              "timeStr": "01:08",
+              "timeSec": 53,
+              "timeStr": "00:53",
               "label": "Kesinti Koruması & Sistem Tepsisi"
             },
             {
-              "timeSec": 97,
-              "timeStr": "01:37",
-              "label": "3 Ses Aygıtı & USB WebHID Kulaklık"
+              "timeSec": 88,
+              "timeStr": "01:28",
+              "label": "RUNA Masaüstü Arayüzü & Menüler"
             },
             {
-              "timeSec": 134,
-              "timeStr": "02:14",
-              "label": "Çağrı Paneli & Sol Menü"
+              "timeSec": 115,
+              "timeStr": "01:55",
+              "label": "Arama Yapma & Gelen Çağrı"
+            },
+            {
+              "timeSec": 142,
+              "timeStr": "02:22",
+              "label": "Aktif Görüşme Kontrolleri"
             },
             {
               "timeSec": 159,
               "timeStr": "02:39",
-              "label": "Click-to-Call & Gelen Çağrı"
-            },
-            {
-              "timeSec": 187,
-              "timeStr": "03:07",
-              "label": "Aktif Görüşme Kontrolleri"
-            },
-            {
-              "timeSec": 219,
-              "timeStr": "03:39",
               "label": "Transfer, Konferans & Çift Hat"
             },
             {
-              "timeSec": 244,
-              "timeStr": "04:04",
-              "label": "Canlı Çeviri, Ses İzi & SOS"
+              "timeSec": 178,
+              "timeStr": "02:58",
+              "label": "Canlı Çeviri, ACW & Call Flip (*11)"
             },
             {
-              "timeSec": 270,
-              "timeStr": "04:30",
-              "label": "Dinamik ACW & Call Flip (*11)"
-            },
-            {
-              "timeSec": 296,
-              "timeStr": "04:56",
-              "label": "Avatar & Profil Ayarları (1-7)"
-            },
-            {
-              "timeSec": 324,
-              "timeStr": "05:24",
-              "label": "Panel Özelleştirme & Güvenli Çıkış"
+              "timeSec": 204,
+              "timeStr": "03:24",
+              "label": "Profil Ayarları & Güvenli Çıkış"
             }
           ]
         }
@@ -138,7 +123,7 @@ export const TRAINING_VIDEOS = {
       {
         "slug": "uygulama-runa-mobil-egitimi",
         "platform": "mobile",
-        "badge": "RUNA MOBİL • TAM EĞİTİM",
+        "badge": "RUNA MOBİL • EĞİTİM",
         "tabLabel": "RUNA Mobil (iOS/Android)",
         "poster": "/screenshots/apps/runa-mobile-overview.jpg",
         "tr": {
@@ -146,70 +131,40 @@ export const TRAINING_VIDEOS = {
           "lang": "tr",
           "src": "/videos/tr/uygulama-runa-mobil-egitimi.mp4",
           "downloadName": "nornia-uygulama-runa-mobil-egitimi-tr.mp4",
-          "title": "RUNA Mobil Uygulaması (iOS & Android) Tam Eğitimi",
-          "description": "Kurulum, QR kodla 3 saniyede giriş, kilit ekranı CallKit çağrıları, mobil aktif görüşme, transfer, canlı çeviri, Daha Fazlası, profiller ve güvenli çıkış.",
-          "duration": "05:10",
-          "sizeMb": "7.0 MB",
+          "title": "RUNA Mobil Uygulaması Eğitimi",
+          "description": "RUNA Mobil (iOS & Android) kurulumu, gerçek giriş ve QR eşleştirme, canlı mobil arayüz, aktif çağrı, transfer, Daha Fazlası, profiller ve güvenli çıkış.",
+          "duration": "03:04",
+          "sizeMb": "3.2 MB",
           "chapters": [
             {
               "timeSec": 3,
               "timeStr": "00:03",
-              "label": "İndirme & QR Kod Hazırlama"
+              "label": "Kurulum, Giriş & QR Eşleştirme"
             },
             {
-              "timeSec": 30,
-              "timeStr": "00:30",
-              "label": "Mobil Giriş, QR & İzinler"
+              "timeSec": 34,
+              "timeStr": "00:34",
+              "label": "Telefon Tuş Takımı & Alt Menü"
             },
             {
-              "timeSec": 60,
-              "timeStr": "01:00",
-              "label": "Ana Arayüz & Tuş Takımı"
-            },
-            {
-              "timeSec": 83,
-              "timeStr": "01:23",
+              "timeSec": 53,
+              "timeStr": "00:53",
               "label": "Geçmiş, Rehber & Sohbet"
             },
             {
-              "timeSec": 110,
-              "timeStr": "01:50",
-              "label": "Kilit Ekranı Gelen Çağrı"
+              "timeSec": 82,
+              "timeStr": "01:22",
+              "label": "Gelen Çağrı & Aktif Görüşme"
             },
             {
-              "timeSec": 132,
-              "timeStr": "02:12",
-              "label": "Mobil Aktif Çağrı Ekranı"
+              "timeSec": 117,
+              "timeStr": "01:57",
+              "label": "Mobilde Transfer, 2. Hat & Çeviri"
             },
             {
-              "timeSec": 162,
-              "timeStr": "02:42",
-              "label": "Mobilde 2. Hat & Transfer"
-            },
-            {
-              "timeSec": 188,
-              "timeStr": "03:08",
-              "label": "Mobilde Canlı AI Çeviri"
-            },
-            {
-              "timeSec": 212,
-              "timeStr": "03:32",
-              "label": "Çoklu Görev & Call Flip (*11)"
-            },
-            {
-              "timeSec": 237,
-              "timeStr": "03:57",
-              "label": "Daha Fazlası Menüsü (5 Ek Modül)"
-            },
-            {
-              "timeSec": 259,
-              "timeStr": "04:19",
-              "label": "Profiller & Çoklu Cihaz"
-            },
-            {
-              "timeSec": 284,
-              "timeStr": "04:44",
-              "label": "Güvenli Çıkış & Özet"
+              "timeSec": 146,
+              "timeStr": "02:26",
+              "label": "Daha Fazlası, Profiller & Güvenli Çıkış"
             }
           ]
         }
@@ -217,18 +172,18 @@ export const TRAINING_VIDEOS = {
       {
         "slug": "uygulama-web-telefon-egitimi",
         "platform": "webphone",
-        "badge": "WEB TELEFON • TAM EĞİTİM",
-        "tabLabel": "Web Telefon (Tam Eğitim)",
+        "badge": "WEB TELEFON • EĞİTİM",
+        "tabLabel": "Web Telefon Eğitimi",
         "poster": "/screenshots/tabs/call-panel/active/03-aktif-gorusme.jpg",
         "tr": {
           "slug": "uygulama-web-telefon-egitimi",
           "lang": "tr",
           "src": "/videos/tr/uygulama-web-telefon-egitimi.mp4",
           "downloadName": "nornia-uygulama-web-telefon-egitimi-tr.mp4",
-          "title": "Web Telefon & Temsilci Çağrı Paneli Tam Eğitimi",
-          "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin uçtan uca anlatımı.",
-          "duration": "08:00",
-          "sizeMb": "10.4 MB",
+          "title": "Web Telefon ve Çağrı Paneli Eğitimi",
+          "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin adım adım anlatımı.",
+          "duration": "08:37",
+          "sizeMb": "12.3 MB",
           "chapters": [
             {
               "timeSec": 3,
@@ -236,73 +191,73 @@ export const TRAINING_VIDEOS = {
               "label": "Web Giriş (Login)"
             },
             {
-              "timeSec": 33,
-              "timeStr": "00:33",
+              "timeSec": 35,
+              "timeStr": "00:35",
               "label": "Pano & Temsilci Oturumu"
             },
             {
-              "timeSec": 64,
-              "timeStr": "01:04",
+              "timeSec": 67,
+              "timeStr": "01:07",
               "label": "Temsilciler, Hızlı Arama & Kayıp Çağrı"
             },
             {
-              "timeSec": 90,
-              "timeStr": "01:30",
+              "timeSec": 106,
+              "timeStr": "01:46",
               "label": "Rehber, Geçmiş, Sesli Posta, Sohbet & Masa Telefonu"
             },
             {
-              "timeSec": 120,
-              "timeStr": "02:00",
-              "label": "Web Telefon Boşta Ekranı"
+              "timeSec": 158,
+              "timeStr": "02:38",
+              "label": "Web Telefon & Sistem Kontrolü"
             },
             {
-              "timeSec": 149,
-              "timeStr": "02:29",
+              "timeSec": 190,
+              "timeStr": "03:10",
               "label": "Gelen Çağrı Ekranı"
             },
             {
-              "timeSec": 178,
-              "timeStr": "02:58",
+              "timeSec": 214,
+              "timeStr": "03:34",
               "label": "Aktif Görüşme Kontrolleri"
             },
             {
-              "timeSec": 218,
-              "timeStr": "03:38",
+              "timeSec": 264,
+              "timeStr": "04:24",
               "label": "Kör & Danışmalı Transfer"
             },
             {
-              "timeSec": 247,
-              "timeStr": "04:07",
+              "timeSec": 292,
+              "timeStr": "04:52",
               "label": "3'lü Konferans & Çift Hat"
             },
             {
-              "timeSec": 275,
-              "timeStr": "04:35",
-              "label": "Canlı AI Çeviri Popup"
+              "timeSec": 314,
+              "timeStr": "05:14",
+              "label": "Canlı AI Çeviri"
             },
             {
-              "timeSec": 308,
-              "timeStr": "05:08",
-              "label": "Ses İzi, SOS & Yüzen PiP Telefon"
+              "timeSec": 338,
+              "timeStr": "05:38",
+              "label": "Ses İzi, SOS & Yüzen PiP"
             },
             {
-              "timeSec": 339,
-              "timeStr": "05:39",
-              "label": "Dinamik ACW & Görüşme Notu"
+              "timeSec": 361,
+              "timeStr": "06:01",
+              "label": "ACW & Görüşme Notu"
             },
             {
-              "timeSec": 370,
-              "timeStr": "06:10",
-              "label": "Avatar Menüsü & Profil Ayarları (1-4)"
+              "timeSec": 385,
+              "timeStr": "06:25",
+              "label": "Avatar & Profil Ayarları (1-4)"
             },
             {
-              "timeSec": 414,
-              "timeStr": "06:54",
+              "timeSec": 439,
+              "timeStr": "07:19",
               "label": "Profil Ayarları (5-8)"
             },
             {
-              "timeSec": 446,
-              "timeStr": "07:26",
+              "timeSec": 477,
+              "timeStr": "07:57",
               "label": "Profil Ayarları (9-11) & Çıkış"
             }
           ]
@@ -314,70 +269,55 @@ export const TRAINING_VIDEOS = {
       "lang": "tr",
       "src": "/videos/tr/uygulama-runa-masaustu-egitimi.mp4",
       "downloadName": "nornia-uygulama-runa-masaustu-egitimi-tr.mp4",
-      "title": "RUNA Masaüstü Uygulaması (Windows & macOS) Tam Eğitimi",
-      "description": "Kurulum, Magic Link girişi, kesinti koruması, sistem tepsisi, 3 ses aygıtı, USB WebHID kulaklık, aktif çağrı, transfer, çeviri ve profil ayarları.",
-      "duration": "05:55",
-      "sizeMb": "7.6 MB",
+      "title": "RUNA Masaüstü Uygulaması Eğitimi",
+      "description": "RUNA Masaüstü (Windows & macOS) kurulumu, giriş ve Magic Link, offline koruma, sistem tepsisi, 3 ses aygıtı, aktif çağrı ve profil ayarları.",
+      "duration": "03:53",
+      "sizeMb": "5.3 MB",
       "chapters": [
         {
           "timeSec": 3,
           "timeStr": "00:03",
-          "label": "İndirme & Kurulum Paketleri"
+          "label": "İndirme & Kurulum"
         },
         {
-          "timeSec": 36,
-          "timeStr": "00:36",
+          "timeSec": 23,
+          "timeStr": "00:23",
           "label": "Masaüstü Giriş & Magic Link"
         },
         {
-          "timeSec": 68,
-          "timeStr": "01:08",
+          "timeSec": 53,
+          "timeStr": "00:53",
           "label": "Kesinti Koruması & Sistem Tepsisi"
         },
         {
-          "timeSec": 97,
-          "timeStr": "01:37",
-          "label": "3 Ses Aygıtı & USB WebHID Kulaklık"
+          "timeSec": 88,
+          "timeStr": "01:28",
+          "label": "RUNA Masaüstü Arayüzü & Menüler"
         },
         {
-          "timeSec": 134,
-          "timeStr": "02:14",
-          "label": "Çağrı Paneli & Sol Menü"
+          "timeSec": 115,
+          "timeStr": "01:55",
+          "label": "Arama Yapma & Gelen Çağrı"
+        },
+        {
+          "timeSec": 142,
+          "timeStr": "02:22",
+          "label": "Aktif Görüşme Kontrolleri"
         },
         {
           "timeSec": 159,
           "timeStr": "02:39",
-          "label": "Click-to-Call & Gelen Çağrı"
-        },
-        {
-          "timeSec": 187,
-          "timeStr": "03:07",
-          "label": "Aktif Görüşme Kontrolleri"
-        },
-        {
-          "timeSec": 219,
-          "timeStr": "03:39",
           "label": "Transfer, Konferans & Çift Hat"
         },
         {
-          "timeSec": 244,
-          "timeStr": "04:04",
-          "label": "Canlı Çeviri, Ses İzi & SOS"
+          "timeSec": 178,
+          "timeStr": "02:58",
+          "label": "Canlı Çeviri, ACW & Call Flip (*11)"
         },
         {
-          "timeSec": 270,
-          "timeStr": "04:30",
-          "label": "Dinamik ACW & Call Flip (*11)"
-        },
-        {
-          "timeSec": 296,
-          "timeStr": "04:56",
-          "label": "Avatar & Profil Ayarları (1-7)"
-        },
-        {
-          "timeSec": 324,
-          "timeStr": "05:24",
-          "label": "Panel Özelleştirme & Güvenli Çıkış"
+          "timeSec": 204,
+          "timeStr": "03:24",
+          "label": "Profil Ayarları & Güvenli Çıkış"
         }
       ]
     }
@@ -412,18 +352,18 @@ export const TRAINING_VIDEOS = {
       {
         "slug": "uygulama-web-telefon-egitimi",
         "platform": "webphone",
-        "badge": "WEB TELEFON • TAM EĞİTİM",
-        "tabLabel": "Web Telefon (Tam Eğitim)",
+        "badge": "WEB TELEFON • EĞİTİM",
+        "tabLabel": "Web Telefon Eğitimi",
         "poster": "/screenshots/tabs/call-panel/active/03-aktif-gorusme.jpg",
         "tr": {
           "slug": "uygulama-web-telefon-egitimi",
           "lang": "tr",
           "src": "/videos/tr/uygulama-web-telefon-egitimi.mp4",
           "downloadName": "nornia-uygulama-web-telefon-egitimi-tr.mp4",
-          "title": "Web Telefon & Temsilci Çağrı Paneli Tam Eğitimi",
-          "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin uçtan uca anlatımı.",
-          "duration": "08:00",
-          "sizeMb": "10.4 MB",
+          "title": "Web Telefon ve Çağrı Paneli Eğitimi",
+          "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin adım adım anlatımı.",
+          "duration": "08:37",
+          "sizeMb": "12.3 MB",
           "chapters": [
             {
               "timeSec": 3,
@@ -431,73 +371,73 @@ export const TRAINING_VIDEOS = {
               "label": "Web Giriş (Login)"
             },
             {
-              "timeSec": 33,
-              "timeStr": "00:33",
+              "timeSec": 35,
+              "timeStr": "00:35",
               "label": "Pano & Temsilci Oturumu"
             },
             {
-              "timeSec": 64,
-              "timeStr": "01:04",
+              "timeSec": 67,
+              "timeStr": "01:07",
               "label": "Temsilciler, Hızlı Arama & Kayıp Çağrı"
             },
             {
-              "timeSec": 90,
-              "timeStr": "01:30",
+              "timeSec": 106,
+              "timeStr": "01:46",
               "label": "Rehber, Geçmiş, Sesli Posta, Sohbet & Masa Telefonu"
             },
             {
-              "timeSec": 120,
-              "timeStr": "02:00",
-              "label": "Web Telefon Boşta Ekranı"
+              "timeSec": 158,
+              "timeStr": "02:38",
+              "label": "Web Telefon & Sistem Kontrolü"
             },
             {
-              "timeSec": 149,
-              "timeStr": "02:29",
+              "timeSec": 190,
+              "timeStr": "03:10",
               "label": "Gelen Çağrı Ekranı"
             },
             {
-              "timeSec": 178,
-              "timeStr": "02:58",
+              "timeSec": 214,
+              "timeStr": "03:34",
               "label": "Aktif Görüşme Kontrolleri"
             },
             {
-              "timeSec": 218,
-              "timeStr": "03:38",
+              "timeSec": 264,
+              "timeStr": "04:24",
               "label": "Kör & Danışmalı Transfer"
             },
             {
-              "timeSec": 247,
-              "timeStr": "04:07",
+              "timeSec": 292,
+              "timeStr": "04:52",
               "label": "3'lü Konferans & Çift Hat"
             },
             {
-              "timeSec": 275,
-              "timeStr": "04:35",
-              "label": "Canlı AI Çeviri Popup"
+              "timeSec": 314,
+              "timeStr": "05:14",
+              "label": "Canlı AI Çeviri"
             },
             {
-              "timeSec": 308,
-              "timeStr": "05:08",
-              "label": "Ses İzi, SOS & Yüzen PiP Telefon"
+              "timeSec": 338,
+              "timeStr": "05:38",
+              "label": "Ses İzi, SOS & Yüzen PiP"
             },
             {
-              "timeSec": 339,
-              "timeStr": "05:39",
-              "label": "Dinamik ACW & Görüşme Notu"
+              "timeSec": 361,
+              "timeStr": "06:01",
+              "label": "ACW & Görüşme Notu"
             },
             {
-              "timeSec": 370,
-              "timeStr": "06:10",
-              "label": "Avatar Menüsü & Profil Ayarları (1-4)"
+              "timeSec": 385,
+              "timeStr": "06:25",
+              "label": "Avatar & Profil Ayarları (1-4)"
             },
             {
-              "timeSec": 414,
-              "timeStr": "06:54",
+              "timeSec": 439,
+              "timeStr": "07:19",
               "label": "Profil Ayarları (5-8)"
             },
             {
-              "timeSec": 446,
-              "timeStr": "07:26",
+              "timeSec": 477,
+              "timeStr": "07:57",
               "label": "Profil Ayarları (9-11) & Çıkış"
             }
           ]
@@ -506,7 +446,7 @@ export const TRAINING_VIDEOS = {
       {
         "slug": "uygulama-runa-masaustu-egitimi",
         "platform": "desktop",
-        "badge": "RUNA MASAÜSTÜ • TAM EĞİTİM",
+        "badge": "RUNA MASAÜSTÜ • EĞİTİM",
         "tabLabel": "RUNA Masaüstü (Win/Mac)",
         "poster": "/screenshots/apps/runa-desktop-overview.jpg",
         "tr": {
@@ -514,70 +454,55 @@ export const TRAINING_VIDEOS = {
           "lang": "tr",
           "src": "/videos/tr/uygulama-runa-masaustu-egitimi.mp4",
           "downloadName": "nornia-uygulama-runa-masaustu-egitimi-tr.mp4",
-          "title": "RUNA Masaüstü Uygulaması (Windows & macOS) Tam Eğitimi",
-          "description": "Kurulum, Magic Link girişi, kesinti koruması, sistem tepsisi, 3 ses aygıtı, USB WebHID kulaklık, aktif çağrı, transfer, çeviri ve profil ayarları.",
-          "duration": "05:55",
-          "sizeMb": "7.6 MB",
+          "title": "RUNA Masaüstü Uygulaması Eğitimi",
+          "description": "RUNA Masaüstü (Windows & macOS) kurulumu, giriş ve Magic Link, offline koruma, sistem tepsisi, 3 ses aygıtı, aktif çağrı ve profil ayarları.",
+          "duration": "03:53",
+          "sizeMb": "5.3 MB",
           "chapters": [
             {
               "timeSec": 3,
               "timeStr": "00:03",
-              "label": "İndirme & Kurulum Paketleri"
+              "label": "İndirme & Kurulum"
             },
             {
-              "timeSec": 36,
-              "timeStr": "00:36",
+              "timeSec": 23,
+              "timeStr": "00:23",
               "label": "Masaüstü Giriş & Magic Link"
             },
             {
-              "timeSec": 68,
-              "timeStr": "01:08",
+              "timeSec": 53,
+              "timeStr": "00:53",
               "label": "Kesinti Koruması & Sistem Tepsisi"
             },
             {
-              "timeSec": 97,
-              "timeStr": "01:37",
-              "label": "3 Ses Aygıtı & USB WebHID Kulaklık"
+              "timeSec": 88,
+              "timeStr": "01:28",
+              "label": "RUNA Masaüstü Arayüzü & Menüler"
             },
             {
-              "timeSec": 134,
-              "timeStr": "02:14",
-              "label": "Çağrı Paneli & Sol Menü"
+              "timeSec": 115,
+              "timeStr": "01:55",
+              "label": "Arama Yapma & Gelen Çağrı"
+            },
+            {
+              "timeSec": 142,
+              "timeStr": "02:22",
+              "label": "Aktif Görüşme Kontrolleri"
             },
             {
               "timeSec": 159,
               "timeStr": "02:39",
-              "label": "Click-to-Call & Gelen Çağrı"
-            },
-            {
-              "timeSec": 187,
-              "timeStr": "03:07",
-              "label": "Aktif Görüşme Kontrolleri"
-            },
-            {
-              "timeSec": 219,
-              "timeStr": "03:39",
               "label": "Transfer, Konferans & Çift Hat"
             },
             {
-              "timeSec": 244,
-              "timeStr": "04:04",
-              "label": "Canlı Çeviri, Ses İzi & SOS"
+              "timeSec": 178,
+              "timeStr": "02:58",
+              "label": "Canlı Çeviri, ACW & Call Flip (*11)"
             },
             {
-              "timeSec": 270,
-              "timeStr": "04:30",
-              "label": "Dinamik ACW & Call Flip (*11)"
-            },
-            {
-              "timeSec": 296,
-              "timeStr": "04:56",
-              "label": "Avatar & Profil Ayarları (1-7)"
-            },
-            {
-              "timeSec": 324,
-              "timeStr": "05:24",
-              "label": "Panel Özelleştirme & Güvenli Çıkış"
+              "timeSec": 204,
+              "timeStr": "03:24",
+              "label": "Profil Ayarları & Güvenli Çıkış"
             }
           ]
         }
@@ -585,7 +510,7 @@ export const TRAINING_VIDEOS = {
       {
         "slug": "uygulama-runa-mobil-egitimi",
         "platform": "mobile",
-        "badge": "RUNA MOBİL • TAM EĞİTİM",
+        "badge": "RUNA MOBİL • EĞİTİM",
         "tabLabel": "RUNA Mobil (iOS/Android)",
         "poster": "/screenshots/apps/runa-mobile-overview.jpg",
         "tr": {
@@ -593,70 +518,40 @@ export const TRAINING_VIDEOS = {
           "lang": "tr",
           "src": "/videos/tr/uygulama-runa-mobil-egitimi.mp4",
           "downloadName": "nornia-uygulama-runa-mobil-egitimi-tr.mp4",
-          "title": "RUNA Mobil Uygulaması (iOS & Android) Tam Eğitimi",
-          "description": "Kurulum, QR kodla 3 saniyede giriş, kilit ekranı CallKit çağrıları, mobil aktif görüşme, transfer, canlı çeviri, Daha Fazlası, profiller ve güvenli çıkış.",
-          "duration": "05:10",
-          "sizeMb": "7.0 MB",
+          "title": "RUNA Mobil Uygulaması Eğitimi",
+          "description": "RUNA Mobil (iOS & Android) kurulumu, gerçek giriş ve QR eşleştirme, canlı mobil arayüz, aktif çağrı, transfer, Daha Fazlası, profiller ve güvenli çıkış.",
+          "duration": "03:04",
+          "sizeMb": "3.2 MB",
           "chapters": [
             {
               "timeSec": 3,
               "timeStr": "00:03",
-              "label": "İndirme & QR Kod Hazırlama"
+              "label": "Kurulum, Giriş & QR Eşleştirme"
             },
             {
-              "timeSec": 30,
-              "timeStr": "00:30",
-              "label": "Mobil Giriş, QR & İzinler"
+              "timeSec": 34,
+              "timeStr": "00:34",
+              "label": "Telefon Tuş Takımı & Alt Menü"
             },
             {
-              "timeSec": 60,
-              "timeStr": "01:00",
-              "label": "Ana Arayüz & Tuş Takımı"
-            },
-            {
-              "timeSec": 83,
-              "timeStr": "01:23",
+              "timeSec": 53,
+              "timeStr": "00:53",
               "label": "Geçmiş, Rehber & Sohbet"
             },
             {
-              "timeSec": 110,
-              "timeStr": "01:50",
-              "label": "Kilit Ekranı Gelen Çağrı"
+              "timeSec": 82,
+              "timeStr": "01:22",
+              "label": "Gelen Çağrı & Aktif Görüşme"
             },
             {
-              "timeSec": 132,
-              "timeStr": "02:12",
-              "label": "Mobil Aktif Çağrı Ekranı"
+              "timeSec": 117,
+              "timeStr": "01:57",
+              "label": "Mobilde Transfer, 2. Hat & Çeviri"
             },
             {
-              "timeSec": 162,
-              "timeStr": "02:42",
-              "label": "Mobilde 2. Hat & Transfer"
-            },
-            {
-              "timeSec": 188,
-              "timeStr": "03:08",
-              "label": "Mobilde Canlı AI Çeviri"
-            },
-            {
-              "timeSec": 212,
-              "timeStr": "03:32",
-              "label": "Çoklu Görev & Call Flip (*11)"
-            },
-            {
-              "timeSec": 237,
-              "timeStr": "03:57",
-              "label": "Daha Fazlası Menüsü (5 Ek Modül)"
-            },
-            {
-              "timeSec": 259,
-              "timeStr": "04:19",
-              "label": "Profiller & Çoklu Cihaz"
-            },
-            {
-              "timeSec": 284,
-              "timeStr": "04:44",
-              "label": "Güvenli Çıkış & Özet"
+              "timeSec": 146,
+              "timeStr": "02:26",
+              "label": "Daha Fazlası, Profiller & Güvenli Çıkış"
             }
           ]
         }
@@ -667,10 +562,10 @@ export const TRAINING_VIDEOS = {
       "lang": "tr",
       "src": "/videos/tr/uygulama-web-telefon-egitimi.mp4",
       "downloadName": "nornia-uygulama-web-telefon-egitimi-tr.mp4",
-      "title": "Web Telefon & Temsilci Çağrı Paneli Tam Eğitimi",
-      "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin uçtan uca anlatımı.",
-      "duration": "08:00",
-      "sizeMb": "10.4 MB",
+      "title": "Web Telefon ve Çağrı Paneli Eğitimi",
+      "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin adım adım anlatımı.",
+      "duration": "08:37",
+      "sizeMb": "12.3 MB",
       "chapters": [
         {
           "timeSec": 3,
@@ -678,73 +573,73 @@ export const TRAINING_VIDEOS = {
           "label": "Web Giriş (Login)"
         },
         {
-          "timeSec": 33,
-          "timeStr": "00:33",
+          "timeSec": 35,
+          "timeStr": "00:35",
           "label": "Pano & Temsilci Oturumu"
         },
         {
-          "timeSec": 64,
-          "timeStr": "01:04",
+          "timeSec": 67,
+          "timeStr": "01:07",
           "label": "Temsilciler, Hızlı Arama & Kayıp Çağrı"
         },
         {
-          "timeSec": 90,
-          "timeStr": "01:30",
+          "timeSec": 106,
+          "timeStr": "01:46",
           "label": "Rehber, Geçmiş, Sesli Posta, Sohbet & Masa Telefonu"
         },
         {
-          "timeSec": 120,
-          "timeStr": "02:00",
-          "label": "Web Telefon Boşta Ekranı"
+          "timeSec": 158,
+          "timeStr": "02:38",
+          "label": "Web Telefon & Sistem Kontrolü"
         },
         {
-          "timeSec": 149,
-          "timeStr": "02:29",
+          "timeSec": 190,
+          "timeStr": "03:10",
           "label": "Gelen Çağrı Ekranı"
         },
         {
-          "timeSec": 178,
-          "timeStr": "02:58",
+          "timeSec": 214,
+          "timeStr": "03:34",
           "label": "Aktif Görüşme Kontrolleri"
         },
         {
-          "timeSec": 218,
-          "timeStr": "03:38",
+          "timeSec": 264,
+          "timeStr": "04:24",
           "label": "Kör & Danışmalı Transfer"
         },
         {
-          "timeSec": 247,
-          "timeStr": "04:07",
+          "timeSec": 292,
+          "timeStr": "04:52",
           "label": "3'lü Konferans & Çift Hat"
         },
         {
-          "timeSec": 275,
-          "timeStr": "04:35",
-          "label": "Canlı AI Çeviri Popup"
+          "timeSec": 314,
+          "timeStr": "05:14",
+          "label": "Canlı AI Çeviri"
         },
         {
-          "timeSec": 308,
-          "timeStr": "05:08",
-          "label": "Ses İzi, SOS & Yüzen PiP Telefon"
+          "timeSec": 338,
+          "timeStr": "05:38",
+          "label": "Ses İzi, SOS & Yüzen PiP"
         },
         {
-          "timeSec": 339,
-          "timeStr": "05:39",
-          "label": "Dinamik ACW & Görüşme Notu"
+          "timeSec": 361,
+          "timeStr": "06:01",
+          "label": "ACW & Görüşme Notu"
         },
         {
-          "timeSec": 370,
-          "timeStr": "06:10",
-          "label": "Avatar Menüsü & Profil Ayarları (1-4)"
+          "timeSec": 385,
+          "timeStr": "06:25",
+          "label": "Avatar & Profil Ayarları (1-4)"
         },
         {
-          "timeSec": 414,
-          "timeStr": "06:54",
+          "timeSec": 439,
+          "timeStr": "07:19",
           "label": "Profil Ayarları (5-8)"
         },
         {
-          "timeSec": 446,
-          "timeStr": "07:26",
+          "timeSec": 477,
+          "timeStr": "07:57",
           "label": "Profil Ayarları (9-11) & Çıkış"
         }
       ]
@@ -802,18 +697,18 @@ export const TRAINING_VIDEOS = {
       {
         "slug": "uygulama-web-telefon-egitimi",
         "platform": "webphone",
-        "badge": "WEB TELEFON • TAM EĞİTİM",
-        "tabLabel": "Web Telefon (Tam Eğitim)",
+        "badge": "WEB TELEFON • EĞİTİM",
+        "tabLabel": "Web Telefon Eğitimi",
         "poster": "/screenshots/tabs/call-panel/active/03-aktif-gorusme.jpg",
         "tr": {
           "slug": "uygulama-web-telefon-egitimi",
           "lang": "tr",
           "src": "/videos/tr/uygulama-web-telefon-egitimi.mp4",
           "downloadName": "nornia-uygulama-web-telefon-egitimi-tr.mp4",
-          "title": "Web Telefon & Temsilci Çağrı Paneli Tam Eğitimi",
-          "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin uçtan uca anlatımı.",
-          "duration": "08:00",
-          "sizeMb": "10.4 MB",
+          "title": "Web Telefon ve Çağrı Paneli Eğitimi",
+          "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin adım adım anlatımı.",
+          "duration": "08:37",
+          "sizeMb": "12.3 MB",
           "chapters": [
             {
               "timeSec": 3,
@@ -821,73 +716,73 @@ export const TRAINING_VIDEOS = {
               "label": "Web Giriş (Login)"
             },
             {
-              "timeSec": 33,
-              "timeStr": "00:33",
+              "timeSec": 35,
+              "timeStr": "00:35",
               "label": "Pano & Temsilci Oturumu"
             },
             {
-              "timeSec": 64,
-              "timeStr": "01:04",
+              "timeSec": 67,
+              "timeStr": "01:07",
               "label": "Temsilciler, Hızlı Arama & Kayıp Çağrı"
             },
             {
-              "timeSec": 90,
-              "timeStr": "01:30",
+              "timeSec": 106,
+              "timeStr": "01:46",
               "label": "Rehber, Geçmiş, Sesli Posta, Sohbet & Masa Telefonu"
             },
             {
-              "timeSec": 120,
-              "timeStr": "02:00",
-              "label": "Web Telefon Boşta Ekranı"
+              "timeSec": 158,
+              "timeStr": "02:38",
+              "label": "Web Telefon & Sistem Kontrolü"
             },
             {
-              "timeSec": 149,
-              "timeStr": "02:29",
+              "timeSec": 190,
+              "timeStr": "03:10",
               "label": "Gelen Çağrı Ekranı"
             },
             {
-              "timeSec": 178,
-              "timeStr": "02:58",
+              "timeSec": 214,
+              "timeStr": "03:34",
               "label": "Aktif Görüşme Kontrolleri"
             },
             {
-              "timeSec": 218,
-              "timeStr": "03:38",
+              "timeSec": 264,
+              "timeStr": "04:24",
               "label": "Kör & Danışmalı Transfer"
             },
             {
-              "timeSec": 247,
-              "timeStr": "04:07",
+              "timeSec": 292,
+              "timeStr": "04:52",
               "label": "3'lü Konferans & Çift Hat"
             },
             {
-              "timeSec": 275,
-              "timeStr": "04:35",
-              "label": "Canlı AI Çeviri Popup"
+              "timeSec": 314,
+              "timeStr": "05:14",
+              "label": "Canlı AI Çeviri"
             },
             {
-              "timeSec": 308,
-              "timeStr": "05:08",
-              "label": "Ses İzi, SOS & Yüzen PiP Telefon"
+              "timeSec": 338,
+              "timeStr": "05:38",
+              "label": "Ses İzi, SOS & Yüzen PiP"
             },
             {
-              "timeSec": 339,
-              "timeStr": "05:39",
-              "label": "Dinamik ACW & Görüşme Notu"
+              "timeSec": 361,
+              "timeStr": "06:01",
+              "label": "ACW & Görüşme Notu"
             },
             {
-              "timeSec": 370,
-              "timeStr": "06:10",
-              "label": "Avatar Menüsü & Profil Ayarları (1-4)"
+              "timeSec": 385,
+              "timeStr": "06:25",
+              "label": "Avatar & Profil Ayarları (1-4)"
             },
             {
-              "timeSec": 414,
-              "timeStr": "06:54",
+              "timeSec": 439,
+              "timeStr": "07:19",
               "label": "Profil Ayarları (5-8)"
             },
             {
-              "timeSec": 446,
-              "timeStr": "07:26",
+              "timeSec": 477,
+              "timeStr": "07:57",
               "label": "Profil Ayarları (9-11) & Çıkış"
             }
           ]
@@ -896,7 +791,7 @@ export const TRAINING_VIDEOS = {
       {
         "slug": "uygulama-runa-masaustu-egitimi",
         "platform": "desktop",
-        "badge": "RUNA MASAÜSTÜ • TAM EĞİTİM",
+        "badge": "RUNA MASAÜSTÜ • EĞİTİM",
         "tabLabel": "RUNA Masaüstü (Win/Mac)",
         "poster": "/screenshots/apps/runa-desktop-overview.jpg",
         "tr": {
@@ -904,70 +799,55 @@ export const TRAINING_VIDEOS = {
           "lang": "tr",
           "src": "/videos/tr/uygulama-runa-masaustu-egitimi.mp4",
           "downloadName": "nornia-uygulama-runa-masaustu-egitimi-tr.mp4",
-          "title": "RUNA Masaüstü Uygulaması (Windows & macOS) Tam Eğitimi",
-          "description": "Kurulum, Magic Link girişi, kesinti koruması, sistem tepsisi, 3 ses aygıtı, USB WebHID kulaklık, aktif çağrı, transfer, çeviri ve profil ayarları.",
-          "duration": "05:55",
-          "sizeMb": "7.6 MB",
+          "title": "RUNA Masaüstü Uygulaması Eğitimi",
+          "description": "RUNA Masaüstü (Windows & macOS) kurulumu, giriş ve Magic Link, offline koruma, sistem tepsisi, 3 ses aygıtı, aktif çağrı ve profil ayarları.",
+          "duration": "03:53",
+          "sizeMb": "5.3 MB",
           "chapters": [
             {
               "timeSec": 3,
               "timeStr": "00:03",
-              "label": "İndirme & Kurulum Paketleri"
+              "label": "İndirme & Kurulum"
             },
             {
-              "timeSec": 36,
-              "timeStr": "00:36",
+              "timeSec": 23,
+              "timeStr": "00:23",
               "label": "Masaüstü Giriş & Magic Link"
             },
             {
-              "timeSec": 68,
-              "timeStr": "01:08",
+              "timeSec": 53,
+              "timeStr": "00:53",
               "label": "Kesinti Koruması & Sistem Tepsisi"
             },
             {
-              "timeSec": 97,
-              "timeStr": "01:37",
-              "label": "3 Ses Aygıtı & USB WebHID Kulaklık"
+              "timeSec": 88,
+              "timeStr": "01:28",
+              "label": "RUNA Masaüstü Arayüzü & Menüler"
             },
             {
-              "timeSec": 134,
-              "timeStr": "02:14",
-              "label": "Çağrı Paneli & Sol Menü"
+              "timeSec": 115,
+              "timeStr": "01:55",
+              "label": "Arama Yapma & Gelen Çağrı"
+            },
+            {
+              "timeSec": 142,
+              "timeStr": "02:22",
+              "label": "Aktif Görüşme Kontrolleri"
             },
             {
               "timeSec": 159,
               "timeStr": "02:39",
-              "label": "Click-to-Call & Gelen Çağrı"
-            },
-            {
-              "timeSec": 187,
-              "timeStr": "03:07",
-              "label": "Aktif Görüşme Kontrolleri"
-            },
-            {
-              "timeSec": 219,
-              "timeStr": "03:39",
               "label": "Transfer, Konferans & Çift Hat"
             },
             {
-              "timeSec": 244,
-              "timeStr": "04:04",
-              "label": "Canlı Çeviri, Ses İzi & SOS"
+              "timeSec": 178,
+              "timeStr": "02:58",
+              "label": "Canlı Çeviri, ACW & Call Flip (*11)"
             },
             {
-              "timeSec": 270,
-              "timeStr": "04:30",
-              "label": "Dinamik ACW & Call Flip (*11)"
-            },
-            {
-              "timeSec": 296,
-              "timeStr": "04:56",
-              "label": "Avatar & Profil Ayarları (1-7)"
-            },
-            {
-              "timeSec": 324,
-              "timeStr": "05:24",
-              "label": "Panel Özelleştirme & Güvenli Çıkış"
+              "timeSec": 204,
+              "timeStr": "03:24",
+              "label": "Profil Ayarları & Güvenli Çıkış"
             }
           ]
         }
@@ -975,7 +855,7 @@ export const TRAINING_VIDEOS = {
       {
         "slug": "uygulama-runa-mobil-egitimi",
         "platform": "mobile",
-        "badge": "RUNA MOBİL • TAM EĞİTİM",
+        "badge": "RUNA MOBİL • EĞİTİM",
         "tabLabel": "RUNA Mobil (iOS/Android)",
         "poster": "/screenshots/apps/runa-mobile-overview.jpg",
         "tr": {
@@ -983,70 +863,40 @@ export const TRAINING_VIDEOS = {
           "lang": "tr",
           "src": "/videos/tr/uygulama-runa-mobil-egitimi.mp4",
           "downloadName": "nornia-uygulama-runa-mobil-egitimi-tr.mp4",
-          "title": "RUNA Mobil Uygulaması (iOS & Android) Tam Eğitimi",
-          "description": "Kurulum, QR kodla 3 saniyede giriş, kilit ekranı CallKit çağrıları, mobil aktif görüşme, transfer, canlı çeviri, Daha Fazlası, profiller ve güvenli çıkış.",
-          "duration": "05:10",
-          "sizeMb": "7.0 MB",
+          "title": "RUNA Mobil Uygulaması Eğitimi",
+          "description": "RUNA Mobil (iOS & Android) kurulumu, gerçek giriş ve QR eşleştirme, canlı mobil arayüz, aktif çağrı, transfer, Daha Fazlası, profiller ve güvenli çıkış.",
+          "duration": "03:04",
+          "sizeMb": "3.2 MB",
           "chapters": [
             {
               "timeSec": 3,
               "timeStr": "00:03",
-              "label": "İndirme & QR Kod Hazırlama"
+              "label": "Kurulum, Giriş & QR Eşleştirme"
             },
             {
-              "timeSec": 30,
-              "timeStr": "00:30",
-              "label": "Mobil Giriş, QR & İzinler"
+              "timeSec": 34,
+              "timeStr": "00:34",
+              "label": "Telefon Tuş Takımı & Alt Menü"
             },
             {
-              "timeSec": 60,
-              "timeStr": "01:00",
-              "label": "Ana Arayüz & Tuş Takımı"
-            },
-            {
-              "timeSec": 83,
-              "timeStr": "01:23",
+              "timeSec": 53,
+              "timeStr": "00:53",
               "label": "Geçmiş, Rehber & Sohbet"
             },
             {
-              "timeSec": 110,
-              "timeStr": "01:50",
-              "label": "Kilit Ekranı Gelen Çağrı"
+              "timeSec": 82,
+              "timeStr": "01:22",
+              "label": "Gelen Çağrı & Aktif Görüşme"
             },
             {
-              "timeSec": 132,
-              "timeStr": "02:12",
-              "label": "Mobil Aktif Çağrı Ekranı"
+              "timeSec": 117,
+              "timeStr": "01:57",
+              "label": "Mobilde Transfer, 2. Hat & Çeviri"
             },
             {
-              "timeSec": 162,
-              "timeStr": "02:42",
-              "label": "Mobilde 2. Hat & Transfer"
-            },
-            {
-              "timeSec": 188,
-              "timeStr": "03:08",
-              "label": "Mobilde Canlı AI Çeviri"
-            },
-            {
-              "timeSec": 212,
-              "timeStr": "03:32",
-              "label": "Çoklu Görev & Call Flip (*11)"
-            },
-            {
-              "timeSec": 237,
-              "timeStr": "03:57",
-              "label": "Daha Fazlası Menüsü (5 Ek Modül)"
-            },
-            {
-              "timeSec": 259,
-              "timeStr": "04:19",
-              "label": "Profiller & Çoklu Cihaz"
-            },
-            {
-              "timeSec": 284,
-              "timeStr": "04:44",
-              "label": "Güvenli Çıkış & Özet"
+              "timeSec": 146,
+              "timeStr": "02:26",
+              "label": "Daha Fazlası, Profiller & Güvenli Çıkış"
             }
           ]
         }
@@ -1057,10 +907,10 @@ export const TRAINING_VIDEOS = {
       "lang": "tr",
       "src": "/videos/tr/uygulama-web-telefon-egitimi.mp4",
       "downloadName": "nornia-uygulama-web-telefon-egitimi-tr.mp4",
-      "title": "Web Telefon & Temsilci Çağrı Paneli Tam Eğitimi",
-      "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin uçtan uca anlatımı.",
-      "duration": "08:00",
-      "sizeMb": "10.4 MB",
+      "title": "Web Telefon ve Çağrı Paneli Eğitimi",
+      "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin adım adım anlatımı.",
+      "duration": "08:37",
+      "sizeMb": "12.3 MB",
       "chapters": [
         {
           "timeSec": 3,
@@ -1068,73 +918,73 @@ export const TRAINING_VIDEOS = {
           "label": "Web Giriş (Login)"
         },
         {
-          "timeSec": 33,
-          "timeStr": "00:33",
+          "timeSec": 35,
+          "timeStr": "00:35",
           "label": "Pano & Temsilci Oturumu"
         },
         {
-          "timeSec": 64,
-          "timeStr": "01:04",
+          "timeSec": 67,
+          "timeStr": "01:07",
           "label": "Temsilciler, Hızlı Arama & Kayıp Çağrı"
         },
         {
-          "timeSec": 90,
-          "timeStr": "01:30",
+          "timeSec": 106,
+          "timeStr": "01:46",
           "label": "Rehber, Geçmiş, Sesli Posta, Sohbet & Masa Telefonu"
         },
         {
-          "timeSec": 120,
-          "timeStr": "02:00",
-          "label": "Web Telefon Boşta Ekranı"
+          "timeSec": 158,
+          "timeStr": "02:38",
+          "label": "Web Telefon & Sistem Kontrolü"
         },
         {
-          "timeSec": 149,
-          "timeStr": "02:29",
+          "timeSec": 190,
+          "timeStr": "03:10",
           "label": "Gelen Çağrı Ekranı"
         },
         {
-          "timeSec": 178,
-          "timeStr": "02:58",
+          "timeSec": 214,
+          "timeStr": "03:34",
           "label": "Aktif Görüşme Kontrolleri"
         },
         {
-          "timeSec": 218,
-          "timeStr": "03:38",
+          "timeSec": 264,
+          "timeStr": "04:24",
           "label": "Kör & Danışmalı Transfer"
         },
         {
-          "timeSec": 247,
-          "timeStr": "04:07",
+          "timeSec": 292,
+          "timeStr": "04:52",
           "label": "3'lü Konferans & Çift Hat"
         },
         {
-          "timeSec": 275,
-          "timeStr": "04:35",
-          "label": "Canlı AI Çeviri Popup"
+          "timeSec": 314,
+          "timeStr": "05:14",
+          "label": "Canlı AI Çeviri"
         },
         {
-          "timeSec": 308,
-          "timeStr": "05:08",
-          "label": "Ses İzi, SOS & Yüzen PiP Telefon"
+          "timeSec": 338,
+          "timeStr": "05:38",
+          "label": "Ses İzi, SOS & Yüzen PiP"
         },
         {
-          "timeSec": 339,
-          "timeStr": "05:39",
-          "label": "Dinamik ACW & Görüşme Notu"
+          "timeSec": 361,
+          "timeStr": "06:01",
+          "label": "ACW & Görüşme Notu"
         },
         {
-          "timeSec": 370,
-          "timeStr": "06:10",
-          "label": "Avatar Menüsü & Profil Ayarları (1-4)"
+          "timeSec": 385,
+          "timeStr": "06:25",
+          "label": "Avatar & Profil Ayarları (1-4)"
         },
         {
-          "timeSec": 414,
-          "timeStr": "06:54",
+          "timeSec": 439,
+          "timeStr": "07:19",
           "label": "Profil Ayarları (5-8)"
         },
         {
-          "timeSec": 446,
-          "timeStr": "07:26",
+          "timeSec": 477,
+          "timeStr": "07:57",
           "label": "Profil Ayarları (9-11) & Çıkış"
         }
       ]
