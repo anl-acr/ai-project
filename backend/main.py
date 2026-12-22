@@ -31459,40 +31459,80 @@ async def pull_ollama_model_endpoint(payload: dict, user_info: dict = Depends(ge
 
 _ELEVENLABS_QUOTA_CACHE = {"ts": 0.0, "key": "", "data": None}
 
-async def fetch_elevenlabs_live_subscription(api_key: str) -> Optional[dict]:
-    if not api_key or not api_key.strip():
+def _decrypt_budget_secret(val: Optional[str]) -> str:
+    s = str(val or "").strip()
+    if not s:
+        return ""
+    if s.startswith("ENC_V1:"):
+        try:
+            from backend.services.crypto_vault import decrypt_secret
+            return str(decrypt_secret(s) or "").strip()
+        except Exception as e_dec:
+            print(f"[API Budgets Decrypt Warning]: {e_dec}")
+            return ""
+    return s
+
+
+async def fetch_elevenlabs_live_subscription(api_key: str, force_refresh: bool = False) -> Optional[dict]:
+    clean_key = _decrypt_budget_secret(api_key)
+    if not clean_key:
         return None
     import time
     now_ts = time.time()
     if (
-        _ELEVENLABS_QUOTA_CACHE["key"] == api_key.strip()
+        not force_refresh
+        and _ELEVENLABS_QUOTA_CACHE["key"] == clean_key
         and (now_ts - _ELEVENLABS_QUOTA_CACHE["ts"]) < 60.0
         and _ELEVENLABS_QUOTA_CACHE["data"] is not None
     ):
         return _ELEVENLABS_QUOTA_CACHE["data"]
     try:
         import httpx
-        async with httpx.AsyncClient(timeout=4.0) as client:
+        tr_now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=3))).strftime("%d.%m.%Y %H:%M:%S")
+        async with httpx.AsyncClient(timeout=5.0) as client:
             resp = await client.get(
                 "https://api.elevenlabs.io/v1/user/subscription",
-                headers={"xi-api-key": api_key.strip()}
+                headers={"xi-api-key": clean_key}
             )
             if resp.status_code == 200:
                 d = resp.json()
                 sub_info = {
-                    "tier": d.get("tier", "starter"),
+                    "ok": True,
+                    "tier": str(d.get("tier") or "starter"),
                     "character_count": int(d.get("character_count", 0) or 0),
                     "character_limit": int(d.get("character_limit", 0) or 0),
-                    "status": d.get("status", "active"),
-                    "next_reset_unix": d.get("next_character_count_reset_unix")
+                    "status": str(d.get("status") or "active"),
+                    "next_reset_unix": d.get("next_character_count_reset_unix"),
+                    "can_extend": bool(d.get("can_extend_character_limit", False)),
+                    "fetched_at": tr_now,
                 }
                 _ELEVENLABS_QUOTA_CACHE["ts"] = now_ts
-                _ELEVENLABS_QUOTA_CACHE["key"] = api_key.strip()
+                _ELEVENLABS_QUOTA_CACHE["key"] = clean_key
                 _ELEVENLABS_QUOTA_CACHE["data"] = sub_info
                 return sub_info
+            # Parse ElevenLabs error details so UI can guide the user clearly
+            err_detail = ""
+            try:
+                err_json = resp.json()
+                det = err_json.get("detail")
+                if isinstance(det, dict):
+                    err_detail = f"{det.get('status', '')} {det.get('message', '')}".strip()
+                elif det:
+                    err_detail = str(det)
+            except Exception:
+                err_detail = (resp.text or "")[:180]
+            low_err = err_detail.lower()
+            if resp.status_code in (401, 403) and ("user_read" in low_err or "missing_permissions" in low_err or "permission" in low_err):
+                friendly = "ElevenLabs API anahtarında 'User: Read' izni eksik. ElevenLabs → API Keys ekranından 'User: Read' yetkisini açın."
+            elif resp.status_code == 401:
+                friendly = "ElevenLabs API anahtarı geçersiz veya süresi dolmuş (HTTP 401)."
+            else:
+                friendly = f"ElevenLabs canlı kota sorgusu reddedildi (HTTP {resp.status_code})."
+            print(f"[ElevenLabs Live Subscription Warning]: HTTP {resp.status_code} {err_detail}")
+            return {"ok": False, "error": friendly, "http_status": resp.status_code}
     except Exception as e:
         print(f"[ElevenLabs Live Subscription Check Warning]: {e}")
-    return None
+        return {"ok": False, "error": "ElevenLabs API sunucusuna şu an ulaşılamadı (bağlantı / zaman aşımı)."}
 
 def _parse_iso_utc(ts_str: Optional[str]) -> Optional[datetime.datetime]:
     if not ts_str or not isinstance(ts_str, str):
@@ -31506,7 +31546,7 @@ def _parse_iso_utc(ts_str: Optional[str]) -> Optional[datetime.datetime]:
     except Exception:
         return None
 
-async def compute_live_api_budgets(db: AsyncSession, target_tenant: str = "tenant-default") -> dict:
+async def compute_live_api_budgets(db: AsyncSession, target_tenant: str = "tenant-default", force_refresh: bool = False) -> dict:
     from backend.database.models import DocumentChunk
     raw_budgets = settings_db.get("api_budgets", {})
     default_budgets = DEFAULT_SETTINGS["api_budgets"]
@@ -31532,18 +31572,27 @@ async def compute_live_api_budgets(db: AsyncSession, target_tenant: str = "tenan
             "last_updated": saved.get("last_updated", None)
         }
 
-    # Resolve API Keys & Channels configuration
-    tenant_keys = settings_db.get("tenant_ai_providers", {}).get(target_tenant)
-    if not tenant_keys:
-        tenant_keys = settings_db.get("ai_providers", DEFAULT_SETTINGS["ai_providers"])
-    channels_cfg = settings_db.get("channels", DEFAULT_SETTINGS["channels"])
-    
-    google_key_val = (tenant_keys.get("google_api_key") or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
-    elevenlabs_key_val = (tenant_keys.get("elevenlabs_api_key") or os.getenv("ELEVENLABS_API_KEY") or "").strip()
-    openai_key_val = (tenant_keys.get("openai_api_key") or os.getenv("OPENAI_API_KEY") or "").strip()
-    anthropic_key_val = (tenant_keys.get("anthropic_api_key") or os.getenv("ANTHROPIC_API_KEY") or "").strip()
-    groq_key_val = (tenant_keys.get("groq_api_key") or os.getenv("GROQ_API_KEY") or "").strip()
-    deepgram_key_val = (os.getenv("DEEPGRAM_API_KEY") or "").strip()
+    # Resolve API Keys & Channels configuration (tenant -> global ai_providers -> env, transparently decrypting ENC_V1:)
+    global_ai_keys = settings_db.get("ai_providers", DEFAULT_SETTINGS["ai_providers"]) or {}
+    tenant_keys = (settings_db.get("tenant_ai_providers", {}) or {}).get(target_tenant) or {}
+    channels_cfg = settings_db.get("channels", DEFAULT_SETTINGS["channels"]) or {}
+
+    def _resolve_provider_key(field_name: str, *env_names: str) -> str:
+        raw_v = tenant_keys.get(field_name) or global_ai_keys.get(field_name) or ""
+        if not raw_v:
+            for en in env_names:
+                ev = os.getenv(en)
+                if ev:
+                    raw_v = ev
+                    break
+        return _decrypt_budget_secret(raw_v)
+
+    google_key_val = _resolve_provider_key("google_api_key", "GEMINI_API_KEY", "GOOGLE_API_KEY")
+    elevenlabs_key_val = _resolve_provider_key("elevenlabs_api_key", "ELEVENLABS_API_KEY")
+    openai_key_val = _resolve_provider_key("openai_api_key", "OPENAI_API_KEY")
+    anthropic_key_val = _resolve_provider_key("anthropic_api_key", "ANTHROPIC_API_KEY")
+    groq_key_val = _resolve_provider_key("groq_api_key", "GROQ_API_KEY")
+    deepgram_key_val = _resolve_provider_key("deepgram_api_key", "DEEPGRAM_API_KEY")
 
     google_key_present = bool(google_key_val)
     elevenlabs_key_present = bool(elevenlabs_key_val)
@@ -31554,7 +31603,13 @@ async def compute_live_api_budgets(db: AsyncSession, target_tenant: str = "tenan
     whatsapp_configured = bool((channels_cfg.get("whatsapp_token") or "").strip()) or bool(channels_cfg.get("whatsapp_accounts"))
 
     # Query ElevenLabs live subscription quota if key is configured
-    elevenlabs_live_sub = await fetch_elevenlabs_live_subscription(elevenlabs_key_val) if elevenlabs_key_present else None
+    elevenlabs_live_resp = (
+        await fetch_elevenlabs_live_subscription(elevenlabs_key_val, force_refresh=force_refresh)
+        if elevenlabs_key_present
+        else None
+    )
+    elevenlabs_live_sub = elevenlabs_live_resp if (isinstance(elevenlabs_live_resp, dict) and elevenlabs_live_resp.get("ok")) else None
+    elevenlabs_live_error = elevenlabs_live_resp.get("error") if (isinstance(elevenlabs_live_resp, dict) and not elevenlabs_live_resp.get("ok")) else None
 
     # Inspect configured AI Agents
     all_agents = settings_db.get("ai_agents", DEFAULT_SETTINGS["ai_agents"])
@@ -31908,24 +31963,45 @@ async def compute_live_api_budgets(db: AsyncSession, target_tenant: str = "tenan
         remaining = max(0.0, round(loaded - effective_spent, 6)) if loaded > 0 else 0.0
         usage_pct = round((effective_spent / loaded) * 100.0, 2) if loaded > 0 else 0.0
 
-        # If ElevenLabs live subscription quota is available, also compute character quota %
+        # If ElevenLabs live subscription quota is available, also compute live credit quota & reset date
         live_quota_info = None
-        if k == "elevenlabs" and elevenlabs_live_sub:
-            char_used = elevenlabs_live_sub["character_count"]
-            char_limit = elevenlabs_live_sub["character_limit"]
-            char_rem = max(0, char_limit - char_used)
-            char_pct = round((char_used / char_limit) * 100.0, 1) if char_limit > 0 else 0.0
-            live_quota_info = {
-                "provider": "elevenlabs",
-                "tier": elevenlabs_live_sub["tier"],
-                "used": char_used,
-                "limit": char_limit,
-                "remaining": char_rem,
-                "pct": char_pct,
-                "unit": "Karakter"
-            }
-            if loaded <= 0 and char_limit > 0:
-                usage_pct = char_pct
+        live_quota_error = None
+        if k == "elevenlabs":
+            live_quota_error = elevenlabs_live_error
+            if elevenlabs_live_sub:
+                char_used = elevenlabs_live_sub["character_count"]
+                char_limit = elevenlabs_live_sub["character_limit"]
+                char_rem = max(0, char_limit - char_used)
+                char_pct = round((char_used / char_limit) * 100.0, 1) if char_limit > 0 else 0.0
+                next_reset_unix = elevenlabs_live_sub.get("next_reset_unix")
+                next_reset_display = None
+                if next_reset_unix:
+                    try:
+                        reset_dt = datetime.datetime.fromtimestamp(
+                            int(next_reset_unix),
+                            tz=datetime.timezone(datetime.timedelta(hours=3)),
+                        )
+                        next_reset_display = reset_dt.strftime("%d.%m.%Y %H:%M")
+                    except Exception:
+                        next_reset_display = None
+                live_quota_info = {
+                    "provider": "elevenlabs",
+                    "tier": elevenlabs_live_sub["tier"],
+                    "status": elevenlabs_live_sub.get("status", "active"),
+                    "used": char_used,
+                    "limit": char_limit,
+                    "remaining": char_rem,
+                    "pct": char_pct,
+                    "unit": "Kredi",
+                    "est_flash_minutes": int(char_rem / 500),
+                    "est_std_minutes": int(char_rem / 1000),
+                    "next_reset_unix": next_reset_unix,
+                    "next_reset_display": next_reset_display,
+                    "can_extend": bool(elevenlabs_live_sub.get("can_extend", False)),
+                    "fetched_at": elevenlabs_live_sub.get("fetched_at"),
+                }
+                if char_limit > 0:
+                    usage_pct = char_pct
 
         # Daily burn rate based on period days (if topup set) or active_days
         if topup_dts[k]:
@@ -31949,8 +32025,10 @@ async def compute_live_api_budgets(db: AsyncSession, target_tenant: str = "tenan
         elif k == "elevenlabs":
             if live_quota_info:
                 breakdown = [
-                    {"label": "Canlı ElevenLabs Paket Kotası", "value": f"{live_quota_info['used']:,} / {live_quota_info['limit']:,} Karakter (%{live_quota_info['pct']})"},
-                    {"label": "Kalan Karakter Hakkı (Canlı API)", "value": f"{live_quota_info['remaining']:,} Karakter ({live_quota_info['tier'].upper()})"},
+                    {"label": "Canlı Paket & Kullanım", "value": f"{live_quota_info['used']:,} / {live_quota_info['limit']:,} Kredi (%{live_quota_info['pct']})"},
+                    {"label": "Kalan Kredi (Canlı API)", "value": f"{live_quota_info['remaining']:,} Kredi ({live_quota_info['tier'].upper()})"},
+                    {"label": "Tahmini Kalan Süre (Flash v2.5)", "value": f"~{live_quota_info['est_flash_minutes']} dk (Std: ~{live_quota_info['est_std_minutes']} dk)"},
+                    {"label": "Kota Yenilenme Tarihi", "value": live_quota_info.get("next_reset_display") or "Bilinmiyor"},
                     {"label": "Yükleme Sonrası Sentezlenen", "value": f"{st['total_chars']:,} Karakter ({st['call_count']} Çağrı)"},
                     {"label": "Tüm Zamanlar Sentezlenen", "value": f"{st['all_time_chars']:,} Karakter (${all_time_cost:.4f})"}
                 ]
@@ -31958,7 +32036,7 @@ async def compute_live_api_budgets(db: AsyncSession, target_tenant: str = "tenan
                 breakdown = [
                     {"label": "Yükleme Sonrası Sentezlenen", "value": f"{st['total_chars']:,} Karakter"},
                     {"label": "Sesli AI Görüşme Süresi", "value": f"{st['audio_minutes']} dk ({st['call_count']} Çağrı)"},
-                    {"label": "Tahmini Kalan Karakter", "value": f"~{int((remaining / 0.165) * 1000):,} Karakter" if loaded > 0 else "Ücret Yüklenmedi"},
+                    {"label": "Tahmini Kalan Kredi", "value": f"~{int((remaining / 0.04) * 1000):,} Kredi" if loaded > 0 else "Ücret Yüklenmedi"},
                     {"label": "Tüm Zamanlar Tüketim", "value": f"{st['all_time_chars']:,} Karakter (${all_time_cost:.4f})"}
                 ]
         elif k == "whatsapp":
@@ -32001,6 +32079,7 @@ async def compute_live_api_budgets(db: AsyncSession, target_tenant: str = "tenan
             "estimated_days_left": est_days_left,
             "last_updated": b.get("last_updated"),
             "live_quota": live_quota_info,
+            "live_quota_error": live_quota_error,
             "metrics": st,
             "breakdown": breakdown
         }
@@ -32008,9 +32087,13 @@ async def compute_live_api_budgets(db: AsyncSession, target_tenant: str = "tenan
     return result
 
 @app.get("/api/settings/api-budgets")
-async def get_api_budgets(user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
+async def get_api_budgets(
+    refresh: int = 0,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
     target_tenant = user_info.get("tenant_id") or "tenant-default"
-    return await compute_live_api_budgets(db, target_tenant)
+    return await compute_live_api_budgets(db, target_tenant, force_refresh=bool(refresh))
 
 class ServiceBudgetActionSchema(BaseModel):
     provider: str

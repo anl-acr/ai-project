@@ -916,13 +916,29 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                         key={prov}
                         className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-100 dark:border-slate-800"
                       >
-                        <span className="text-[10px] font-extrabold text-slate-500 uppercase block">{prov}</span>
-                        <p className="text-sm font-extrabold text-slate-900 dark:text-white font-mono mt-0.5">
-                          <AnimatedNumber value={Number(info.spent_credit || 0)} prefix="$" decimals={2} />
-                          <span className="text-[10px] text-slate-400 font-normal">
-                            {" "}/ <AnimatedNumber value={Number(info.loaded_credit || 0)} prefix="$" decimals={0} />
-                          </span>
-                        </p>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[10px] font-extrabold text-slate-500 uppercase">{prov}</span>
+                          {info.live_quota?.tier && (
+                            <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                              {info.live_quota.tier}
+                            </span>
+                          )}
+                        </div>
+                        {info.live_quota && Number(info.live_quota.limit || 0) > 0 ? (
+                          <p className="text-sm font-extrabold text-slate-900 dark:text-white font-mono mt-0.5">
+                            {Number(info.live_quota.remaining || 0).toLocaleString("tr-TR")}
+                            <span className="text-[10px] text-slate-400 font-normal">
+                              {" "}/ {Number(info.live_quota.limit || 0).toLocaleString("tr-TR")} Kredi
+                            </span>
+                          </p>
+                        ) : (
+                          <p className="text-sm font-extrabold text-slate-900 dark:text-white font-mono mt-0.5">
+                            <AnimatedNumber value={Number(info.spent_credit || 0)} prefix="$" decimals={2} />
+                            <span className="text-[10px] text-slate-400 font-normal">
+                              {" "}/ <AnimatedNumber value={Number(info.loaded_credit || 0)} prefix="$" decimals={0} />
+                            </span>
+                          </p>
+                        )}
                       </div>
                     ))}
                   </div>
