@@ -686,134 +686,225 @@ export default function APIBudgetSettings({ backendHost = "localhost:8000" }) {
       {/* Top Compact 4-Column Overview Strip (3 KPIs + Monthly Hard Stop Guard) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         {/* KPI 1: ElevenLabs Live Quota (if active) OR Remaining Package Balance */}
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">
-              {summary.elevenlabsLive ? "ElevenLabs Canlı Kota" : "Kalan Paket Bakiyesi"}
-            </span>
-            {summary.elevenlabsLive ? (
-              <>
-                <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
-                  {Number(summary.elevenlabsLive.remaining || 0).toLocaleString("tr-TR")}{" "}
-                  <span className="text-xs font-bold text-slate-400">
-                    / {Number(summary.elevenlabsLive.limit || 0).toLocaleString("tr-TR")} Kredi
+        {(() => {
+          const elLive = summary.elevenlabsLive;
+          const kpi1Pct = elLive
+            ? Math.min(100, Math.max(0, Number(elLive.pct || 0)))
+            : summary.totalLoaded > 0
+            ? Math.min(100, Math.round((summary.totalSpent / summary.totalLoaded) * 1000) / 10)
+            : 0;
+          const kpi1BarCls =
+            kpi1Pct >= 90 ? "bg-rose-500" : kpi1Pct >= 75 ? "bg-amber-500" : "bg-emerald-500";
+          return (
+            <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm flex flex-col justify-between gap-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">
+                    {elLive ? "ElevenLabs Canlı Kota" : "Kalan Paket Bakiyesi"}
+                  </span>
+                  {elLive ? (
+                    <>
+                      <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
+                        {Number(elLive.remaining || 0).toLocaleString("tr-TR")}{" "}
+                        <span className="text-xs font-bold text-slate-400">
+                          / {Number(elLive.limit || 0).toLocaleString("tr-TR")} Kredi
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 block truncate">
+                        {String(elLive.tier || "").toUpperCase()} • ~{elLive.est_flash_minutes || 0} dk Flash
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        {formatBalanceDisplay(summary.totalLoaded, summary.totalRemaining, summary.totalSpent)}
+                      </div>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 block">
+                        Tanımlı bütçe: ${summary.totalLoaded.toFixed(2)}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 shrink-0">
+                  {elLive ? <Radio size={18} /> : <DollarSign size={18} />}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                  <span>Kullanım Oranı</span>
+                  <span className={kpi1Pct >= 80 ? "text-rose-500" : "text-slate-600 dark:text-slate-300"}>
+                    %{kpi1Pct}
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 block truncate">
-                  {String(summary.elevenlabsLive.tier || "").toUpperCase()} • ~
-                  {summary.elevenlabsLive.est_flash_minutes || 0} dk Flash
-                </span>
-              </>
-            ) : (
-              <>
-                <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
-                  {formatBalanceDisplay(summary.totalLoaded, summary.totalRemaining, summary.totalSpent)}
+                <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${kpi1BarCls}`}
+                    style={{ width: `${kpi1Pct}%` }}
+                  />
                 </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 block">
-                  Tanımlı bütçe: ${summary.totalLoaded.toFixed(2)}
-                </span>
-              </>
-            )}
-          </div>
-          <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 shrink-0">
-            {summary.elevenlabsLive ? <Radio size={18} /> : <DollarSign size={18} />}
-          </div>
-        </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* KPI 2: Period Spent */}
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">
-              Dönem Harcaması
-            </span>
-            <div className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
-              {formatSpendDisplay(summary.totalSpent)}
+        {(() => {
+          const kpi2Pct =
+            summary.totalLoaded > 0
+              ? Math.min(100, Math.round((summary.totalSpent / summary.totalLoaded) * 1000) / 10)
+              : 0;
+          const kpi2BarCls =
+            kpi2Pct >= 90 ? "bg-rose-500" : kpi2Pct >= 75 ? "bg-amber-500" : bg;
+          return (
+            <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm flex flex-col justify-between gap-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">
+                    Dönem Harcaması
+                  </span>
+                  <div className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
+                    {formatSpendDisplay(summary.totalSpent)}
+                  </div>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 block truncate">
+                    {summary.totalLoaded > 0
+                      ? `Kalan: ${formatBalanceDisplay(summary.totalLoaded, summary.totalRemaining, summary.totalSpent)} • ~${formatSpendDisplay(summary.totalDailyBurn)}/gün`
+                      : `Günlük ort. ~${formatSpendDisplay(summary.totalDailyBurn)} / gün`}
+                  </span>
+                </div>
+                <div className={`p-2.5 rounded-xl ${lightBg} ${text} border ${borderLight} shrink-0`}>
+                  <TrendingUp size={18} />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                  <span>Paket Kullanımı</span>
+                  <span className="text-slate-600 dark:text-slate-300">%{kpi2Pct}</span>
+                </div>
+                <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${kpi2BarCls}`}
+                    style={{ width: `${kpi2Pct}%` }}
+                  />
+                </div>
+              </div>
             </div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 block truncate">
-              {summary.totalLoaded > 0
-                ? `Kalan: ${formatBalanceDisplay(summary.totalLoaded, summary.totalRemaining, summary.totalSpent)} • ~${formatSpendDisplay(summary.totalDailyBurn)}/gün`
-                : `Günlük ort. ~${formatSpendDisplay(summary.totalDailyBurn)} / gün`}
-            </span>
-          </div>
-          <div className={`p-2.5 rounded-xl ${lightBg} ${text} border ${borderLight} shrink-0`}>
-            <TrendingUp size={18} />
-          </div>
-        </div>
+          );
+        })()}
 
         {/* KPI 3: Active Services & AI Traffic */}
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">
-              Aktif Servis & Trafik
-            </span>
-            <div className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
-              {activeProviders.length}{" "}
-              <span className="text-xs font-bold text-slate-400">/ {enrichedProviders.length} Servis</span>
+        {(() => {
+          const kpi3Pct =
+            enrichedProviders.length > 0
+              ? Math.round((activeProviders.length / enrichedProviders.length) * 100)
+              : 0;
+          return (
+            <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm flex flex-col justify-between gap-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">
+                    Aktif Servis & Trafik
+                  </span>
+                  <div className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
+                    {activeProviders.length}{" "}
+                    <span className="text-xs font-bold text-slate-400">/ {enrichedProviders.length} Servis</span>
+                  </div>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 block truncate">
+                    {summary.totalCalls} AI Çağrı ({summary.totalAudioMinutes.toFixed(1)} dk)
+                  </span>
+                </div>
+                <div className={`p-2.5 rounded-xl ${lightBg} ${text} border ${borderLight} shrink-0`}>
+                  <Sparkles size={18} />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                  <span>Aktiflik Oranı</span>
+                  <span className="text-slate-600 dark:text-slate-300">%{kpi3Pct}</span>
+                </div>
+                <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${bg}`}
+                    style={{ width: `${kpi3Pct}%` }}
+                  />
+                </div>
+              </div>
             </div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 block truncate">
-              {summary.totalCalls} AI Çağrı ({summary.totalAudioMinutes.toFixed(1)} dk)
-            </span>
-          </div>
-          <div className={`p-2.5 rounded-xl ${lightBg} ${text} border ${borderLight} shrink-0`}>
-            <Sparkles size={18} />
-          </div>
-        </div>
+          );
+        })()}
 
         {/* KPI 4: Compact Monthly Hard Budget Stop */}
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <ShieldCheck size={14} className={hardStopEnabled ? text : "text-slate-400"} />
-              <span className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider truncate">
-                Sert Bütçe Koruması
-              </span>
+        {(() => {
+          const limNum = Number(monthlyLimitUsd || 0);
+          const kpi4Pct =
+            limNum > 0 ? Math.min(100, Math.round((monthSpentUsd / limNum) * 1000) / 10) : 0;
+          const kpi4BarCls =
+            kpi4Pct >= 90 ? "bg-rose-500" : kpi4Pct >= 75 ? "bg-amber-500" : "bg-emerald-500";
+          return (
+            <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <ShieldCheck size={14} className={hardStopEnabled ? text : "text-slate-400"} />
+                  <span className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider truncate">
+                    Sert Bütçe Koruması
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={!hasWritePermission}
+                  onClick={() => hasWritePermission && setHardStopEnabled((v) => !v)}
+                  title="Aylık limit aşılınca yeni AI çağrılarını canlı temsilciye aktar"
+                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
+                    hardStopEnabled ? bg : "bg-slate-300 dark:bg-slate-700"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform mt-0.5 ${
+                      hardStopEnabled ? "translate-x-4" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">
+                    $
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={monthlyLimitUsd}
+                    onChange={(e) => setMonthlyLimitUsd(e.target.value)}
+                    disabled={!hasWritePermission}
+                    className="w-full pl-6 pr-2 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
+                  />
+                </div>
+                {hasWritePermission && (
+                  <button
+                    type="button"
+                    disabled={guardSaving}
+                    onClick={handleSaveHardGuard}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold text-white ${bg} ${hover} disabled:opacity-50 cursor-pointer shrink-0`}
+                  >
+                    Kaydet
+                  </button>
+                )}
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                  <span className="truncate">Bu ay: ${monthSpentUsd.toFixed(4)}</span>
+                  <span className="text-slate-600 dark:text-slate-300 shrink-0">%{kpi4Pct}</span>
+                </div>
+                <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${kpi4BarCls}`}
+                    style={{ width: `${kpi4Pct}%` }}
+                  />
+                </div>
+              </div>
             </div>
-            <button
-              type="button"
-              disabled={!hasWritePermission}
-              onClick={() => hasWritePermission && setHardStopEnabled((v) => !v)}
-              title="Aylık limit aşılınca yeni AI çağrılarını canlı temsilciye aktar"
-              className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
-                hardStopEnabled ? bg : "bg-slate-300 dark:bg-slate-700"
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform mt-0.5 ${
-                  hardStopEnabled ? "translate-x-4" : "translate-x-0.5"
-                }`}
-              />
-            </button>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <div className="relative flex-1">
-              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">
-                $
-              </span>
-              <input
-                type="number"
-                min={0}
-                step="1"
-                value={monthlyLimitUsd}
-                onChange={(e) => setMonthlyLimitUsd(e.target.value)}
-                disabled={!hasWritePermission}
-                className="w-full pl-6 pr-2 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
-              />
-            </div>
-            {hasWritePermission && (
-              <button
-                type="button"
-                disabled={guardSaving}
-                onClick={handleSaveHardGuard}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold text-white ${bg} ${hover} disabled:opacity-50 cursor-pointer shrink-0`}
-              >
-                Kaydet
-              </button>
-            )}
-          </div>
-          <span className="text-[10px] text-slate-400 truncate">
-            Bu ay tahmini: <strong className="text-slate-600 dark:text-slate-300">${monthSpentUsd.toFixed(4)}</strong>
-          </span>
-        </div>
+          );
+        })()}
       </div>
 
       {/* MAIN VIEW: CARDS MODE */}
@@ -1154,31 +1245,45 @@ export default function APIBudgetSettings({ backendHost = "localhost:8000" }) {
                     return (
                       <div
                         key={prov.key}
-                        className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/60 dark:border-slate-800/70 flex items-center justify-between gap-3"
+                        className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/60 dark:border-slate-800/70 space-y-2.5"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 shrink-0">
-                            <IconComponent size={16} />
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 shrink-0">
+                              <IconComponent size={16} />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-extrabold text-slate-700 dark:text-slate-200 truncate">
+                                {prov.name}
+                              </div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                API Anahtarı Tanımsız • {prov.unitHint}
+                              </div>
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-extrabold text-slate-700 dark:text-slate-200 truncate">
-                              {prov.name}
-                            </div>
-                            <div className="text-[10px] text-slate-400 truncate">
-                              API Anahtarı Tanımsız • {prov.unitHint}
-                            </div>
+                          {hasWritePermission && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenAddModal(prov)}
+                              title={`${prov.shortName} İçin Bütçe Tanımla`}
+                              className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-all cursor-pointer"
+                            >
+                              <Plus size={16} />
+                            </button>
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                            <span>Kullanım</span>
+                            <span>%{prov.usagePct}</span>
+                          </div>
+                          <div className="w-full h-1.5 bg-slate-200/70 dark:bg-slate-800 rounded-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                              style={{ width: `${prov.usagePct}%` }}
+                            />
                           </div>
                         </div>
-                        {hasWritePermission && (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenAddModal(prov)}
-                            title={`${prov.shortName} İçin Bütçe Tanımla`}
-                            className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-all cursor-pointer"
-                          >
-                            <Plus size={16} />
-                          </button>
-                        )}
                       </div>
                     );
                   })}
@@ -1222,19 +1327,48 @@ export default function APIBudgetSettings({ backendHost = "localhost:8000" }) {
                           {badge.label}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300 font-medium">
-                        {p.hasLiveQuota ? (
-                          <span>
-                            {Number(p.liveQuota.used || 0).toLocaleString("tr-TR")} /{" "}
-                            {Number(p.liveQuota.limit || 0).toLocaleString("tr-TR")} Kredi (%{p.liveQuota.pct})
-                          </span>
-                        ) : p.key === "whatsapp" ? (
-                          <span>{p.metrics.chat_messages || 0} Mesaj</span>
-                        ) : (
-                          <span>
-                            {p.metrics.call_count || 0} Çağrı ({p.metrics.audio_minutes || 0} dk)
-                          </span>
-                        )}
+                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300 font-medium min-w-[200px]">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span>
+                              {p.hasLiveQuota ? (
+                                <>
+                                  {Number(p.liveQuota.used || 0).toLocaleString("tr-TR")} /{" "}
+                                  {Number(p.liveQuota.limit || 0).toLocaleString("tr-TR")} Kredi
+                                </>
+                              ) : p.key === "whatsapp" ? (
+                                <>{p.metrics.chat_messages || 0} Mesaj</>
+                              ) : (
+                                <>
+                                  {p.metrics.call_count || 0} Çağrı ({p.metrics.audio_minutes || 0} dk)
+                                </>
+                              )}
+                            </span>
+                            <span
+                              className={`text-[11px] font-extrabold shrink-0 ${
+                                p.isDepleted || p.rawPct >= 90
+                                  ? "text-rose-500"
+                                  : p.isCritical || p.rawPct >= 75
+                                  ? "text-amber-500"
+                                  : "text-emerald-600 dark:text-emerald-400"
+                              }`}
+                            >
+                              %{p.usagePct}
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                p.isDepleted || p.rawPct >= 90
+                                  ? "bg-rose-500"
+                                  : p.isCritical || p.rawPct >= 75
+                                  ? "bg-amber-500"
+                                  : "bg-emerald-500"
+                              }`}
+                              style={{ width: `${Math.min(100, Math.max(0, p.usagePct))}%` }}
+                            />
+                          </div>
+                        </div>
                       </td>
                       <td className="py-3 px-4 font-bold text-slate-800 dark:text-slate-200">
                         ${p.loaded.toFixed(2)}

@@ -911,36 +911,66 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                   <p className="text-xs text-slate-400 py-4 text-center">Bütçe verisi yükleniyor veya tanımlı değil.</p>
                 ) : (
                   <div className="grid grid-cols-2 gap-2.5">
-                    {providers.map(([prov, info]) => (
-                      <div
-                        key={prov}
-                        className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-100 dark:border-slate-800"
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-[10px] font-extrabold text-slate-500 uppercase">{prov}</span>
-                          {info.live_quota?.tier && (
-                            <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                              {info.live_quota.tier}
-                            </span>
+                    {providers.map(([prov, info]) => {
+                      const hasLiveQ = Boolean(info.live_quota && Number(info.live_quota.limit || 0) > 0);
+                      const loadedNum = Number(info.loaded_credit || 0);
+                      const spentNum = Number(info.spent_credit || 0);
+                      const pctVal = hasLiveQ
+                        ? Math.min(100, Math.max(0, Number(info.live_quota.pct || 0)))
+                        : loadedNum > 0
+                        ? Math.min(100, Math.round((spentNum / loadedNum) * 1000) / 10)
+                        : 0;
+                      const barCls =
+                        pctVal >= 90 ? "bg-rose-500" : pctVal >= 75 ? "bg-amber-500" : "bg-emerald-500";
+                      return (
+                        <div
+                          key={prov}
+                          className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-100 dark:border-slate-800 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-extrabold text-slate-500 uppercase">{prov}</span>
+                            {info.live_quota?.tier ? (
+                              <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                                {info.live_quota.tier}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400">
+                                %{pctVal}
+                              </span>
+                            )}
+                          </div>
+                          {hasLiveQ ? (
+                            <p className="text-sm font-extrabold text-slate-900 dark:text-white font-mono">
+                              {Number(info.live_quota.remaining || 0).toLocaleString("tr-TR")}
+                              <span className="text-[10px] text-slate-400 font-normal">
+                                {" "}/ {Number(info.live_quota.limit || 0).toLocaleString("tr-TR")} Kredi
+                              </span>
+                            </p>
+                          ) : (
+                            <p className="text-sm font-extrabold text-slate-900 dark:text-white font-mono">
+                              <AnimatedNumber value={spentNum} prefix="$" decimals={2} />
+                              <span className="text-[10px] text-slate-400 font-normal">
+                                {" "}/ <AnimatedNumber value={loadedNum} prefix="$" decimals={0} />
+                              </span>
+                            </p>
                           )}
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[9px] font-bold text-slate-400">
+                              <span>Kullanım</span>
+                              <span className={pctVal >= 80 ? "text-rose-500" : "text-slate-500 dark:text-slate-400"}>
+                                %{pctVal}
+                              </span>
+                            </div>
+                            <div className="w-full h-1.5 bg-slate-200/80 dark:bg-slate-800 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${barCls}`}
+                                style={{ width: `${pctVal}%` }}
+                              />
+                            </div>
+                          </div>
                         </div>
-                        {info.live_quota && Number(info.live_quota.limit || 0) > 0 ? (
-                          <p className="text-sm font-extrabold text-slate-900 dark:text-white font-mono mt-0.5">
-                            {Number(info.live_quota.remaining || 0).toLocaleString("tr-TR")}
-                            <span className="text-[10px] text-slate-400 font-normal">
-                              {" "}/ {Number(info.live_quota.limit || 0).toLocaleString("tr-TR")} Kredi
-                            </span>
-                          </p>
-                        ) : (
-                          <p className="text-sm font-extrabold text-slate-900 dark:text-white font-mono mt-0.5">
-                            <AnimatedNumber value={Number(info.spent_credit || 0)} prefix="$" decimals={2} />
-                            <span className="text-[10px] text-slate-400 font-normal">
-                              {" "}/ <AnimatedNumber value={Number(info.loaded_credit || 0)} prefix="$" decimals={0} />
-                            </span>
-                          </p>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

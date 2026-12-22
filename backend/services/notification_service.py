@@ -223,6 +223,16 @@ DEFAULT_NOTIFICATION_EVENTS: Dict[str, Dict[str, Any]] = {
         "category": "Yapay Zeka (AI)",
         "severity": "critical"
     },
+    "ai_token_low_warning": {
+        "enabled": True,
+        "email": True,
+        "whatsapp": False,
+        "threshold_pct": 80,
+        "title": "AI Token / Kredi Kotası Belirlenen Eşiği Aştığında (Azaldığında)",
+        "description": "ElevenLabs (canlı kredi kotası), Google Gemini, OpenAI, Anthropic, Groq veya Deepgram servislerinden herhangi birinde tüketim oranı belirlediğiniz yüzde eşiğine ulaştığında (kredi/token azaldığında) otomatik uyarı e-postası gönderir.",
+        "category": "Yapay Zeka (AI)",
+        "severity": "warning"
+    },
     "system_reboot": {
         "enabled": True,
         "email": True,
@@ -331,6 +341,7 @@ DEFAULT_NOTIFICATION_SETTINGS: Dict[str, Any] = {
 
 # Cooldown tracker in memory: { f"{tenant_id}:{event_key}": last_sent_epoch }
 _LAST_NOTIFICATION_TIMES: Dict[str, float] = {}
+_LAST_QUOTA_ALERT_TIMES: Dict[str, float] = {}
 _LAST_TRUNK_STATUS_MAP: Dict[str, bool] = {}
 _LAST_AMI_CONNECTED: Optional[bool] = None
 
@@ -376,6 +387,12 @@ def get_tenant_notification_settings(settings_db: dict, tenant_id: str = "tenant
             ev_copy["enabled"] = bool(user_ev.get("enabled", ev_default["enabled"]))
             ev_copy["email"] = bool(user_ev.get("email", ev_default["email"]))
             ev_copy["whatsapp"] = bool(user_ev.get("whatsapp", ev_default["whatsapp"]))
+            if "threshold_pct" in ev_default or "threshold_pct" in user_ev:
+                try:
+                    t_val = int(float(user_ev.get("threshold_pct", ev_default.get("threshold_pct", 80))))
+                    ev_copy["threshold_pct"] = max(10, min(99, t_val))
+                except Exception:
+                    ev_copy["threshold_pct"] = int(ev_default.get("threshold_pct", 80))
         merged_events[ev_key] = ev_copy
 
     merged["events"] = merged_events
@@ -864,6 +881,120 @@ def trigger_notification_bg(
         pass
 
 
+async def check_ai_token_quotas_and_notify(budgets_map: Dict[str, Any], tenant_id: str = "tenant-default"):
+    """
+    Evaluates all AI provider budgets and live quotas (e.g. ElevenLabs live credits, Google Gemini, OpenAI, etc.)
+    against the user-configured `ai_token_low_warning.threshold_pct` and dispatches an email/WhatsApp warning
+    with per-provider anti-spam cooldown (resets automatically once topped up below threshold).
+    """
+    if not isinstance(budgets_map, dict) or not budgets_map:
+        return
+    try:
+        from backend.main import settings_db
+        cfg = get_tenant_notification_settings(settings_db, tenant_id)
+        if not cfg.get("enabled", True):
+            return
+        ev_cfg = (cfg.get("events") or {}).get("ai_token_low_warning") or {}
+        if not ev_cfg.get("enabled", False):
+            return
+        if not ev_cfg.get("email", False) and not ev_cfg.get("whatsapp", False):
+            return
+
+        try:
+            threshold_pct = max(10, min(99, int(float(ev_cfg.get("threshold_pct", 80)))))
+        except Exception:
+            threshold_pct = 80
+
+        # Per-provider cooldown: at least 60 minutes (or configured cooldown if larger) to avoid email flooding
+        cooldown_sec = max(3600, int(cfg.get("cooldown_minutes", 5) or 5) * 60)
+        now_ts = time.time()
+
+        provider_labels = {
+            "elevenlabs": "ElevenLabs (Canlı Çeviri & TTS)",
+            "google": "Google Gemini (Live Ses & LLM)",
+            "openai": "OpenAI (GPT-4o / Whisper)",
+            "anthropic": "Anthropic Claude",
+            "groq": "Groq LPU",
+            "deepgram": "Deepgram STT",
+        }
+
+        for p_key, p_label in provider_labels.items():
+            p_data = budgets_map.get(p_key)
+            if not isinstance(p_data, dict):
+                continue
+
+            live_q = p_data.get("live_quota")
+            has_live = isinstance(live_q, dict) and int(live_q.get("limit", 0) or 0) > 0
+            loaded = float(p_data.get("loaded_credit", 0) or 0)
+            spent = float(p_data.get("spent_credit_exact", p_data.get("spent_credit", 0)) or 0)
+            remaining = max(0.0, loaded - spent) if loaded > 0 else 0.0
+
+            if has_live:
+                used_pct = float(live_q.get("pct", 0) or 0)
+            elif loaded > 0:
+                used_pct = round((spent / loaded) * 100.0, 1)
+            else:
+                continue
+
+            ckey = f"{tenant_id}:{p_key}"
+            if used_pct < threshold_pct:
+                # Top-up / reset detected -> clear cooldown so future crossings alert immediately
+                _LAST_QUOTA_ALERT_TIMES.pop(ckey, None)
+                continue
+
+            last_sent = _LAST_QUOTA_ALERT_TIMES.get(ckey, 0.0)
+            if (now_ts - last_sent) < cooldown_sec:
+                continue
+
+            _LAST_QUOTA_ALERT_TIMES[ckey] = now_ts
+            rem_pct = max(0.0, round(100.0 - used_pct, 1))
+            is_depleted = used_pct >= 99.5
+
+            if has_live:
+                q_used = int(live_q.get("used", 0) or 0)
+                q_lim = int(live_q.get("limit", 0) or 0)
+                q_rem = int(live_q.get("remaining", 0) or 0)
+                q_tier = str(live_q.get("tier") or "").upper()
+                q_reset = live_q.get("next_reset_display") or "Belirtilmedi"
+                q_flash_min = int(live_q.get("est_flash_minutes", 0) or 0)
+                detail_lines = [
+                    f"• Servis: {p_label} ({q_tier} Paketi)",
+                    f"• Kullanım Oranı: %{used_pct:.1f} (Kalan: %{rem_pct:.1f})",
+                    f"• Kalan Kredi: {q_rem:,} / {q_lim:,} Kredi (Kullanılan: {q_used:,})",
+                    f"• Tahmini Kalan Süre (Flash v2.5): ~{q_flash_min} dakika",
+                    f"• Kota Yenilenme Tarihi: {q_reset}",
+                    f"• Tanımlı Uyarı Eşiği: %{threshold_pct}",
+                ]
+            else:
+                detail_lines = [
+                    f"• Servis: {p_label}",
+                    f"• Paket Kullanım Oranı: %{used_pct:.1f} (Kalan: %{rem_pct:.1f})",
+                    f"• Harcanan / Paket: ${spent:.4f} / ${loaded:.2f} (Kalan: ${remaining:.2f})",
+                    f"• Tanımlı Uyarı Eşiği: %{threshold_pct}",
+                ]
+
+            title = (
+                f"ACİL: {p_label} Token/Kredi Kotası Tükendi (%{used_pct:.1f})"
+                if is_depleted
+                else f"Uyarı: {p_label} Token/Kredi Kotası Azaldı (%{used_pct:.1f} Kullanıldı)"
+            )
+            msg = (
+                "Yapay zeka servisinizde kredi/token kullanımı belirlediğiniz uyarı eşiğine ulaştı.\n\n"
+                + "\n".join(detail_lines)
+                + "\n\nKesinti yaşamamak için ilgili platformdan paket/kredi yenilemesi yapabilirsiniz."
+            )
+            await dispatch_system_notification(
+                event_key="ai_token_low_warning",
+                title=title,
+                message=msg,
+                severity="critical" if is_depleted else "warning",
+                tenant_id=tenant_id,
+                force=True,
+            )
+    except Exception as e_qchk:
+        print(f"[AI Quota Email Alert Check Warning]: {e_qchk}")
+
+
 async def monitor_system_health_and_notify():
     """
     Background worker that periodically checks:
@@ -871,9 +1002,11 @@ async def monitor_system_health_and_notify():
     - Asterisk AMI & Core service health
     - Disk / CPU / RAM critical usage (> 90%)
     - License expiration proximity
+    - AI Token / Credit quota threshold alerts (every 5 minutes)
     """
     global _LAST_AMI_CONNECTED
     await asyncio.sleep(15)
+    _quota_tick = 0
 
     while True:
         try:
@@ -944,6 +1077,19 @@ async def monitor_system_health_and_notify():
                             force=True
                         )
                 _LAST_TRUNK_STATUS_MAP[t_name] = is_reg
+
+            # 4. Check AI Token / Credit Quotas every 5 minutes (5 * 60s)
+            _quota_tick += 1
+            if _quota_tick >= 5:
+                _quota_tick = 0
+                try:
+                    from backend.database.config import AsyncSessionLocal
+                    from backend.main import compute_live_api_budgets
+                    async with AsyncSessionLocal() as q_db:
+                        q_budgets = await compute_live_api_budgets(q_db, "tenant-default", force_refresh=True)
+                    await check_ai_token_quotas_and_notify(q_budgets, "tenant-default")
+                except Exception as e_qbg:
+                    print(f"[Health Monitor AI Quota Check Warning]: {e_qbg}")
 
         except Exception as e:
             print(f"[Health Monitor Notification Loop Error]: {e}")

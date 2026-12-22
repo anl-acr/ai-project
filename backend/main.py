@@ -32084,6 +32084,12 @@ async def compute_live_api_budgets(db: AsyncSession, target_tenant: str = "tenan
             "breakdown": breakdown
         }
 
+    try:
+        from backend.services.notification_service import check_ai_token_quotas_and_notify
+        asyncio.create_task(check_ai_token_quotas_and_notify(dict(result), target_tenant))
+    except Exception:
+        pass
+
     return result
 
 @app.get("/api/settings/api-budgets")

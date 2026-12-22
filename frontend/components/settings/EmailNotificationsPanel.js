@@ -54,6 +54,16 @@ const DEFAULT_EVENTS_META = [
     icon: Bot
   },
   {
+    key: "ai_token_low_warning",
+    title: "AI Token / Kredi Kotası Belirlenen Eşiği Aştığında (Azaldığında)",
+    description: "ElevenLabs (canlı kredi kotası), Google Gemini, OpenAI, Anthropic, Groq veya Deepgram servislerinden herhangi birinde tüketim oranı belirlediğiniz yüzdeye ulaştığında otomatik uyarı e-postası gönderir.",
+    category: "Yapay Zeka (AI)",
+    severity: "warning",
+    hasThreshold: true,
+    defaultThreshold: 80,
+    icon: Bot
+  },
+  {
     key: "system_reboot",
     title: "Sistem Reboot Edildiğinde / Servisler Başlatıldığında",
     description: "Sunucu yeniden başlatıldığında veya RUNA ana arka plan servisleri (Backend / AudioSocket) ayağa kalktığında durum bilgisi gönderir.",
@@ -236,7 +246,7 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
         const mergedEvents = {};
         DEFAULT_EVENTS_META.forEach((meta) => {
           const existing = data?.events?.[meta.key] || {};
-          mergedEvents[meta.key] = {
+          const entry = {
             title: existing.title || meta.title,
             description: existing.description || meta.description,
             category: existing.category || meta.category,
@@ -245,6 +255,11 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
             email: existing.email !== undefined ? existing.email : true,
             whatsapp: existing.whatsapp !== undefined ? existing.whatsapp : false
           };
+          if (meta.hasThreshold) {
+            const rawThr = Number(existing.threshold_pct ?? meta.defaultThreshold ?? 80);
+            entry.threshold_pct = Number.isFinite(rawThr) ? Math.max(10, Math.min(99, Math.round(rawThr))) : 80;
+          }
+          mergedEvents[meta.key] = entry;
         });
         setConfig({
           enabled: data.enabled !== undefined ? data.enabled : true,
@@ -991,6 +1006,65 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                       {meta.description}
                     </p>
+                    {meta.hasThreshold && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
+                        <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                          Mail Gönderim Eşiği (Kullanım %):
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {[70, 80, 85, 90, 95].map((preset) => {
+                            const curThr = Number(ev.threshold_pct ?? meta.defaultThreshold ?? 80);
+                            const isSel = curThr === preset;
+                            return (
+                              <button
+                                key={preset}
+                                type="button"
+                                disabled={!canWrite || !ev.enabled}
+                                onClick={() => updateEventField(meta.key, "threshold_pct", preset)}
+                                className={`px-2 py-1 rounded-lg text-[11px] font-extrabold border transition-all cursor-pointer disabled:opacity-50 ${
+                                  isSel
+                                    ? `${bg} text-white border-transparent shadow-sm`
+                                    : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                }`}
+                              >
+                                %{preset}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <span className="text-[11px] font-bold text-slate-400">%</span>
+                          <input
+                            type="number"
+                            min={10}
+                            max={99}
+                            step={1}
+                            disabled={!canWrite || !ev.enabled}
+                            value={ev.threshold_pct ?? meta.defaultThreshold ?? 80}
+                            onChange={(e) => {
+                              const s = e.target.value;
+                              if (s === "") {
+                                updateEventField(meta.key, "threshold_pct", "");
+                                return;
+                              }
+                              const raw = parseInt(s, 10);
+                              if (Number.isFinite(raw)) {
+                                updateEventField(meta.key, "threshold_pct", Math.min(99, Math.max(0, raw)));
+                              }
+                            }}
+                            onBlur={(e) => {
+                              const raw = parseInt(e.target.value, 10);
+                              const clamped = Number.isFinite(raw) ? Math.max(10, Math.min(99, raw)) : (meta.defaultThreshold ?? 80);
+                              updateEventField(meta.key, "threshold_pct", clamped);
+                            }}
+                            className="w-16 px-2 py-1 rounded-lg text-xs font-extrabold text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none disabled:opacity-50"
+                          />
+                        </div>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${lightBg} ${text} ${borderLight}`}>
+                          Kullanım %{Math.max(10, Math.min(99, Number(ev.threshold_pct || meta.defaultThreshold || 80)))} olunca (Kalan %{Math.max(1, 100 - Math.max(10, Math.min(99, Number(ev.threshold_pct || meta.defaultThreshold || 80))))}) uyarır
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
