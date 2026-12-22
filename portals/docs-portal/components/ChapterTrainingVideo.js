@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Play,
   PlayCircle,
@@ -11,19 +11,79 @@ import {
   ChevronUp,
   Film,
   AlertCircle,
-  Sparkles
+  Sparkles,
+  Monitor,
+  Smartphone,
+  PhoneCall,
+  ListVideo,
+  Link2,
+  Check
 } from "lucide-react";
 
 const SPEED_OPTIONS = [1, 1.25, 1.5, 2];
 
+function PlatformIcon({ platform, size = 14 }) {
+  if (platform === "desktop") return <Monitor size={size} />;
+  if (platform === "mobile") return <Smartphone size={size} />;
+  if (platform === "webphone") return <PhoneCall size={size} />;
+  return <Film size={size} />;
+}
+
 export default function ChapterTrainingVideo({ chapter, video }) {
   const videoRef = useRef(null);
-  const availableLangs = ["tr", "en"].filter((l) => Boolean(video?.[l]?.src));
+
+  // Support both single-video objects and multi-video playlists (Web Telefon / RUNA Masaüstü / RUNA Mobil)
+  const playlist = useMemo(() => {
+    if (Array.isArray(video?.playlist) && video.playlist.length > 0) {
+      return video.playlist;
+    }
+    return video ? [video] : [];
+  }, [video]);
+
+  const [activeIdx, setActiveIdx] = useState(0);
+  const currentItem = playlist[activeIdx] || playlist[0] || video;
+
+  const availableLangs = ["tr", "en"].filter((l) => Boolean(currentItem?.[l]?.src));
   const [lang, setLang] = useState(() => (availableLangs.includes("tr") ? "tr" : availableLangs[0] || "tr"));
   const [speed, setSpeed] = useState(1);
   const [collapsed, setCollapsed] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  // Respect URL ?video=webphone|desktop|masaustu|mobile|mobil on mount or chapter change
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let initialIdx = 0;
+    if (playlist.length > 1) {
+      const q = (new URLSearchParams(window.location.search).get("video") || "").toLowerCase();
+      if (q) {
+        const aliasMap = {
+          web: "webphone",
+          webphone: "webphone",
+          "web-telefon": "webphone",
+          desktop: "desktop",
+          masaustu: "desktop",
+          "runa-masaustu": "desktop",
+          mobile: "mobile",
+          mobil: "mobile",
+          "runa-mobil": "mobile",
+        };
+        const target = aliasMap[q] || q;
+        const found = playlist.findIndex(
+          (item) => item.platform === target || item.slug === target || (item.key || "") === target
+        );
+        if (found >= 0) initialIdx = found;
+      } else if (typeof video?.defaultIndex === "number" && playlist[video.defaultIndex]) {
+        initialIdx = video.defaultIndex;
+      }
+    }
+    setActiveIdx(initialIdx);
+    setHasStarted(false);
+    setLoadError(false);
+    setCurrentTime(0);
+  }, [chapter?.id, video?.slug, playlist.length]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -35,22 +95,50 @@ export default function ChapterTrainingVideo({ chapter, video }) {
     }
     setHasStarted(false);
     setLoadError(false);
-  }, [chapter?.id, video?.slug]);
+    setCurrentTime(0);
+  }, [activeIdx, currentItem?.slug]);
 
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.playbackRate = speed;
     }
-  }, [speed, lang]);
+  }, [speed, lang, activeIdx]);
 
-  if (!video || availableLangs.length === 0) return null;
+  if (!currentItem || availableLangs.length === 0) return null;
 
-  const active = video[lang] || video[availableLangs[0]];
+  const active = currentItem[lang] || currentItem[availableLangs[0]];
   const isEn = lang === "en";
-  const posterSrc = video.poster || chapter?.screenshots?.[0]?.src || "";
+  const posterSrc = currentItem.poster || video?.poster || chapter?.screenshots?.[0]?.src || "";
+  const chapters = Array.isArray(active?.chapters) ? active.chapters : [];
+
+  const activeChapterIdx = useMemo(() => {
+    if (!chapters.length) return -1;
+    let idx = 0;
+    for (let i = 0; i < chapters.length; i++) {
+      if (currentTime + 0.35 >= Number(chapters[i].timeSec || 0)) {
+        idx = i;
+      }
+    }
+    return idx;
+  }, [chapters, currentTime]);
+
+  const handleSelectPlaylistItem = (idx) => {
+    if (idx === activeIdx) return;
+    setActiveIdx(idx);
+    setHasStarted(false);
+    setLoadError(false);
+    setCurrentTime(0);
+    if (typeof window !== "undefined" && playlist[idx]?.platform) {
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set("video", playlist[idx].platform);
+        window.history.replaceState({}, "", u.toString());
+      } catch {}
+    }
+  };
 
   const handleLangSwitch = (nextLang) => {
-    if (nextLang === lang || !video[nextLang]) return;
+    if (nextLang === lang || !currentItem[nextLang]) return;
     const wasPlaying = videoRef.current && !videoRef.current.paused;
     setLang(nextLang);
     setLoadError(false);
@@ -75,6 +163,30 @@ export default function ChapterTrainingVideo({ chapter, video }) {
     setHasStarted(true);
   };
 
+  const handleSeekChapter = (timeSec) => {
+    if (!videoRef.current) return;
+    try {
+      videoRef.current.currentTime = Number(timeSec || 0);
+      videoRef.current.playbackRate = speed;
+      videoRef.current.play().catch(() => {});
+      setHasStarted(true);
+    } catch {}
+  };
+
+  const handleCopyShareLink = () => {
+    if (typeof window === "undefined") return;
+    try {
+      const u = new URL(window.location.href);
+      if (playlist.length > 1 && currentItem?.platform) {
+        u.searchParams.set("video", currentItem.platform);
+      }
+      u.hash = "egitim-videosu";
+      navigator.clipboard?.writeText(u.toString());
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {}
+  };
+
   return (
     <section
       id="egitim-videosu"
@@ -84,13 +196,13 @@ export default function ChapterTrainingVideo({ chapter, video }) {
       <div className="px-5 sm:px-6 py-4 border-b border-emerald-200/60 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
           <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-            <Film size={18} />
+            <PlatformIcon platform={currentItem.platform} size={18} />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider">
                 <Sparkles size={10} />
-                {isEn ? "Interactive Video Guide • HD" : "Eğitim Videosu • HD"}
+                {currentItem.badge || (isEn ? "Interactive Video Guide • HD" : "Eğitim Videosu • HD")}
               </span>
               {active.duration && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
@@ -111,7 +223,7 @@ export default function ChapterTrainingVideo({ chapter, video }) {
           </div>
         </div>
 
-        {/* Right Controls: Language Toggle + Download + Collapse */}
+        {/* Right Controls: Language Toggle + Share Link + Download + Collapse */}
         <div className="flex flex-wrap items-center gap-2">
           {/* TR / EN Language Switcher */}
           {availableLangs.length > 1 && (
@@ -147,10 +259,21 @@ export default function ChapterTrainingVideo({ chapter, video }) {
             </div>
           )}
 
+          {/* Share Direct Video Link */}
+          <button
+            type="button"
+            onClick={handleCopyShareLink}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/85 dark:bg-slate-800/85 hover:border-emerald-400 text-slate-700 dark:text-slate-200 text-xs font-extrabold transition cursor-pointer"
+            title={isEn ? "Copy direct link to share this training video" : "Bu eğitim videosunun bağlantısını kopyala"}
+          >
+            {copiedLink ? <Check size={13} className="text-emerald-500" /> : <Link2 size={13} />}
+            <span>{copiedLink ? (isEn ? "Copied" : "Kopyalandı") : isEn ? "Share" : "Linki Kopyala"}</span>
+          </button>
+
           {/* Direct Download Button */}
           <a
             href={active.src}
-            download={active.downloadName || `nornia-${video.slug}-${lang}.mp4`}
+            download={active.downloadName || `nornia-${currentItem.slug}-${lang}.mp4`}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-xs transition"
             title={isEn ? "Download MP4 video for offline viewing" : "Videoyu MP4 olarak bilgisayarına indir"}
           >
@@ -170,6 +293,42 @@ export default function ChapterTrainingVideo({ chapter, video }) {
           </button>
         </div>
       </div>
+
+      {/* Optional Multi-Platform Video Switcher Tabs (Web Telefon | RUNA Masaüstü | RUNA Mobil) */}
+      {!collapsed && playlist.length > 1 && (
+        <div className="px-4 sm:px-5 pt-3.5 pb-1 flex flex-wrap items-center gap-2">
+          {playlist.map((item, idx) => {
+            const isSel = idx === activeIdx;
+            const itemLang = item[lang] || item.tr || item.en;
+            return (
+              <button
+                key={item.slug || idx}
+                type="button"
+                onClick={() => handleSelectPlaylistItem(idx)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer border ${
+                  isSel
+                    ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                    : "bg-white/90 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                }`}
+              >
+                <PlatformIcon platform={item.platform} size={14} />
+                <span>{item.tabLabel || itemLang?.title || item.slug}</span>
+                {itemLang?.duration && (
+                  <span
+                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
+                      isSel
+                        ? "bg-white/20 text-white"
+                        : "bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    {itemLang.duration}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Collapsible Video Body */}
       {!collapsed && (
@@ -194,6 +353,7 @@ export default function ChapterTrainingVideo({ chapter, video }) {
                   playsInline
                   controlsList="nodownload"
                   onPlay={() => setHasStarted(true)}
+                  onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
                   onError={() => setLoadError(true)}
                   className="w-full h-full object-contain bg-slate-950"
                 />
@@ -237,6 +397,48 @@ export default function ChapterTrainingVideo({ chapter, video }) {
             )}
           </div>
 
+          {/* Clickable Video Chapters (Konu Zaman Damgaları) */}
+          {chapters.length > 0 && (
+            <div className="rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <ListVideo size={13} className="text-emerald-600 dark:text-emerald-400" />
+                  <span>
+                    {isEn
+                      ? `Video Chapters (${chapters.length} steps — click to jump)`
+                      : `Video Bölümleri (${chapters.length} adım — doğrudan atlamak için tıklayın)`}
+                  </span>
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {chapters.map((ch, idx) => {
+                  const isCurrent = hasStarted && idx === activeChapterIdx;
+                  return (
+                    <button
+                      key={`${ch.timeSec}-${idx}`}
+                      type="button"
+                      onClick={() => handleSeekChapter(ch.timeSec)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer border ${
+                        isCurrent
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                          : "bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300"
+                      }`}
+                    >
+                      <span
+                        className={`font-mono text-[10px] font-extrabold ${
+                          isCurrent ? "text-emerald-100" : "text-emerald-600 dark:text-emerald-400"
+                        }`}
+                      >
+                        {ch.timeStr}
+                      </span>
+                      <span>{ch.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Bottom Playback Speed & Info Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-2">
@@ -264,8 +466,8 @@ export default function ChapterTrainingVideo({ chapter, video }) {
 
             <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
               {isEn
-                ? "1440×900 HD • Synchronized voiceover & subtitles • Privacy-masked numbers"
-                : "1440×900 HD • Senkron seslendirme & altyazı • Maskeli telefon numaraları"}
+                ? "1280×800 HD • Synchronized voiceover & subtitles • Privacy-masked numbers"
+                : "1280×800 HD • Senkron seslendirme & altyazı • Maskeli telefon numaraları"}
             </div>
           </div>
         </div>

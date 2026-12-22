@@ -1,0 +1,317 @@
+{
+  "uygulama-web-telefon-egitimi": {
+    "slug": "uygulama-web-telefon-egitimi",
+    "platform": "webphone",
+    "badge": "WEB TELEFON • TAM EĞİTİM",
+    "poster": "/screenshots/tabs/call-panel/active/03-aktif-gorusme.jpg",
+    "tr": {
+      "categoryPill": "Nornia Uygulama Eğitimi • 1/3",
+      "title": "Web Telefon & Temsilci Çağrı Paneli Tam Eğitimi",
+      "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin uçtan uca anlatımı.",
+      "menuPath": "Giriş → Temsilci Çağrı Paneli → Web Telefon & Profil Ayarları",
+      "scenes": [
+        {
+          "id": "s01_login",
+          "chapter": "Web Giriş (Login)",
+          "step": "Adım 1/15 • Web Arayüzüne Giriş (Login)",
+          "subtitle": "Kurumsal santral adresinizden e-posta, kullanıcı adı veya dahili ile güvenli oturum açın.",
+          "narration": "Nornia Web Telefon tam eğitimine hoş geldiniz. Tarayıcınızdan firmanıza özel Nornia santral adresini açtığınızda karşınıza güvenli giriş ekranı gelir. Kullanıcı adı, e-posta veya dahili numaranız ile parolanızı yazıp Giriş Yap butonuna tıklayın. Hesabınızda 2FA aktifse altı haneli doğrulama kodunu girerek oturumu tamamlayın. Parolanızı unuttuğunuzda Şifremi Unuttum bağlantısıyla anında sıfırlama isteği gönderebilirsiniz."
+        },
+        {
+          "id": "s02_panel_pano_session",
+          "chapter": "Pano & Temsilci Oturumu",
+          "step": "Adım 2/15 • Çağrı Paneli: Pano & Temsilci Oturumu",
+          "subtitle": "Pano ile günlük performansınızı izleyin; Temsilci Oturumu ile kuyruğa giriş ve mola yönetin.",
+          "narration": "Giriş yaptıktan sonra Temsilci Çağrı Panelini açtığınızda sol menüde on çalışma sekmesi ve altta Temsilci Oturumu alanı bulunur. İlk sekme olan Pano, günlük gelen, giden ve cevapsız çağrı adetlerinizi, mola toplamlarınızı ve aktif kuyruk durumunuzu anlık gösterir. Kuyruk çağrısı almaya başlamak için sol alttaki Sistem Girişi Yap butonuna tıklayın. Oturum açıldığında buradan yemek veya ihtiyaç molasına geçebilir, mola sayacını canlı izleyebilir ve mesai sonunda oturumu kapatabilirsiniz."
+        },
+        {
+          "id": "s03_panel_tabs_1",
+          "chapter": "Temsilciler, Hızlı Arama & Kayıp Çağrı",
+          "step": "Adım 3/15 • Temsilciler, Hızlı Arama & Kayıp Çağrı",
+          "subtitle": "Ekip arkadaşlarının anlık durumunu görün, sık arananları kaydedin ve kayıp çağrıları takip edin.",
+          "narration": "Sol menüdeki Temsilciler sekmesi ekip arkadaşlarınızın çevrimiçi, görüşmede veya molada olduğunu canlı gösterir ve tek tıkla dahili aramanızı sağlar. Hızlı Arama sekmesinde sık ulaştığınız departman ve numaraları kısayol olarak tanımlayabilirsiniz. Kayıp Çağrı sekmesi ise yanıtlanamayan aramaları listeler; buradan müşteriyi tek tıkla geri arayabilir veya geri arama hatırlatıcısı oluşturabilirsiniz."
+        },
+        {
+          "id": "s04_panel_tabs_2",
+          "chapter": "Rehber, Geçmiş, Sesli Posta, Sohbet & Masa Telefonu",
+          "step": "Adım 4/15 • Rehber, Geçmiş, Sesli Posta, Sohbet & Masa Telefonum",
+          "subtitle": "360° müşteri kartı, çağrı geçmişi, sesli mesajlar, ekip sohbeti ve fiziksel telefonunuz tek yerde.",
+          "narration": "Rehber sekmesinde tüm kurumsal kişileri arayıp 360 derece müşteri kartını açılır pencerede inceleyebilirsiniz. Çağrı Geçmişi tüm gelen ve giden aramalarınızı filtrelemenizi sağlar. Sesli Posta sekmesinde okunmamış mesaj sayısını rozetle görür, mesajları dinleyip indirebilirsiniz. Sohbet sekmesinden ekip içi yazışmalarınızı yönetebilir, Masa Telefonum sekmesinden ise bağlı fiziksel IP telefonunuzun tuş ve yönlendirme ayarlarını kontrol edebilirsiniz."
+        },
+        {
+          "id": "s05_webphone_idle",
+          "chapter": "Web Telefon Boşta Ekranı",
+          "step": "Adım 5/15 • Web Telefon Boşta (Idle) & Sistem Kontrolü",
+          "subtitle": "Tuş takımı, Web Telefon Hazır durumu, Son Görüşmeler ve Hızlı Rehber boşta ekranda yer alır.",
+          "narration": "Şimdi ana çalışma alanımız olan Web Telefon sekmesine geçelim. Üst çubukta yeşil Web Telefon Hazır durumu bağlantının aktif olduğunu gösterir; herhangi bir ses veya ağ sorunu olduğunda Sistem Kontrolü penceresinden anında tanılama yapabilirsiniz. Boşta görünümde solda tuş takımı, sağda Son Görüşmeler ve Hızlı Rehber listesi bulunur. Numara yazıp Enter tuşuna basarak veya listeden tek tıkla dış ve dahili arama başlatabilirsiniz."
+        },
+        {
+          "id": "s06_incoming_ringing",
+          "chapter": "Gelen Çağrı Ekranı",
+          "step": "Adım 6/15 • Gelen Çağrı Çalarken (Ringing Odak Ekranı)",
+          "subtitle": "Gelen çağrıda odak ekranı açılır; Kuyruk rozeti, 360° Kart ve büyük Yanıtla/Reddet butonları sunulur.",
+          "narration": "Size bir çağrı geldiğinde Web Telefon otomatik olarak odak ekranına geçer. Üstte çağrının geldiği kuyruk rozeti, ortada arayan müşteri adı ve maskeli numarası net şekilde görünür. Daha çağrıyı açmadan Alt artı C kısayoluyla 360 derece müşteri kartını inceleyebilir, kayıtlı değilse Rehbere Ekle diyebilirsiniz. Yeşil Yanıtla butonuyla görüşmeyi başlatabilir veya yetkiniz varsa Reddet ile çağrıyı sonlandırabilirsiniz."
+        },
+        {
+          "id": "s07_active_incall",
+          "chapter": "Aktif Görüşme Kontrolleri",
+          "step": "Adım 7/15 • Aktif Görüşme (InCall): Ses, KVKK, Call Flip & DTMF",
+          "subtitle": "Sessiz, Beklet, AI Gürültü, KVKK (*9), Cihaz Değiş (*11) ve Kompakt Tuşlar tek şeritte.",
+          "narration": "Çağrı yanıtlandığında ekran tam genişlik aktif görüşme moduna geçer. Üstte canlı süre sayacı ve kırmızı Sonlandır butonu bulunur. Kontrol şeridinde Sessiz mikrofonunuzu kapatır, Beklet müşteriye kurumsal bekleme müziği dinletir. AI Gürültü butonuyla görüşmeyi kesmeden arka plan seslerini filtreleyebilirsiniz. Müşteri kredi kartı veya şifre paylaşırken KVKK butonuyla ses kaydını duraklatıp bilgi bitince yeniden başlatabilirsiniz. Cihaz Değiş görüşmeyi cep veya masa telefonunuza kesintisiz aktarır; Tuşlar butonu ise karşı IVR menüleri için DTMF tuş takımı açar."
+        },
+        {
+          "id": "s08_transfer",
+          "chapter": "Kör & Danışmalı Transfer",
+          "step": "Adım 8/15 • Çağrı Transferi (Kontrolsüz & Kontrollü)",
+          "subtitle": "Kontrolsüz Transferle anında aktarın; Kontrollü Transferle önce arkadaşınızla görüşüp birleştirin.",
+          "narration": "Görüşmeyi başka bir dahiliye, kuyruğa veya dış numaraya aktarmak için Transfer butonuna tıklayın. Hedef numarayı yazıp Kontrolsüz Transfer seçerseniz çağrı anında hedefe aktarılır ve sizin hattınız serbest kalır. Kontrollü yani Danışmalı Transfer seçtiğinizde ise sistem mevcut müşteriyi bekleme müziğine alır, hedef arkadaşınızı ikinci hattan arar. Ön bilgiyi verdikten sonra Transferi Tamamla diyerek iki tarafı birbirine bağlayabilirsiniz."
+        },
+        {
+          "id": "s09_conference_dualline",
+          "chapter": "3'lü Konferans & Çift Hat",
+          "step": "Adım 9/15 • 3'lü Konferans & Çift Hat Yönetimi (Swap / Merge)",
+          "subtitle": "Görüşmeye 3. katılımcıyı ekleyin; Hat 1 ve Hat 2 arasında tek tıkla geçiş yapın.",
+          "narration": "Müşteri görüşmesine bir uzmanı veya yöneticiyi dahil etmek için Konferans panelinden hedef numarayı yazıp Ara ve Konferansa Ekle butonuna basmanız yeterlidir. İkinci Hat veya danışmalı transfer açıkken ekranın üstünde Hat 1 ve Hat 2 kartları görünür. Hangi hat kartına tıklarsanız o hat aktif konuşmaya geçer, diğeri otomatik beklemeye alınır. Dilerseniz tek tıkla iki hattı birleştirerek transferi tamamlayabilirsiniz."
+        },
+        {
+          "id": "s10_live_translate",
+          "chapter": "Canlı AI Çeviri Popup",
+          "step": "Adım 10/15 • Geniş Canlı Yapay Zeka Çeviri Penceresi",
+          "subtitle": "9 dilde anlık çeviri, müşteri bilgilendirme anonsu, 3 modlu dinleme ve üst KVKK şeridi.",
+          "narration": "Yabancı dildeki bir müşteriyle görüşürken Çeviri butonuna bastığınızda geniş Canlı Çeviri penceresi açılır. Sistem dokuz dilde müşteri bilgilendirme anonsunu otomatik seslendirir ve konuşmaları anlık metne ve sese çevirir. Üst şeritte pencereden çıkmadan Sessiz, Beklet ve KVKK kayıt duraklatma butonlarını kullanabilirsiniz. Ayarlar çarkından müşteriyi Orijinal, Orijinal artı Türkçe veya Sadece Türkçe sesle dinleme modunu seçebilir, artı eksi butonlarıyla yazı boyutunu ayarlayabilirsiniz."
+        },
+        {
+          "id": "s11_biometrics_sos_pip",
+          "chapter": "Ses İzi, SOS & Yüzen PiP Telefon",
+          "step": "Adım 11/15 • Biyometrik Ses İzi, Süpervizör SOS & Yüzen Mini Telefon",
+          "subtitle": "3 saniyede ses doğrulayın, sessizce süpervizörden yardım isteyin ve her sekmede PiP ile yönetin.",
+          "narration": "Aktif görüşmede Ses İzi butonu müşterinin üç saniyelik konuşmasından biyometrik ses doğrulaması yapar. Zorlu bir çağrıda Yardım İste butonuna basarak müşteriye hiç belli etmeden süpervizör ekranına sessiz yardım alarmı gönderebilirsiniz. Görüşme sürerken CRM, Excel veya başka bir tarayıcı sekmesine geçtiğinizde ise Google Meet tarzı her zaman üstte kalan yüzen mini Web Telefon otomatik açılır; buradan Sessiz, Beklet, KVKK ve dikey genişleyen Canlı Çeviriyi kesintisiz yönetebilirsiniz."
+        },
+        {
+          "id": "s12_acw_notes",
+          "chapter": "Dinamik ACW & Görüşme Notu",
+          "step": "Adım 12/15 • Çağrı Sonrası İşlem (Dinamik ACW), Sonuç Kodu & AI Not",
+          "subtitle": "Zorunlu sonuç kodu seçin, AI Not Çıkar veya sesli dikte kullanın, geri arama planlayın.",
+          "narration": "Kuyruk görüşmesi bittiğinde Çağrı Sonrası İşlem yani ACW ekranı açılır. Akıllı ACW sayesinde siz not yazarken veya sesle dikte ederken geri sayım otomatik bekletilir ve yeni çağrı üzerinize düşmez. Zorunlu sonuç kodunuzu seçebilir, AI Not Çıkar butonuyla görüşme özetini tek tıkla oluşturabilir veya Tekrar Aranacak seçerek tarih saatli geri arama planlayabilirsiniz. Notu Kaydet dediğinizde anında Müsait durumuna geçersiniz."
+        },
+        {
+          "id": "s13_avatar_profile_1",
+          "chapter": "Avatar Menüsü & Profil Ayarları (1-4)",
+          "step": "Adım 13/15 • Avatar Menüsü, Ctrl+K & Profil Ayarları (Sekme 1–4)",
+          "subtitle": "Hızlı profil değişimi, Avatar & Tema, Başlangıç Ekranı, Profiller & Yönlendirme ve Donanım testi.",
+          "narration": "Şimdi sağ üstteki Avatar menüsüne tıklayalım. Buradan tek tıkla Müsait, Dışarıda, Toplantı veya Diğer profiline geçebilir, Ctrl K ile tüm sistemde arama yapabilirsiniz. Profil Ayarlarına girdiğinizde on bir kişisel sekme açılır. Avatar ve Tema sekmesinde fotoğrafınızı ve tema renginizi seçersiniz. Başlangıç Ekranı girişte açılacak sayfayı belirler. Profiller ve Yönlendirme sekmesinde hangi durumda hangi cihazınızın çalacağını ve her zaman, meşgul veya cevapsız yönlendirme numaralarınızı ayarlarsınız. Donanım sekmesinde ise mikrofon, kulaklık, zil hoparlörü, gürültü engelleme ve üç saniyelik görüşme hazırlık testini yönetirsiniz."
+        },
+        {
+          "id": "s14_profile_2",
+          "chapter": "Profil Ayarları (5-8)",
+          "step": "Adım 14/15 • Profil Ayarları (Sekme 5–8): Kısayol, Ortak Masa, Güvenlik & İndir",
+          "subtitle": "Klavye kısayolları, Ortak Masa Telefonu PIN, 2FA Güvenlik ve RUNA Uygulama indirme.",
+          "narration": "Beşinci sekme olan Klavye Kısayollarında çağrı açma, sessize alma ve 360 derece kart kısayollarını özelleştirebilirsiniz. Ortak Masa Telefonu sekmesi paylaşımlı masalarda kendi dahilinizi PIN koduyla fiziksel telefona aktarmanızı sağlar. Güvenlik sekmesinden parolanızı güncelleyebilir ve 2FA iki adımlı doğrulamayı aktif edebilirsiniz. Uygulamalar ve İndir sekmesi ise RUNA Masaüstü ve Mobil kurulum dosyaları ile Kolay Giriş Linki ve QR kodunuzu sunar."
+        },
+        {
+          "id": "s15_profile_3_logout",
+          "chapter": "Profil Ayarları (9-11) & Çıkış",
+          "step": "Adım 15/15 • Profil Ayarları (Sekme 9–11) & Güvenli Çıkış",
+          "subtitle": "Çağrı Paneli düzeni, Üst Bar kısayolları, Canlı İzleme Paneli ve güvenli oturum kapatma.",
+          "narration": "Dokuzuncu sekme olan Çağrı Panelinde menünün solda mı yoksa üstte mi görüneceğini seçebilirsiniz. Üst Bar Özelleştirme sık kullandığınız modülleri üst çubuğa sabitlemenizi sağlar. Canlı İzleme Paneli sekmesinde ise Wallboard sayaç kartlarını ve servis seviyesi saniye eşiğini belirleyebilirsiniz. Mesainiz bittiğinde sağ üst Avatar menüsünden Çıkış Yap butonuna basarak Web Telefon SIP kaydınızı güvenle kapatabilirsiniz. İyi çalışmalar dileriz."
+        }
+      ]
+    }
+  },
+  "uygulama-runa-masaustu-egitimi": {
+    "slug": "uygulama-runa-masaustu-egitimi",
+    "platform": "desktop",
+    "badge": "RUNA MASAÜSTÜ • TAM EĞİTİM",
+    "poster": "/screenshots/apps/runa-desktop-overview.jpg",
+    "tr": {
+      "categoryPill": "Nornia Uygulama Eğitimi • 2/3",
+      "title": "RUNA Masaüstü Uygulaması (Windows & macOS) Tam Eğitimi",
+      "description": "Kurulum, Magic Link girişi, kesinti koruması, sistem tepsisi, 3 ses aygıtı, USB WebHID kulaklık, aktif çağrı, transfer, çeviri ve profil ayarları.",
+      "menuPath": "Avatar → Uygulamalar & İndir → RUNA Masaüstü (.exe / .dmg)",
+      "scenes": [
+        {
+          "id": "d01_download",
+          "chapter": "İndirme & Kurulum Paketleri",
+          "step": "Adım 1/12 • RUNA Masaüstü İndirme & Kurulum (.exe / .dmg)",
+          "subtitle": "Windows, Apple Silicon veya Intel Mac paketini ve toplu kurulum JSON dosyasını indirin.",
+          "narration": "RUNA Masaüstü uygulaması tam eğitimine hoş geldiniz. RUNA, tarayıcı sekmesine bağlı kalmadan Windows ve macOS üzerinde yerel çalışan kurumsal çağrı merkezi istemcisidir. Kurulum için santral arayüzünde sağ üst Avatar menüsünden Uygulamalar ve İndir ekranını açın. Bilgisayarınıza göre Windows kurulum dosyasını, Apple Silicon veya Intel Mac paketini indirin. Bilgi işlem ekipleri tüm bilgisayarlara sunucu adresini otomatik dağıtmak için Hazır Ayar Dosyasını da buradan indirebilir."
+        },
+        {
+          "id": "d02_desktop_login",
+          "chapter": "Masaüstü Giriş & Magic Link",
+          "step": "Adım 2/12 • Masaüstü Giriş Ekranı & Kolay Giriş Linki (Magic Link)",
+          "subtitle": "Sunucu, kullanıcı ve parola ile ya da sağ üst bağlantı ikonundan Kolay Giriş Linki ile bağlanın.",
+          "narration": "Kurulum sonrası RUNA Masaüstü uygulamasını açtığınızda karşınıza özel giriş ekranı gelir. Burada kurumsal santral adresinizi, kullanıcı adı veya dahili numaranızı ve parolanızı yazarak oturum açabilirsiniz. Daha hızlı bir yöntem olarak sağ üst köşedeki bağlantı ikonuna tıklayıp panelden kopyaladığınız Kolay Giriş Linkini yapıştırarak şifre girmeden doğrudan bağlanabilirsiniz. Bilgisayar her açıldığında otomatik başlaması için alttaki otomatik başlatma seçeneğini işaretlemeniz yeterlidir."
+        },
+        {
+          "id": "d03_offline_tray",
+          "chapter": "Kesinti Koruması & Sistem Tepsisi",
+          "step": "Adım 3/12 • Kesinti Koruması (Offline) & Sistem Tepsisi Yönetimi",
+          "subtitle": "Ağ kesintisinde 8 sn otomatik yeniden bağlanma; pencere kapansa da sistem tepsisinde aktif kalır.",
+          "narration": "İnternet veya sunucu erişimi geçici olarak koptuğunda RUNA Kesinti Koruması ekranı devreye girer ve her sekiz saniyede bir otomatik olarak yeniden bağlanır; isterseniz Sunucu Değiştir ile başka bir santrale geçebilirsiniz. RUNA penceresini kapatsanız bile uygulama sistem tepsisinde çalışmaya devam eder ve tarayıcı uyku moduna girmediği için çağrı kaçırmazsınız. Sistem tepsisi menüsünden tek tıkla Müsait, Uzakta veya Toplantıda durumuna geçebilirsiniz."
+        },
+        {
+          "id": "d04_audio_webhid",
+          "chapter": "3 Ses Aygıtı & USB WebHID Kulaklık",
+          "step": "Adım 4/12 • 3 Bağımsız Ses Aygıtı, USB Kulaklık (WebHID) & Sleep/Wake",
+          "subtitle": "Mikrofon, kulaklık ve ayrı zil hoparlörü seçin; USB kulaklık tuşları ve uyku kurtarma otomatik çalışır.",
+          "narration": "RUNA Masaüstünün en güçlü avantajlarından biri üç bağımsız ses donanımı desteğidir. Donanım ayarlarından mikrofonunuzu, görüşme kulaklığınızı ve zil sesinin çalacağı harici masaüstü hoparlörünü ayrı ayrı seçebilirsiniz. Böylece kulaklığınız masadayken bile gelen çağrıyı hoparlörden duyarsınız. Jabra, Poly, Yealink ve Sennheiser USB kulaklıkların fiziksel çağrı açma, kapatma, sessize alma tuşları ve LED ışıkları WebHID üzerinden anlık senkronize çalışır. Bilgisayar uykudan uyandığında SIP bağlantısı otomatik yenilenir."
+        },
+        {
+          "id": "d05_panel_menus",
+          "chapter": "Çağrı Paneli & Sol Menü",
+          "step": "Adım 5/12 • Temsilci Çağrı Paneli Menüleri & Temsilci Oturumu",
+          "subtitle": "Pano, Web Telefon, Temsilciler, Hızlı Arama, Kayıp Çağrı, Rehber, Geçmiş, Sesli Posta, Sohbet ve Masa Telefonu.",
+          "narration": "Oturum açıldığında tüm Temsilci Çağrı Paneli doğrudan masaüstü uygulamanızın içinde açılır. Sol menüden Pano, Web Telefon, Temsilciler, Hızlı Arama, Kayıp Çağrı, Rehber, Çağrı Geçmişi, Sesli Posta, Sohbet ve Masa Telefonum ekranlarına anında erişebilirsiniz. Sol alttaki Sistem Girişi Yap butonuyla kuyruk oturumunuzu açıp mola türlerinizi ve canlı mola sürenizi yönetebilirsiniz."
+        },
+        {
+          "id": "d06_click2call_incoming",
+          "chapter": "Click-to-Call & Gelen Çağrı",
+          "step": "Adım 6/12 • Click-to-Call & Gelen Çağrıda Pencereyi Öne Getirme",
+          "subtitle": "Web veya CRM'deki numaraya tıkla-ara; gelen çağrıda simgedeki RUNA otomatik öne çıkar.",
+          "narration": "RUNA Masaüstü, bilgisayarınızdaki tel ve runa bağlantı protokollerini destekler; CRM veya web sitelerindeki bir telefon numarasına tıkladığınızda arama doğrudan RUNA üzerinden başlar. Size bir çağrı geldiğinde uygulama simge durumunda olsa bile masaüstü bildirimiyle birlikte pencere otomatik öne gelir. Odak ekranında kuyruk rozeti, arayan bilgisi ve 360 derece kart kısayolunu görüp tek tıkla Yanıtla veya Reddet yapabilirsiniz."
+        },
+        {
+          "id": "d07_active_controls",
+          "chapter": "Aktif Görüşme Kontrolleri",
+          "step": "Adım 7/12 • Masaüstünde Aktif Görüşme: AI Ultra, KVKK (*9) & DTMF",
+          "subtitle": "Sessiz, Beklet, çift aşamalı AI Ultra gürültü engelleme, KVKK kayıt duraklatma ve Tuşlar.",
+          "narration": "Aktif görüşmede üst şeritte canlı süre sayacı ve kırmızı Sonlandır butonu bulunur. Alt şeritten Sessiz ve Beklet kontrollerini tek tıkla yönetebilirsiniz. Masaüstündeki AI Ultra çift aşamalı gürültü engelleme ofis gürültüsünü tamamen temizler. Hassas ödeme ve kişisel veri paylaşımı sırasında KVKK butonuna basarak ses kaydını güvenle duraklatabilirsiniz. Karşı IVR menülerinde tuşlama gerektiğinde Kompakt Tuşlar penceresini kullanabilirsiniz."
+        },
+        {
+          "id": "d08_transfer_conf",
+          "chapter": "Transfer, Konferans & Çift Hat",
+          "step": "Adım 8/12 • Kör & Danışmalı Transfer, 3'lü Konferans ve Çift Hat",
+          "subtitle": "Çağrıyı anında veya ön görüşmeyle aktarın, 3. katılımcıyı ekleyin, iki hat arasında geçiş yapın.",
+          "narration": "Transfer panelinden dahili, kuyruk veya harici numara seçerek Kontrolsüz ya da ön görüşmeli Kontrollü Transfer gerçekleştirebilirsiniz. Konferans butonuyla mevcut görüşmeye üçüncü katılımcıyı kolayca eklersiniz. İki görüşme aynı anda açıkken üstteki Hat 1 ve Hat 2 kartlarına tıklayarak hatlar arasında anında geçiş yapabilir veya iki hattı tek tıkla birleştirebilirsiniz."
+        },
+        {
+          "id": "d09_translate_sos",
+          "chapter": "Canlı Çeviri, Ses İzi & SOS",
+          "step": "Adım 9/12 • Geniş Canlı AI Çeviri, Biyometrik Ses İzi & Süpervizör SOS",
+          "subtitle": "9 dilde canlı çeviri penceresi, 3 saniyelik ses doğrulama ve sessiz süpervizör yardım alarmı.",
+          "narration": "Yabancı müşterilerle görüşürken Çeviri butonuyla geniş Canlı Çeviri penceresini açıp dokuz dilde anlık yazılı ve sesli tercüme alabilirsiniz. Pencereden çıkmadan Sessiz, Beklet ve KVKK butonlarını kullanabilir, dinleme modunu ayarlayabilirsiniz. Biyometrik Ses İzi ile üç saniyede arayan doğrulaması yapabilir, desteğe ihtiyaç duyduğunuzda Yardım İste butonuyla süpervizörünüzü sessizce çağırabilirsiniz."
+        },
+        {
+          "id": "d10_acw_callflip",
+          "chapter": "Dinamik ACW & Call Flip (*11)",
+          "step": "Adım 10/12 • Dinamik ACW, AI Not & Cebe Aktarım (Call Flip *11)",
+          "subtitle": "Sonuç kodu ve AI notunuzu kaydedin; masadan kalkarken *11 ile görüşmeyi cebinize aktarın.",
+          "narration": "Görüşme bittiğinde açılan Akıllı ACW ekranında notunuzu yazarken veya sesle dikte ederken sayaç otomatik korunur; sonuç kodunu ve yapay zeka özetini kaydedip anında yeni çağrıya hazır olursunuz. Masaüstünde aktif görüşmeniz sürerken ofisten çıkmanız gerekirse, Cihaz Değiş butonuna basarak veya cep telefonunuzdan yıldız on bir tuşlayarak görüşmeyi hiç kesmeden RUNA Mobil uygulamanıza aktarabilirsiniz."
+        },
+        {
+          "id": "d11_profile_1",
+          "chapter": "Avatar & Profil Ayarları (1-7)",
+          "step": "Adım 11/12 • Avatar Menüsü & Profil Ayarları: Tema, Yönlendirme, Donanım & Güvenlik",
+          "subtitle": "Profiller, çağrı yönlendirme, 3 sn hazırlık testi, kısayollar, ortak masa telefonu ve 2FA güvenlik.",
+          "narration": "Sağ üst Avatar menüsünden hızlı profilinizi değiştirebilir veya Profil Ayarları penceresini açabilirsiniz. Avatar ve Tema ile görünümünüzü, Başlangıç Ekranı ile açılış sekmenizi, Profiller ve Yönlendirme ile cihaz çalma ve yönlendirme kurallarınızı belirlersiniz. Donanım sekmesinde üç saniyelik görüşme hazırlık testini çalıştırabilir; Klavye Kısayolları, Ortak Masa Telefonu ve 2FA Güvenlik sekmelerini buradan yönetebilirsiniz."
+        },
+        {
+          "id": "d12_profile_2_logout",
+          "chapter": "Panel Özelleştirme & Güvenli Çıkış",
+          "step": "Adım 12/12 • Çağrı Paneli, Üst Bar, Canlı İzleme & Güvenli Çıkış",
+          "subtitle": "Çalışma düzeninizi kişiselleştirin ve mesai bitiminde oturumunuzu güvenle kapatın.",
+          "narration": "Profil Ayarlarının son sekmelerinde Çağrı Paneli menü konumunu, Üst Bar sık kullanılan kısayollarınızı ve Canlı İzleme Paneli sayaçlarınızı kişisel tercihlerinize göre düzenleyebilirsiniz. Ctrl K global arama ile herhangi bir menüye saniyeler içinde ulaşabilirsiniz. Mesai sonunda Avatar menüsünden veya sistem tepsisinden Çıkış Yap diyerek oturumunuzu ve SIP kaydınızı güvenle sonlandırabilirsiniz."
+        }
+      ]
+    }
+  },
+  "uygulama-runa-mobil-egitimi": {
+    "slug": "uygulama-runa-mobil-egitimi",
+    "platform": "mobile",
+    "badge": "RUNA MOBİL • TAM EĞİTİM",
+    "poster": "/screenshots/apps/runa-mobile-overview.jpg",
+    "tr": {
+      "categoryPill": "Nornia Uygulama Eğitimi • 3/3",
+      "title": "RUNA Mobil Uygulaması (iOS & Android) Tam Eğitimi",
+      "description": "Kurulum, QR kodla 3 saniyede giriş, kilit ekranı CallKit çağrıları, mobil aktif görüşme, transfer, canlı çeviri, Daha Fazlası, profiller ve güvenli çıkış.",
+      "menuPath": "Avatar → Uygulamalar & İndir → RUNA Mobil (iOS / Android + QR)",
+      "scenes": [
+        {
+          "id": "m01_download_qr",
+          "chapter": "İndirme & QR Kod Hazırlama",
+          "step": "Adım 1/12 • Santralden RUNA Mobil İndirme & QR Kod Üretme",
+          "subtitle": "Uygulamalar & İndir ekranından iOS/Android uygulamasını kurun ve kişisel QR kodunuzu açın.",
+          "narration": "RUNA Mobil uygulaması tam eğitimine hoş geldiniz. RUNA Mobil, ofis dışındayken kurumsal dahili numaranızı iOS ve Android cep telefonunuzda güvenle taşımanızı sağlar. Kurulum için bilgisayarınızdan santral arayüzünde sağ üst Avatar menüsüne tıklayıp Uygulamalar ve İndir ekranını açın. Telefonunuza uygun iOS veya Android kurulumunu tamamladıktan sonra ekrandaki kişisel QR kodunuzu hazır tutun."
+        },
+        {
+          "id": "m02_mobile_login_qr",
+          "chapter": "Mobil Giriş, QR & İzinler",
+          "step": "Adım 2/12 • Mobil Giriş Ekranı, QR ile 3 sn Eşleştirme & İzinler",
+          "subtitle": "Sağ üst QR ikonuyla 3 saniyede giriş yapın; Mikrofon, Bildirim ve Android pil iznini onaylayın.",
+          "narration": "RUNA Mobil uygulamasını ilk kez açtığınızda Mikrofon, Bildirim ve Android cihazlarda kesintisiz çalma için Kısıtlanmamış Pil izinlerini onaylayın. Giriş ekranında santral adresinizi, kullanıcı adınızı ve parolanızı manuel yazarak veya 2FA kodunu doğrulayarak giriş yapabilirsiniz. Çok daha hızlı bir seçenek olarak sağ üst köşedeki QR Kod ikonuna dokunup santral ekranınızdaki QR kodu okutun; sunucu, kullanıcı ve oturum üç saniyede otomatik eşleşir."
+        },
+        {
+          "id": "m03_home_dialpad",
+          "chapter": "Ana Arayüz & Tuş Takımı",
+          "step": "Adım 3/12 • Mobil Ana Ekran, Otomatik OS Teması & Tuş Takımı",
+          "subtitle": "Telefonunuzun Koyu/Açık temasını otomatik takip eder; kurumsal numaranızla arama yapın.",
+          "narration": "Oturum açıldığında RUNA Mobil, telefonunuzun açık veya koyu işletim sistemi temasını otomatik olarak uygular. Alt navigasyon çubuğunda dört ana sekme yer alır: Çağrı Geçmişi, Rehber, Telefon ve Sohbet. Telefon sekmesindeki ergonomik tuş takımıyla kurumsal numaranızı kullanarak dahili veya dış arama yapabilir, kişisel cep numaranızı gizli tutabilirsiniz."
+        },
+        {
+          "id": "m04_bottom_tabs",
+          "chapter": "Geçmiş, Rehber & Sohbet",
+          "step": "Adım 4/12 • Çağrı Geçmişi, Kurumsal Rehber (360°) & Ekip Sohbeti",
+          "subtitle": "Son aramaları tek dokunuşla geri arayın, rehberde müşteri kartına bakın, ekiple yazışın.",
+          "narration": "Alt çubuktaki Çağrı Geçmişi sekmesi tüm gelen, giden ve cevapsız kurumsal aramalarınızı zaman sırasıyla listeler; tek dokunuşla geri arama başlatabilirsiniz. Rehber sekmesinde şirket rehberindeki tüm müşteri ve ekip arkadaşlarınızı arayıp 360 derece kart detaylarına ulaşabilirsiniz. Sohbet sekmesinden ise ekip arkadaşlarınızla anlık mesajlaşma ve çok kanallı sohbetleri cep telefonunuzdan takip edebilirsiniz."
+        },
+        {
+          "id": "m05_lockscreen_call",
+          "chapter": "Kilit Ekranı Gelen Çağrı",
+          "step": "Adım 5/12 • Kilit Ekranı & Arka Plan Gelen Çağrı (CallKit / Android)",
+          "subtitle": "Telefon kilitli veya uygulama arka plandayken kurumsal çağrılar tam ekran çalar.",
+          "narration": "Telefonunuzun ekranı kilitliyken veya başka bir uygulamadayken kurumsal dahilinize çağrı geldiğinde, iOS CallKit ve Android VoIP servisi sayesinde telefonunuz gerçek bir GSM araması gibi tam ekran çalar. Ekranda arayan müşteri adını, numarasını ve kuyruk bilgisini görür, tek kaydırma veya dokunuşla görüşmeyi anında yanıtlarsınız."
+        },
+        {
+          "id": "m06_mobile_active_call",
+          "chapter": "Mobil Aktif Çağrı Ekranı",
+          "step": "Adım 6/12 • Mobil Aktif Görüşme: Hoparlör, Sessiz, Beklet & 3×4 DTMF",
+          "subtitle": "Tek dokunuşla Hoparlör/Ahize geçişi, Sessiz, Beklet, yerinde DTMF ve ağ uyarısı.",
+          "narration": "Görüşme başladığında sade ve ergonomik mobil aktif çağrı ekranı açılır. Buradan tek dokunuşla ahize, hoparlör veya Bluetooth kulaklık arasında geçiş yapabilir, mikrofonunuzu sessize alabilir veya müşteriyi kurumsal bekleme müziğine alabilirsiniz. Karşı santralde dahili veya menü tuşlamanız gerektiğinde ekrandan çıkmadan yerinde üç çarpı dört DTMF tuş takımını açabilirsiniz. Ayrıca internet bağlantınız zayıfladığında ekranda sade bir ağ uyarısı belirir."
+        },
+        {
+          "id": "m07_mobile_transfer",
+          "chapter": "Mobilde 2. Hat & Transfer",
+          "step": "Adım 7/12 • Mobilde 2. Hat Açma, Kontrolsüz & Danışmalı Transfer",
+          "subtitle": "Cep telefonunuzdan ikinci çağrı başlatın; müşteriyi ekip arkadaşınıza aktarın.",
+          "narration": "Hareket halindeyken bile tüm kurumsal çağrı yönetimi elinizin altındadır. Aktif görüşmedeyken Yeni Hat butonuna basarak mevcut müşteriyi beklemeye alıp ikinci bir dahili veya dış arama yapabilirsiniz. Transfer butonundan hedef dahiliyi veya kuyruğu seçerek hem Kontrolsüz anında aktarım hem de önce arkadaşınızla konuşup bağlayan Kontrollü yani Danışmalı Transfer gerçekleştirebilirsiniz."
+        },
+        {
+          "id": "m08_mobile_translate",
+          "chapter": "Mobilde Canlı AI Çeviri",
+          "step": "Adım 8/12 • Mobilde Tam Ekran Canlı Yapay Zeka Çeviri",
+          "subtitle": "Yabancı dildeki müşterilerle cep telefonunuzdan anlık yazılı ve sesli çeviri yapın.",
+          "narration": "Yabancı dil konuşan bir müşteri sizi aradığında mobil çağrı ekranındaki Canlı Çeviri butonuna dokunmanız yeterlidir. Tam ekran Canlı Çeviri arayüzü açılır, arayan kişiye kendi dilinde bilgilendirme anonsu yapılır ve konuşmalarınız karşılıklı olarak anlık metne ve sese çevrilir. Böylece ofis dışında bile dil engeli olmadan profesyonel hizmet verebilirsiniz."
+        },
+        {
+          "id": "m09_multitask_callflip",
+          "chapter": "Çoklu Görev & Call Flip (*11)",
+          "step": "Adım 9/12 • Arama Ekranına Dön Şeridi & Call Flip (*11) ile Cebe Alma",
+          "subtitle": "Başka sekmeye geçince üstte yeşil şerit kalır; masaüstündeki çağrıyı *11 ile cebinize alın.",
+          "narration": "Mobilde aktif görüşme yaparken bir bilgiye bakmak için Rehber veya Sohbet sekmesine geçtiğinizde ekranın en üstünde yeşil Arama Ekranına Dön şeridi belirir; tek dokunuşla görüşmeye geri dönersiniz. Ayrıca bilgisayarınızdan veya masa telefonunuzdan yaptığınız bir görüşme sırasında ofisten çıkmanız gerekirse, RUNA Mobil tuş takımından yıldız on bir tuşlayarak görüşmeyi kesmeden cep telefonunuza çekebilirsiniz."
+        },
+        {
+          "id": "m10_more_modules",
+          "chapter": "Daha Fazlası Menüsü (5 Ek Modül)",
+          "step": "Adım 10/12 • Daha Fazlası: Pano, Temsilciler, Hızlı Arama, Kayıp Çağrı & Sesli Posta",
+          "subtitle": "Bağlı dahili kimliğiniz ve 5 ek çalışma modülüne tek dokunuşla erişin.",
+          "narration": "Alt menüdeki Daha Fazlası sekmesine dokunduğunuzda en üstte bağlı hesap adınız ve dahili numaranız görünür. Hemen altında beş ek çalışma modülü yer alır: günlük performansınızı gösteren Pano, ekibin canlı durumunu gösteren Temsilciler, tek dokunuşla aranan Hızlı Arama, cevapsız çağrıları yöneten Kayıp Çağrı ve sesli mesajlarınızı dinleyebileceğiniz Sesli Posta."
+        },
+        {
+          "id": "m11_profiles_multidevice",
+          "chapter": "Profiller & Çoklu Cihaz",
+          "step": "Adım 11/12 • Tek Dokunuşla Profil Değiştirme & Çoklu Cihaz Senkronizasyonu",
+          "subtitle": "Müsait, Dışarıda, Toplantı veya Diğer profilini seçin; yönlendirme kurallarınız anında devreye girsin.",
+          "narration": "Daha Fazlası ekranındaki Profiller alanından tek dokunuşla Müsait, Dışarıda, Toplantı veya Diğer durumuna geçebilirsiniz. Seçtiğiniz profile tanımlı çağrı yönlendirme kuralları ve hangi cihazların çalacağı santralde anında güncellenir. Aynı dahili hem masaüstünde hem mobilde açıkken çağrılar iki cihazda eşzamanlı çalar; birinden yanıtladığınızda diğerindeki çalma otomatik durur."
+        },
+        {
+          "id": "m12_safe_logout",
+          "chapter": "Güvenli Çıkış & Özet",
+          "step": "Adım 12/12 • Onay Modallı Güvenli Çıkış Yap (SIP Kaydını Temizleme)",
+          "subtitle": "Mesai sonunda Çıkış Yap ile SIP kaydınızı temizleyin; tüm rehberler dokuman.nornia.com.tr adresinde.",
+          "narration": "Mesainiz bittiğinde veya farklı bir hesapla giriş yapmak istediğinizde Daha Fazlası ekranının en altındaki Çıkış Yap butonuna dokunun. Açılan onay penceresini onayladığınızda hem oturumunuz hem de arka plandaki SIP kaydınız temiz şekilde kapatılır. RUNA Mobil ile kurumsal iletişiminiz her an cebinizde. İyi çalışmalar dileriz."
+        }
+      ]
+    }
+  }
+}
