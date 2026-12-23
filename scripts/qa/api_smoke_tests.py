@@ -143,6 +143,24 @@ def run_offline_service_tests() -> None:
     except Exception as exc:
         fail(f"qa_smoke_service import başarısız: {exc}")
 
+    # Test 6: Microsoft Teams Add-On dynamic ZIP generator
+    try:
+        import io
+        import zipfile
+        from backend.services.teams_addon_service import build_teams_app_zip_bytes
+
+        zbytes, fname = build_teams_app_zip_bytes("pbx.ornekfirma.com", app_name="Nornia Telefon")
+        assert fname == "nornia-teams-app-pbx.ornekfirma.com.zip"
+        with zipfile.ZipFile(io.BytesIO(zbytes), "r") as zf:
+            names = set(zf.namelist())
+            assert {"manifest.json", "color.png", "outline.png"}.issubset(names)
+            mdata = json.loads(zf.read("manifest.json").decode("utf-8"))
+            assert "pbx.ornekfirma.com" in mdata.get("validDomains", [])
+            assert any("/teams" in t.get("contentUrl", "") for t in mdata.get("staticTabs", []))
+        ok("teams_addon_service: dinamik alan adlı Teams .zip üretimi ve manifest doğrulandı.")
+    except Exception as exc:
+        fail(f"teams_addon_service testi başarısız: {exc}")
+
 
 def _http_req(url: str, method: str = "GET", headers: dict | None = None, body: dict | None = None) -> tuple[int, str]:
     data = json.dumps(body).encode("utf-8") if body is not None else None

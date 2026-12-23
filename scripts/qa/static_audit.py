@@ -168,7 +168,7 @@ def check_permission_registration_parity() -> None:
 
 
 def check_chrome_extension() -> None:
-    print(f"\n{CYAN}[5/6] Chrome Click-to-Dial Eklentisi (MV3) Doğrulaması{NC}")
+    print(f"\n{CYAN}[5/7] Chrome Click-to-Dial Eklentisi (MV3) Doğrulaması{NC}")
     ext_dir = ROOT / "chrome-extension"
     manifest_path = ext_dir / "manifest.json"
     if not manifest_path.exists():
@@ -212,10 +212,37 @@ def check_chrome_extension() -> None:
         ok(f"Manifest V3, {len(icons)} ikon ve {len(js_files)} JS dosyası doğrulandı.")
 
 
+def check_teams_addon() -> None:
+    print(f"\n{CYAN}[6/7] Microsoft Teams Add-On Paketi Doğrulaması{NC}")
+    teams_dir = ROOT / "teams-app"
+    manifest_path = teams_dir / "manifest.json"
+    if not manifest_path.exists():
+        fail("teams-app/manifest.json bulunamadı.")
+        return
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        fail(f"teams-app/manifest.json geçersiz JSON: {exc}")
+        return
+    if not manifest.get("manifestVersion"):
+        fail("teams-app/manifest.json içinde manifestVersion eksik.")
+    for img in ("color.png", "outline.png"):
+        if not (teams_dir / img).exists():
+            fail(f"Eksik Teams ikonu: teams-app/{img}")
+    if not (ROOT / "frontend" / "pages" / "teams.js").exists():
+        fail("Eksik Teams gömülü sayfa: frontend/pages/teams.js")
+    if not any("teams-app" in e or "teams.js" in e for e in errors):
+        ok(f"Teams Manifest v{manifest.get('manifestVersion')}, color/outline ikonları ve /teams sayfası doğrulandı.")
+
+
 def check_shell_scripts() -> None:
-    print(f"\n{CYAN}[6/6] HA & Dağıtım Shell Script Syntax Kontrolü (bash -n){NC}")
+    print(f"\n{CYAN}[7/7] HA & Dağıtım Shell Script Syntax Kontrolü (bash -n){NC}")
     scripts = list((ROOT / "scripts" / "ha").glob("*.sh"))
-    for extra in (ROOT / "scripts" / "build_chrome_extension.sh", ROOT / "scripts" / "run_qa_gate.sh"):
+    for extra in (
+        ROOT / "scripts" / "build_chrome_extension.sh",
+        ROOT / "scripts" / "build_teams_app.sh",
+        ROOT / "scripts" / "run_qa_gate.sh",
+    ):
         if extra.exists():
             scripts.append(extra)
 
@@ -239,6 +266,7 @@ def main() -> int:
     check_native_confirm_guard()
     check_permission_registration_parity()
     check_chrome_extension()
+    check_teams_addon()
     check_shell_scripts()
 
     print("\n" + "=" * 72)

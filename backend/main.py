@@ -252,9 +252,19 @@ async def audit_client_ip_middleware(request: Request, call_next):
     try:
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        req_path = request.url.path or ""
+        if req_path.startswith("/teams"):
+            response.headers["Content-Security-Policy"] = (
+                "frame-ancestors 'self' https://teams.microsoft.com https://*.teams.microsoft.com "
+                "https://teams.cloud.microsoft https://*.skype.com"
+            )
+            response.headers["Permissions-Policy"] = (
+                'camera=(), geolocation=(), microphone=(self "https://teams.microsoft.com" "https://teams.cloud.microsoft")'
+            )
+        else:
+            response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+            response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
         return response
     finally:
         current_request_ip_ctx.reset(token)
@@ -73950,6 +73960,39 @@ async def run_uat_auto_smoke_endpoint(
     from backend.services.qa_smoke_service import run_live_qa_smoke_suite
 
     return await run_live_qa_smoke_suite(settings_db)
+
+
+@app.get("/api/downloads/teams-app")
+async def download_teams_addon_package(
+    request: Request,
+    domain: Optional[str] = None,
+    app_name: Optional[str] = None,
+):
+    """
+    Müşteri / sunucu alan adına özel dinamik Microsoft Teams Add-On (.zip) paketi üretir.
+    Örn: GET /api/downloads/teams-app veya ?domain=pbx.firma.com
+    """
+    from fastapi.responses import Response
+    from backend.services.teams_addon_service import build_teams_app_zip_bytes
+
+    req_host = (
+        domain
+        or request.headers.get("X-Forwarded-Host")
+        or request.headers.get("Host")
+        or "app.nornia.com.tr"
+    )
+    req_host = str(req_host).split(",")[0].strip()
+    if req_host.startswith(("127.0.0.1", "localhost")):
+        req_host = "app.nornia.com.tr"
+    try:
+        zip_bytes, filename = build_teams_app_zip_bytes(req_host, app_name=app_name or "Nornia Telefon")
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # ==============================================================================

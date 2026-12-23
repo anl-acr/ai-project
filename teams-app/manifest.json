@@ -1,0 +1,67 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "1.0.0",
+  "id": "a7f14b60-2d93-5f41-9c82-6c7e2b910001",
+  "developer": {
+    "name": "Nornia Kurumsal İletişim",
+    "websiteUrl": "https://www.nornia.com.tr",
+    "privacyUrl": "https://www.nornia.com.tr/gizlilik-politikasi",
+    "termsOfUseUrl": "https://dokuman.nornia.com.tr/masaustu-mobil-ve-webphone/"
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "name": {
+    "short": "Nornia Telefon",
+    "full": "Nornia Kurumsal AI Santral & Web Telefon"
+  },
+  "description": {
+    "short": "Microsoft Teams içinden Nornia santralinizle gelen ve giden çağrılar yapın.",
+    "full": "Nornia Telefon eklentisi, ek Microsoft Teams Phone lisansı veya harici SBC gerektirmeden doğrudan Microsoft Teams sol menüsü içinden kurumsal WebRTC telefon, çağrı transferi, rehber, kayıp çağrı takibi ve çağrı geçmişi sunar."
+  },
+  "accentColor": "#0EA5E9",
+  "staticTabs": [
+    {
+      "entityId": "nornia-webphone",
+      "name": "Telefon",
+      "contentUrl": "https://app.nornia.com.tr/teams?view=webphone&theme={theme}",
+      "websiteUrl": "https://app.nornia.com.tr/?tab=cagri-merkezi",
+      "scopes": [
+        "personal"
+      ]
+    },
+    {
+      "entityId": "nornia-missed",
+      "name": "Kayıp & Geçmiş",
+      "contentUrl": "https://app.nornia.com.tr/teams?view=missed&theme={theme}",
+      "websiteUrl": "https://app.nornia.com.tr/?tab=cagri-merkezi",
+      "scopes": [
+        "personal"
+      ]
+    },
+    {
+      "entityId": "nornia-contacts",
+      "name": "Rehber",
+      "contentUrl": "https://app.nornia.com.tr/teams?view=contacts&theme={theme}",
+      "websiteUrl": "https://app.nornia.com.tr/?tab=rehber",
+      "scopes": [
+        "personal"
+      ]
+    }
+  ],
+  "permissions": [
+    "identity",
+    "messageTeamMembers"
+  ],
+  "devicePermissions": [
+    "media",
+    "notifications"
+  ],
+  "validDomains": [
+    "app.nornia.com.tr",
+    "*.nornia.com.tr"
+  ],
+  "showLoadingIndicator": false
+}

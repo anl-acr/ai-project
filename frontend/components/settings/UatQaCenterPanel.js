@@ -239,6 +239,18 @@ const UAT_MODULES = [
       { id: "UAT-16.1", title: "Kurumsal Web Sitesi (www.nornia.com.tr)", steps: "www.nornia.com.tr sayfasını açıp yeni özellik listesini ve ekran görsellerini kontrol edin.", expected: "Yeni eklenen özellikler eksiksiz yer alır ve tüm görseller güncel temadadır (eski turuncu tema görseli yok)." },
       { id: "UAT-16.2", title: "Dokümantasyon Portalı (dokuman.nornia.com.tr) & Satış PDF", steps: "dokuman.nornia.com.tr üzerinde yeni modül sayfalarını, ekran görüntülerini, PDF indirmeyi ve 12 sayfalık Satış Kataloğu PDF'ini kontrol edin.", expected: "Görsellerde Sistem Kontrolü popup'ı görünmez, tüm PDF'ler güncel tema görselleriyle temiz açılır." }
     ]
+  },
+  {
+    id: "m17",
+    title: "17. Tarayıcı & Microsoft Teams Eklentileri (Chrome Click-to-Dial & Teams Add-On)",
+    tests: [
+      { id: "UAT-17.1", title: "Chrome Click-to-Dial — Paket İndirme & Kurulum", steps: "dokuman.nornia.com.tr/masaustu-mobil-ve-webphone/ (veya /downloads/nornia-click-to-dial.zip) adresinden ZIP paketini indirip chrome://extensions üzerinden Geliştirici Modu → Paketlenmemiş Öğe Yükle ile kurun.", expected: "Eklenti hatasız yüklenir, yeni Nornia ikonu araç çubuğunda görünür ve Ayarlar → Bağlantıyı Test Et yeşil onay döner." },
+      { id: "UAT-17.2", title: "Chrome Click-to-Dial — Sayfada Numara Algılama & Sağ Tık ile Arama", steps: "Herhangi bir CRM, ERP veya web sayfasında 05xx / 0850 / 0212 telefon numarası açın; yanındaki Nornia ikonuna tıklayın ve ayrıca bir numarayı seçip sağ tık → 'Nornia ile Ara' seçeneğini deneyin.", expected: "Sayfadaki numaraların yanında hafif arama butonu çıkar; tıklama veya sağ tık sonrası masaüstü bildirimi ve sayfa içi onay toast'ı görünür." },
+      { id: "UAT-17.3", title: "Chrome Click-to-Dial — API Originate & Hızlı Web Telefon Modları", steps: "Önce API Originate modunda (calls:write anahtarı + dahili) bir arama başlatın; ardından eklenti ayarlarından 'Hızlı Web Telefon' moduna geçip yeni bir numaraya tıklayın.", expected: "API modunda önce kendi dahiliniz çalar, açınca hedef aranır; Web Telefon modunda açık Nornia Web Telefon sekmesi öne gelip numara tuş takımına otomatik dolar." },
+      { id: "UAT-17.4", title: "Microsoft Teams Add-On — Dinamik ZIP Paketi İndirme", steps: "https://<santral-adresi>/api/downloads/teams-app adresine gidip paketi indirin; ZIP içindeki manifest.json, color.png (192x192) ve outline.png (32x32) dosyalarını kontrol edin.", expected: "Santral alan adınıza özel validDomains ve /teams sekmeleri otomatik işlenmiş geçerli bir Teams Manifest v1.17 ZIP paketi iner." },
+      { id: "UAT-17.5", title: "Microsoft Teams Add-On — Teams Yükleme, /teams Oturum & Tema Uyumu", steps: "Teams Admin Center (veya Teams → Uygulamalar → Özel Uygulama Yükle) üzerinden nornia-teams-app.zip paketini yükleyin ve sol menüden Nornia Telefon sekmesini açıp giriş yapın.", expected: "iframe/CSP engeli olmadan /teams ekranı açılır; Teams Açık/Koyu temasına otomatik uyum sağlar ve giriş sonrası Web Telefon, Kayıp Çağrı, Geçmiş ve Rehber sekmeleri çalışır." },
+      { id: "UAT-17.6", title: "Microsoft Teams Add-On — Teams İçi Mikrofon & WebRTC Çağrı Testi", steps: "Microsoft Teams içindeki Nornia Telefon sekmesinden mikrofon iznini onaylayıp bir dahili veya dış numara arayın; görüşme sırasında Kayıp Çağrı / Rehber sekmelerine geçip geri dönün.", expected: "Teams içi WebRTC sesi çift yönlü net kurulur; sekme değiştirirken aktif çağrı kesilmez." }
+    ]
   }
 ];
 
