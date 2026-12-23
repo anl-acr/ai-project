@@ -215,7 +215,7 @@
             {
               "id": "w12_acw",
               "subtitle": "Sonuç kodunuzu seçin, AI Not Çıkar veya sesli dikte kullanın ve geri arama planlayın.",
-              "narration": "Kuyruk görüşmesi bitince Çağrı Sonrası İşlem ekranı açılır. Siz not yazarken veya sesle dikte ederken geri sayım otomatik bekler, yeni çağrı üzerinize düşmez. Sonuç kodunuzu seçin, isterseniz AI Not Çıkar ile özeti oluşturun veya geri arama planlayın. Notu Kaydet dediğiniz an yeniden müsait duruma geçersiniz."
+              "narration": "Kuyruk görüşmesi bitince ACW yani Çağrı Sonrası İşlem ekranı açılır. Siz not yazarken veya sesle dikte ederken geri sayım otomatik bekler, yeni çağrı üzerinize düşmez. Sonuç kodunuzu seçin, isterseniz AI Not Çıkar ile özeti oluşturun veya geri arama planlayın. Notu Kaydet dediğiniz an yeniden müsait duruma geçersiniz."
             }
           ]
         },
@@ -268,8 +268,8 @@
             },
             {
               "id": "w14_tab7_security",
-              "subtitle": "Güvenlik: Parolanızı güncelleyin ve 2FA iki adımlı doğrulamayı yönetin.",
-              "narration": "Güvenlik sekmesinde şifrenizi yenileyebilir ve hesabınızı daha güvenli hale getirmek için 2FA doğrulamasını açabilirsiniz."
+              "subtitle": "Güvenlik: Parolanızı güncelleyin ve 2 adımlı doğrulama özelliğini yönetin.",
+              "narration": "Güvenlik sekmesinde şifrenizi yenileyebilir ve hesabınızı daha güvenli hale getirmek için 2FA özelliğini açabilirsiniz."
             },
             {
               "id": "w14_tab8_apps",
@@ -453,7 +453,7 @@
             {
               "id": "d09_profiles",
               "subtitle": "Avatar → Profil Ayarları'ndan yönlendirme, donanım testi, kısayollar ve 2FA yönetin.",
-              "narration": "Sağ üst Avatar menüsünden profilinizi değiştirip Profil Ayarlarına girebilirsiniz. Burada tema, çağrı yönlendirme, donanım ses testi, klavye kısayolları ve 2FA güvenlik ayarlarının tamamı yer alır."
+              "narration": "Sağ üst Avatar menüsünden profilinizi değiştirip Profil Ayarlarına girebilirsiniz. Burada tema, çağrı yönlendirme, donanım ses testi, klavye kısayolları ve 2FA özelliği ile güvenlik ayarlarının tamamı yer alır."
             },
             {
               "id": "d09_logout",

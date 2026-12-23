@@ -89,7 +89,9 @@ async function waitForCdp(port) {
 }
 
 const OVERLAY_JS = `(() => {
-  try { document.documentElement.classList.remove("dark"); } catch {}
+  if (!window.__NORNIA_KEEP_THEME__) {
+    try { document.documentElement.classList.remove("dark"); } catch {}
+  }
   const maskStr = (raw) => String(raw)
     .replace(/(?<![0-9a-fA-F\\-])(?:\\+?90[\\s\\-\\.()]*)?0?\\(?((?:5\\d{2}|850|2\\d{2}|3\\d{2}|4\\d{2}))\\)?[\\s\\-\\.]*(\\d{3})[\\s\\-\\.]*(\\d{2})[\\s\\-\\.]*(\\d{2})(?![0-9a-fA-F\\-])/g, (_, p1, _p2, p3, p4) => "0" + p1 + "***" + p3 + p4)
     .replace(/\\/api\\/prov\\/[A-Za-z0-9_-]{12,}/g, "/api/prov/ORNEK-PROV-TOKEN");
@@ -216,7 +218,8 @@ const DESKTOP_CHROME_JS = `(() => {
   document.body.style.paddingTop = '26px';
 })()`;
 
-async function ensureOverlay(cdp, withDesktopChrome = false) {
+async function ensureOverlay(cdp, withDesktopChrome = false, keepTheme = false) {
+  if (keepTheme) await cdp.eval(`window.__NORNIA_KEEP_THEME__ = true;`);
   await cdp.eval(OVERLAY_JS);
   if (withDesktopChrome) await cdp.eval(DESKTOP_CHROME_JS);
 }
@@ -243,7 +246,7 @@ async function captureBeat(cdp, slug, beatId, actions = [], opts = {}) {
   }));
 
   try {
-    await ensureOverlay(cdp, Boolean(opts.desktopChrome));
+    await ensureOverlay(cdp, Boolean(opts.desktopChrome), Boolean(opts.mobileFrame));
     while (true) {
       const now = Date.now();
       const elapsed = now - start;
@@ -470,6 +473,9 @@ async function launchChrome(port, profileDir, opts = {}) {
   });
   if (opts.mobile) {
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await cdp.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-color-scheme", value: "light" }],
+    });
     await cdp.send("Network.enable");
     await cdp.send("Network.setUserAgentOverride", {
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 RunaMobile/2.9.4",
@@ -603,11 +609,22 @@ async function recordWebPhoneV2(cdp) {
     { atFrac: 0.55, run: async () => cdp.eval(`(() => { window.__nvl.move(640, 290); window.__nvl.clearHighlight(); })()`) },
   ]);
 
+  // Collapse outer left admin sidebar BEFORE Web Telefon Idle so Dialpad + Son Görüşmeler + Hızlı Rehber have spacious full width!
+  await cdp.eval(`(() => {
+    const aside = document.querySelector('aside');
+    const toggleBtn = aside && Array.from(aside.querySelectorAll('button')).find(b => {
+      const t = (b.getAttribute('title') || '').toLowerCase();
+      return t.includes('daralt') || t.includes('gizle') || b.querySelector('svg.lucide-panel-left-close');
+    });
+    if (toggleBtn) toggleBtn.click();
+  })()`);
+  await sleep(450);
+
   // Ch 5: Web Telefon Idle & System Diagnostics
   await captureBeat(cdp, SLUG, "w05_idle", [
     { atMs: 150, run: async () => cdp.eval(`window.__nvl.hoverAndClick('Web Telefon', 'main', true)`) },
-    { atFrac: 0.45, run: async () => cdp.eval(`(() => { window.__nvl.move(500, 360); window.__nvl.clearHighlight(); })()`) },
-    { atFrac: 0.72, run: async () => cdp.eval(`window.__nvl.move(880, 300)`) },
+    { atFrac: 0.45, run: async () => cdp.eval(`(() => { window.__nvl.move(420, 360); window.__nvl.clearHighlight(); })()`) },
+    { atFrac: 0.72, run: async () => cdp.eval(`window.__nvl.move(860, 300)`) },
   ]);
 
   await captureBeat(cdp, SLUG, "w05_diag", [
@@ -616,19 +633,13 @@ async function recordWebPhoneV2(cdp) {
   ]);
   await closeAllModals(cdp);
 
-  // Freeze timers & collapse outer sidebar for Active Call beats
+  // Freeze timers for Active Call beats
   await cdp.eval(`(() => {
-    const aside = document.querySelector('aside');
-    const toggleBtn = aside && Array.from(aside.querySelectorAll('button')).find(b => {
-      const t = (b.getAttribute('title') || '').toLowerCase();
-      return t.includes('daralt') || t.includes('gizle') || b.querySelector('svg.lucide-panel-left-close');
-    });
-    if (toggleBtn) toggleBtn.click();
     const maxId = setTimeout(() => {}, 0);
     for (let i = 1; i <= maxId; i++) { clearInterval(i); clearTimeout(i); }
     window.setInterval = () => 0;
   })()`);
-  await sleep(450);
+  await sleep(350);
 
   // Ch 6: Ringing
   await injectWebphoneState(cdp, {
@@ -1103,13 +1114,22 @@ async function recordMobileV2(cdp) {
     const iosOptJs = fs.readFileSync(path.join(V2_ROOT, "ios_mobile_optimizer.js"), "utf-8");
     await mcdp.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `
+        window.__NORNIA_KEEP_THEME__ = true;
         try {
           sessionStorage.setItem("aida_desktop_mode", "1");
           sessionStorage.setItem("aida_mobile_mode", "1");
+          localStorage.setItem("theme", "light");
+          localStorage.setItem("aida_theme_mode", "light");
           const rawP = localStorage.getItem("agent_call_panel_prefs");
           const objP = rawP ? JSON.parse(rawP) : {};
           objP.navPosition = "left";
           localStorage.setItem("agent_call_panel_prefs", JSON.stringify(objP));
+          // Lock consistent Light theme on mobile so zero white->black flash occurs on tab changes!
+          const enforceLight = () => {
+            try { document.documentElement.classList.remove("dark"); } catch {}
+          };
+          enforceLight();
+          new MutationObserver(enforceLight).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
         } catch {}
       `,
     });
@@ -1120,7 +1140,7 @@ async function recordMobileV2(cdp) {
     // Ensure optimizer ran even if SPA hydrated after document start
     await mcdp.eval(iosOptJs);
     await sleep(1400);
-    await ensureOverlay(mcdp);
+    await ensureOverlay(mcdp, false, true);
 
     // Helper to tap the real iOS bottom pill navigation buttons
     const tapMobileTab = async (tabLabel) => {
@@ -1234,7 +1254,7 @@ async function recordMobileV2(cdp) {
     await sleep(3200);
     await mcdp.eval(iosOptJs);
     await sleep(1200);
-    await ensureOverlay(mcdp);
+    await ensureOverlay(mcdp, false, true);
 
     await captureBeat(mcdp, SLUG, "m06_more_menu", [
       {

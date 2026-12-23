@@ -113,8 +113,8 @@ export const TRAINING_VIDEOS = {
               "label": "Canlı Çeviri, ACW & Call Flip (*11)"
             },
             {
-              "timeSec": 204,
-              "timeStr": "03:24",
+              "timeSec": 203,
+              "timeStr": "03:23",
               "label": "Profil Ayarları & Güvenli Çıkış"
             }
           ]
@@ -182,7 +182,7 @@ export const TRAINING_VIDEOS = {
           "downloadName": "nornia-uygulama-web-telefon-egitimi-tr.mp4",
           "title": "Web Telefon ve Çağrı Paneli Eğitimi",
           "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin adım adım anlatımı.",
-          "duration": "08:37",
+          "duration": "08:38",
           "sizeMb": "12.3 MB",
           "chapters": [
             {
@@ -246,13 +246,13 @@ export const TRAINING_VIDEOS = {
               "label": "ACW & Görüşme Notu"
             },
             {
-              "timeSec": 385,
-              "timeStr": "06:25",
+              "timeSec": 386,
+              "timeStr": "06:26",
               "label": "Avatar & Profil Ayarları (1-4)"
             },
             {
-              "timeSec": 439,
-              "timeStr": "07:19",
+              "timeSec": 440,
+              "timeStr": "07:20",
               "label": "Profil Ayarları (5-8)"
             },
             {
@@ -315,8 +315,8 @@ export const TRAINING_VIDEOS = {
           "label": "Canlı Çeviri, ACW & Call Flip (*11)"
         },
         {
-          "timeSec": 204,
-          "timeStr": "03:24",
+          "timeSec": 203,
+          "timeStr": "03:23",
           "label": "Profil Ayarları & Güvenli Çıkış"
         }
       ]
@@ -362,7 +362,7 @@ export const TRAINING_VIDEOS = {
           "downloadName": "nornia-uygulama-web-telefon-egitimi-tr.mp4",
           "title": "Web Telefon ve Çağrı Paneli Eğitimi",
           "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin adım adım anlatımı.",
-          "duration": "08:37",
+          "duration": "08:38",
           "sizeMb": "12.3 MB",
           "chapters": [
             {
@@ -426,13 +426,13 @@ export const TRAINING_VIDEOS = {
               "label": "ACW & Görüşme Notu"
             },
             {
-              "timeSec": 385,
-              "timeStr": "06:25",
+              "timeSec": 386,
+              "timeStr": "06:26",
               "label": "Avatar & Profil Ayarları (1-4)"
             },
             {
-              "timeSec": 439,
-              "timeStr": "07:19",
+              "timeSec": 440,
+              "timeStr": "07:20",
               "label": "Profil Ayarları (5-8)"
             },
             {
@@ -500,8 +500,8 @@ export const TRAINING_VIDEOS = {
               "label": "Canlı Çeviri, ACW & Call Flip (*11)"
             },
             {
-              "timeSec": 204,
-              "timeStr": "03:24",
+              "timeSec": 203,
+              "timeStr": "03:23",
               "label": "Profil Ayarları & Güvenli Çıkış"
             }
           ]
@@ -564,7 +564,7 @@ export const TRAINING_VIDEOS = {
       "downloadName": "nornia-uygulama-web-telefon-egitimi-tr.mp4",
       "title": "Web Telefon ve Çağrı Paneli Eğitimi",
       "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin adım adım anlatımı.",
-      "duration": "08:37",
+      "duration": "08:38",
       "sizeMb": "12.3 MB",
       "chapters": [
         {
@@ -628,13 +628,13 @@ export const TRAINING_VIDEOS = {
           "label": "ACW & Görüşme Notu"
         },
         {
-          "timeSec": 385,
-          "timeStr": "06:25",
+          "timeSec": 386,
+          "timeStr": "06:26",
           "label": "Avatar & Profil Ayarları (1-4)"
         },
         {
-          "timeSec": 439,
-          "timeStr": "07:19",
+          "timeSec": 440,
+          "timeStr": "07:20",
           "label": "Profil Ayarları (5-8)"
         },
         {
@@ -707,7 +707,7 @@ export const TRAINING_VIDEOS = {
           "downloadName": "nornia-uygulama-web-telefon-egitimi-tr.mp4",
           "title": "Web Telefon ve Çağrı Paneli Eğitimi",
           "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin adım adım anlatımı.",
-          "duration": "08:37",
+          "duration": "08:38",
           "sizeMb": "12.3 MB",
           "chapters": [
             {
@@ -771,13 +771,13 @@ export const TRAINING_VIDEOS = {
               "label": "ACW & Görüşme Notu"
             },
             {
-              "timeSec": 385,
-              "timeStr": "06:25",
+              "timeSec": 386,
+              "timeStr": "06:26",
               "label": "Avatar & Profil Ayarları (1-4)"
             },
             {
-              "timeSec": 439,
-              "timeStr": "07:19",
+              "timeSec": 440,
+              "timeStr": "07:20",
               "label": "Profil Ayarları (5-8)"
             },
             {
@@ -845,8 +845,8 @@ export const TRAINING_VIDEOS = {
               "label": "Canlı Çeviri, ACW & Call Flip (*11)"
             },
             {
-              "timeSec": 204,
-              "timeStr": "03:24",
+              "timeSec": 203,
+              "timeStr": "03:23",
               "label": "Profil Ayarları & Güvenli Çıkış"
             }
           ]
@@ -909,7 +909,7 @@ export const TRAINING_VIDEOS = {
       "downloadName": "nornia-uygulama-web-telefon-egitimi-tr.mp4",
       "title": "Web Telefon ve Çağrı Paneli Eğitimi",
       "description": "Giriş ekranı, tüm Çağrı Paneli menüleri, aktif çağrı, transfer, konferans, canlı çeviri, PiP, ACW ve 11 Profil Ayarı sekmesinin adım adım anlatımı.",
-      "duration": "08:37",
+      "duration": "08:38",
       "sizeMb": "12.3 MB",
       "chapters": [
         {
@@ -973,13 +973,13 @@ export const TRAINING_VIDEOS = {
           "label": "ACW & Görüşme Notu"
         },
         {
-          "timeSec": 385,
-          "timeStr": "06:25",
+          "timeSec": 386,
+          "timeStr": "06:26",
           "label": "Avatar & Profil Ayarları (1-4)"
         },
         {
-          "timeSec": 439,
-          "timeStr": "07:19",
+          "timeSec": 440,
+          "timeStr": "07:20",
           "label": "Profil Ayarları (5-8)"
         },
         {

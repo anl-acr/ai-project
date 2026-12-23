@@ -1697,7 +1697,7 @@ export default function AgentWebphoneTab({
                   onChange={(e) => setDialNumber(e.target.value.replace(/[^0-9*#+]/g, ""))}
                   onKeyDown={(e) => e.key === "Enter" && dialNumber && handleCall(dialNumber)}
                   placeholder={callStatus !== "Idle" ? "2. Hat İçin Numara..." : "Numara veya Dahili..."}
-                  className="w-full text-center text-xl font-mono font-extrabold tracking-wider text-slate-800 dark:text-white bg-transparent border-none outline-none focus:ring-0 placeholder:text-slate-400 dark:placeholder:text-slate-600 placeholder:font-sans placeholder:text-sm placeholder:font-semibold"
+                  className="w-full text-center text-base xl:text-lg font-mono font-extrabold tracking-wider text-slate-800 dark:text-white bg-transparent border-none outline-none focus:ring-0 placeholder:text-slate-400 dark:placeholder:text-slate-600 placeholder:font-sans placeholder:text-xs xl:placeholder:text-sm placeholder:font-semibold"
                   autoFocus
                 />
                 {dialNumber && (
@@ -2282,7 +2282,7 @@ export default function AgentWebphoneTab({
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 flex-1 overflow-hidden">
                 {/* Recent Calls Card */}
               <div
-                className={`p-5 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col overflow-hidden`}
+                className={`p-4 2xl:p-5 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col overflow-hidden min-w-0`}
               >
                 <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-2">
@@ -2349,15 +2349,15 @@ export default function AgentWebphoneTab({
                       return (
                         <div
                           key={c.id}
-                          className={`p-3 rounded-2xl border flex items-center justify-between gap-3 transition-all ${
+                          className={`p-2.5 2xl:p-3 rounded-2xl border flex items-center justify-between gap-2 transition-all min-w-0 ${
                             isDirectMissed
                               ? "bg-rose-50/70 dark:bg-rose-950/25 border-rose-200/90 dark:border-rose-800/60 hover:border-rose-300 dark:hover:border-rose-700"
                               : "bg-slate-50/80 dark:bg-slate-800/50 border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
                           }`}
                         >
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex items-center gap-2.5 flex-1 min-w-0 overflow-hidden">
                             <div
-                              className={`relative h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
+                              className={`relative h-8 w-8 2xl:h-9 2xl:w-9 rounded-xl flex items-center justify-center shrink-0 ${
                                 isMissed
                                   ? "bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400"
                                   : `${lightBg} ${text}`
@@ -2377,10 +2377,10 @@ export default function AgentWebphoneTab({
                                 />
                               )}
                             </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
+                            <div className="flex-1 min-w-0 overflow-hidden">
+                              <div className="flex items-center gap-1.5 min-w-0">
                                 <p
-                                  className={`text-xs font-extrabold truncate ${
+                                  className={`text-xs font-extrabold truncate min-w-0 ${
                                     isDirectMissed
                                       ? "text-rose-700 dark:text-rose-300"
                                       : "text-slate-800 dark:text-white"
@@ -2389,30 +2389,30 @@ export default function AgentWebphoneTab({
                                   {m?.displayName || (!isOutbound && c.caller_name) || shownNum || "Bilinmeyen"}
                                 </p>
                                 {isDirectMissed && (
-                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase bg-rose-100 text-rose-600 dark:bg-rose-900/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800 shrink-0">
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase bg-rose-100 text-rose-600 dark:bg-rose-900/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800 shrink-0 whitespace-nowrap">
                                     <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
                                     Cevapsız
                                   </span>
                                 )}
                                 {outboundFailedLabel && (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 shrink-0">
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 shrink-0 whitespace-nowrap">
                                     {outboundFailedLabel}
                                   </span>
                                 )}
+                              </div>
+                              <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-400 font-mono min-w-0 overflow-hidden">
+                                <span className="truncate">{shownNum}</span>
                                 {talkLabel && (
                                   <span
                                     title={`Konuşma süresi: ${talkLabel}`}
-                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 whitespace-nowrap"
+                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-md text-[9px] font-sans font-bold bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 whitespace-nowrap"
                                   >
                                     <Clock size={9} />
                                     {talkLabel}
                                   </span>
                                 )}
-                              </div>
-                              <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-mono whitespace-nowrap overflow-hidden">
-                                <span className="truncate">{shownNum}</span>
                                 {utcTimeStr && (
-                                  <span className="shrink-0">
+                                  <span className="shrink-0 whitespace-nowrap">
                                     •{" "}
                                     {new Date(utcTimeStr).toLocaleTimeString("tr-TR", {
                                       timeZone: "Europe/Istanbul",
@@ -2432,11 +2432,11 @@ export default function AgentWebphoneTab({
                                 setDialNumber(rawNum);
                                 handleCall(rawNum);
                               }}
-                              className={`h-8 px-3 rounded-xl ${bg} ${hover} text-white text-[11px] font-bold flex items-center gap-1.5 shrink-0 transition-all`}
+                              className={`h-8 px-2.5 2xl:px-3 rounded-xl ${bg} ${hover} text-white text-[11px] font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer`}
                               title="Hemen Ara"
                             >
                               <Phone size={12} className="fill-current" />
-                              Ara
+                              <span className="hidden 2xl:inline">Ara</span>
                             </button>
                           )}
                         </div>
@@ -2448,7 +2448,7 @@ export default function AgentWebphoneTab({
 
               {/* Quick Internal Directory & Contacts Card */}
               <div
-                className={`p-5 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col overflow-hidden`}
+                className={`p-4 2xl:p-5 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col overflow-hidden min-w-0`}
               >
                 <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-2">
@@ -2484,9 +2484,9 @@ export default function AgentWebphoneTab({
                     combinedQuickDirectory.map((item) => (
                       <div
                         key={item.id}
-                        className="p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-3 hover:border-slate-300 dark:hover:border-slate-700 transition-all"
+                        className="p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2 hover:border-slate-300 dark:hover:border-slate-700 transition-all min-w-0"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-2.5 flex-1 min-w-0 overflow-hidden">
                           <div className="relative h-8 w-8 rounded-xl bg-slate-200/80 dark:bg-slate-700 flex items-center justify-center text-xs font-extrabold text-slate-700 dark:text-slate-200 shrink-0">
                             {item.name.charAt(0).toUpperCase()}
                             {item.isInternal && (
@@ -2503,12 +2503,15 @@ export default function AgentWebphoneTab({
                               />
                             )}
                           </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <p className="text-xs font-bold text-slate-800 dark:text-white truncate">{item.name}</p>
+                          <div className="flex-1 min-w-0 overflow-hidden">
+                            <p className="text-xs font-bold text-slate-800 dark:text-white truncate">{item.name}</p>
+                            <div className="flex items-center gap-1.5 mt-0.5 min-w-0 overflow-hidden">
+                              <span className="text-[10px] font-mono text-slate-400 truncate">
+                                {item.isInternal ? `Dahili ${item.number}` : item.number}
+                              </span>
                               {item.isInternal && (
                                 <span
-                                  className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold border ${
+                                  className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold border shrink-0 whitespace-nowrap ${
                                     item.callState === "ringing"
                                       ? "bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400 border-amber-200 dark:border-amber-500/20"
                                       : item.callState === "busy"
@@ -2523,14 +2526,11 @@ export default function AgentWebphoneTab({
                                     : item.callState === "busy"
                                     ? "Meşgul"
                                     : item.callState === "online" || item.isOnline
-                                    ? "Bağlı (Müsait)"
-                                    : "Aktif Değil"}
+                                    ? "Müsait"
+                                    : "Çevrimdışı"}
                                 </span>
                               )}
                             </div>
-                            <p className="text-[10px] font-mono text-slate-400">
-                              {item.isInternal ? `Dahili ${item.number}` : item.number}
-                            </p>
                           </div>
                         </div>
 
@@ -2540,10 +2540,11 @@ export default function AgentWebphoneTab({
                             setDialNumber(item.number);
                             handleCall(item.number);
                           }}
-                          className={`h-8 px-3 rounded-xl ${bg} ${hover} text-white text-[11px] font-bold flex items-center gap-1.5 shrink-0 transition-all`}
+                          title="Hemen Ara"
+                          className={`h-8 px-2.5 2xl:px-3 rounded-xl ${bg} ${hover} text-white text-[11px] font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer`}
                         >
                           <Phone size={12} className="fill-current" />
-                          Ara
+                          <span className="hidden 2xl:inline">Ara</span>
                         </button>
                       </div>
                     ))

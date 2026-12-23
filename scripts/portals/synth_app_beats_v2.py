@@ -34,7 +34,7 @@ TR_PRONUNCIATION = {
     "WebRTC": "Web R T C",
     "WebHID": "Web H I D",
     "DTMF": "D T M F",
-    "ACW": "A C W",
+    "ACW": "Ey Ci Vi",
     "CallKit": "Kol Kit",
     "VoIP": "Voip",
     "CRM": "C R M",
