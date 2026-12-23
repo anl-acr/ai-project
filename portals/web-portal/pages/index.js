@@ -526,22 +526,9 @@ export default function NorniaHomePage() {
           <section
             id="tanitim-filmi"
             aria-label="Nornia Tanıtım Filmi"
-            className="border-b border-slate-200/80 bg-white py-14 sm:py-18"
+            className="border-b border-slate-200/80 bg-white py-12 sm:py-16"
           >
-            <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-              <div className="mx-auto max-w-2xl text-center mb-8">
-                <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-slate-700">
-                  <Play className="h-3 w-3 fill-current text-indigo-700" aria-hidden="true" />
-                  <span>Tanıtım Filmi • 01:20</span>
-                </div>
-                <h2 className="mt-3 text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-950">
-                  80 Saniyede Nornia
-                </h2>
-                <p className="mt-2.5 text-sm sm:text-base text-slate-600">
-                  7/24 AI Sesli Asistan, AI Gürültü Engelleme, Anlık Canlı Çeviri ve Omnichannel Ortak Gelen Kutusu tek platformda.
-                </p>
-              </div>
-
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
               <div
                 className="relative aspect-video w-full overflow-hidden rounded-2xl sm:rounded-3xl bg-slate-950 shadow-2xl ring-1 ring-slate-900/10"
                 onContextMenu={(e) => e.preventDefault()}
