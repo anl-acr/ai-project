@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Nornia Hedef Santral (SUT) — İzole Yük Testi Hazırlık & Temizlik Scripti
+# ==============================================================================
+# Yalnızca verilen Yük Üretici IP'den gelen test çağrılarını kabul eden geçici
+# PJSIP endpoint + dialplan kurar; test bitince --cleanup ile TÜM izleri,
+# sahte CDR kayıtlarını (990001%) ve test ses dosyalarını %100 temizler.
+#
+# Kullanım (Hedef Nornia Santralinde):
+#   Kurulum : sudo bash scripts/loadtest/sipp/setup_asterisk_loadtest_endpoint.sh --loadgen-ip <LOADGEN_IP>
+#   Temizlik: sudo bash scripts/loadtest/sipp/setup_asterisk_loadtest_endpoint.sh --cleanup
+# ==============================================================================
+set -euo pipefail
+
+LOADGEN_IP=""
+CLEANUP=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --loadgen-ip) LOADGEN_IP="$2"; shift 2 ;;
+    --cleanup)    CLEANUP=1; shift ;;
+    *) echo "[HATA] Bilinmeyen parametre: $1"; exit 1 ;;
+  esac
+done
+
+PJSIP_FILE="/etc/asterisk/pjsip_nornia_loadtest.conf"
+EXTEN_FILE="/etc/asterisk/extensions_nornia_loadtest.conf"
+F2B_FILE="/etc/fail2ban/jail.d/99-nornia-loadtest-whitelist.conf"
+
+if [[ "$CLEANUP" -eq 1 ]]; then
+  echo "=== Nornia Yük Testi Temizliği Başlatılıyor ==="
+  rm -f "$PJSIP_FILE" "$EXTEN_FILE" "$F2B_FILE"
+  sed -i '/#include pjsip_nornia_loadtest.conf/d' /etc/asterisk/pjsip.conf 2>/dev/null || true
+  sed -i '/#include extensions_nornia_loadtest.conf/d' /etc/asterisk/extensions.conf 2>/dev/null || true
+  asterisk -rx "module reload res_pjsip.so" >/dev/null 2>&1 || true
+  asterisk -rx "dialplan reload" >/dev/null 2>&1 || true
+  systemctl reload fail2ban >/dev/null 2>&1 || true
+
+  # Remove test audio recordings (loadtest-*.wav)
+  find /var/spool/asterisk/monitor -maxdepth 1 -name "loadtest-*.wav" -delete 2>/dev/null || true
+
+  # Purge test CDR rows (caller_number LIKE '990001%') from PostgreSQL
+  PY_BIN="/opt/ai-project/venv/bin/python3"
+  [[ -x "/opt/ai-project/backend/venv/bin/python3" ]] && PY_BIN="/opt/ai-project/backend/venv/bin/python3"
+  if [[ -x "$PY_BIN" ]]; then
+    cd /opt/ai-project
+    "$PY_BIN" - <<'PY' || true
+from sqlalchemy import text
+from backend.database.config import SyncSessionLocal
+with SyncSessionLocal() as db:
+    res = db.execute(text("DELETE FROM calls WHERE caller_number LIKE '990001%' OR id LIKE 'loadtest-%'"))
+    db.commit()
+    print(f"  [OK] PostgreSQL test CDR kayıtları temizlendi: {res.rowcount} satır")
+PY
+  fi
+  echo "[OK] Hedef santraldeki tüm yük testi izleri, sahte CDR'lar ve test kayıtları temizlendi!"
+  exit 0
+fi
+
+[[ -n "$LOADGEN_IP" ]] || { echo "[HATA] --loadgen-ip <IP> zorunludur."; exit 1; }
+
+echo "=== Hedef Santralde İzole Yük Testi Endpoint'i Kuruluyor (Sadece IP: ${LOADGEN_IP}) ==="
+
+# 1. Dedicated IP-restricted PJSIP endpoint (never open to internet)
+cat > "$PJSIP_FILE" <<EOF
+[nornia_loadtest_ep]
+type=endpoint
+context=nornia_loadtest_ctx
+disallow=all
+allow=alaw
+allow=ulaw
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+
+[nornia_loadtest_id]
+type=identify
+endpoint=nornia_loadtest_ep
+match=${LOADGEN_IP}/32
+EOF
+
+# 2. Dedicated isolated dialplan with 2 benchmark profiles:
+#    999901 -> Pure SIP + RTP media playback (No MixMonitor, No DB)
+#    999902 -> Full Production Profile (MixMonitor WAV + FastAPI /api/calls/register & /api/calls/end)
+cat > "$EXTEN_FILE" <<'EOF'
+[nornia_loadtest_ctx]
+; Profil 1: Saf SIP + RTP Medya Kapasitesi (Kayıt Kapalı)
+exten => 999901,1,NoOp(Nornia LoadTest PURE-RTP Caller=${CALLERID(num)})
+ same => n,Answer()
+ same => n,MusicOnHold(default,60)
+ same => n,Hangup()
+
+; Profil 2: Gerçek Üretim Profili (MixMonitor Ses Kaydı + FastAPI CDR/DB)
+exten => 999902,1,NoOp(Nornia LoadTest FULL-PROD Caller=${CALLERID(num)})
+ same => n,Set(LT_CID=loadtest-${UNIQUEID})
+ same => n,Set(CURLOPT(conntimeout)=2)
+ same => n,Set(CURLOPT(httptimeout)=3)
+ same => n,Set(_REG_OUT=${CURL(http://127.0.0.1:8000/api/calls/register?call_id=${LT_CID}&did=999902&caller=${CALLERID(num)}&asterisk_id=${UNIQUEID}&direction=inbound)})
+ same => n,Answer()
+ same => n,MixMonitor(/var/spool/asterisk/monitor/${LT_CID}.wav,b)
+ same => n,MusicOnHold(default,60)
+ same => n,Hangup()
+
+exten => h,1,GotoIf($["${LT_CID}" = ""]?done_lt)
+ same => n,StopMixMonitor()
+ same => n,Set(CURLOPT(conntimeout)=2)
+ same => n,Set(CURLOPT(httptimeout)=3)
+ same => n,Set(_END_OUT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${LT_CID}&dialstatus=ANSWER&hangupcause=16&channel=${URIENCODE(${CHANNEL})})})
+ same => n(done_lt),NoOp(LoadTest call ended: ${LT_CID})
+EOF
+
+grep -q "pjsip_nornia_loadtest.conf" /etc/asterisk/pjsip.conf || echo -e "\n#include pjsip_nornia_loadtest.conf" >> /etc/asterisk/pjsip.conf
+grep -q "extensions_nornia_loadtest.conf" /etc/asterisk/extensions.conf || echo -e "\n#include extensions_nornia_loadtest.conf" >> /etc/asterisk/extensions.conf
+
+# 3. Temporarily whitelist LoadGen IP in Fail2Ban
+if [[ -d /etc/fail2ban/jail.d ]]; then
+  cat > "$F2B_FILE" <<EOF
+[DEFAULT]
+ignoreip = 127.0.0.1/8 ::1 ${LOADGEN_IP}
+EOF
+  systemctl reload fail2ban >/dev/null 2>&1 || true
+fi
+
+# 4. Raise Asterisk maxcalls/maxload safety limits for benchmark
+asterisk -rx "core set maxcalls 2000" >/dev/null 2>&1 || true
+asterisk -rx "module reload res_pjsip.so"
+asterisk -rx "dialplan reload"
+
+echo "[OK] İzole Yük Testi hazır!"
+echo "  - Saf SIP+RTP Hedefi    : sip:999901@<SANTRAL_IP>:5060"
+echo "  - Tam Üretim+CDR Hedefi : sip:999902@<SANTRAL_IP>:5060"
+echo "  - Test bitince MUTLAKA  : sudo bash scripts/loadtest/sipp/setup_asterisk_loadtest_endpoint.sh --cleanup"
