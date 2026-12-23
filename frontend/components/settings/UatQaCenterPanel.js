@@ -278,6 +278,7 @@ export default function UatQaCenterPanel({ backendHost = "localhost:8000", userP
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedFailed, setCopiedFailed] = useState(false);
   const [quickChecks, setQuickChecks] = useState(null);
+  const [quickSummary, setQuickSummary] = useState(null);
   const [quickLoading, setQuickLoading] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [toast, setToast] = useState(null);
@@ -427,10 +428,20 @@ export default function UatQaCenterPanel({ backendHost = "localhost:8000", userP
   const runQuickHealthCheck = async () => {
     setQuickLoading(true);
     try {
-      const res = await fetch(`${apiBase}/api/system/uat-quick-check`, { method: "POST" });
-      if (!res.ok) throw new Error("Sağlık kontrolü çalıştırılamadı");
+      let res = await fetch(`${apiBase}/api/uat/auto-smoke`, { method: "POST" });
+      if (res.status === 404) {
+        res = await fetch(`${apiBase}/api/system/uat-quick-check`, { method: "POST" });
+      }
+      if (!res.ok) throw new Error("Otomatik sağlık & regresyon testi çalıştırılamadı");
       const data = await res.json();
       setQuickChecks(data.checks || []);
+      setQuickSummary(data.summary || null);
+      const failCnt = data?.summary?.fail ?? (data.checks || []).filter((c) => c.status === "fail").length;
+      if (failCnt > 0) {
+        showToast(`Otomatik QA testi tamamlandı: ${failCnt} kritik hata tespit edildi!`, "error");
+      } else {
+        showToast(`Otomatik QA testi başarılı (${(data.checks || []).length} kontrol tamamlandı).`);
+      }
     } catch (err) {
       showToast(err.message, "error");
     } finally {
@@ -556,7 +567,7 @@ export default function UatQaCenterPanel({ backendHost = "localhost:8000", userP
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
               <Play size={13} className={text} />
-              <span>{quickLoading ? "Kontrol Ediliyor..." : "Hızlı Sağlık Kontrolü"}</span>
+              <span>{quickLoading ? "Test Koşuluyor..." : "Otomatik QA Sağlık Testi (10 Kontrol)"}</span>
             </button>
             <button
               type="button"
@@ -639,29 +650,48 @@ export default function UatQaCenterPanel({ backendHost = "localhost:8000", userP
 
         {/* Optional Quick Health Check Banner */}
         {Array.isArray(quickChecks) && (
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {quickChecks.map((ck, i) => (
-              <div
-                key={i}
-                className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2 text-[11px]"
-              >
-                <div className="min-w-0">
-                  <div className="font-bold text-slate-800 dark:text-slate-200 truncate">{ck.name}</div>
-                  <div className="text-slate-500 truncate">{ck.detail}</div>
-                </div>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase shrink-0 ${
-                    ck.status === "pass"
-                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                      : ck.status === "fail"
-                        ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                        : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                  }`}
-                >
-                  {ck.status}
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+            {quickSummary && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                <span>
+                  Otomatik Regresyon &amp; Sağlık Özeti: {quickSummary.pass}/{quickSummary.total} Başarılı
+                  {quickSummary.warn > 0 ? ` • ${quickSummary.warn} Uyarı` : ""}
+                  {quickSummary.fail > 0 ? ` • ${quickSummary.fail} Hata` : ""}
+                </span>
+                <span className="font-mono text-[10px] text-slate-400">
+                  Toplam süre: {quickSummary.duration_ms} ms
                 </span>
               </div>
-            ))}
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {quickChecks.map((ck, i) => (
+                <div
+                  key={ck.id || i}
+                  className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2 text-[11px]"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-800 dark:text-slate-200 truncate">{ck.name}</div>
+                    <div className="text-slate-500 truncate" title={ck.detail}>{ck.detail}</div>
+                  </div>
+                  <div className="flex flex-col items-end gap-0.5 shrink-0">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                        ck.status === "pass"
+                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                          : ck.status === "fail"
+                            ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                            : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                      }`}
+                    >
+                      {ck.status === "pass" ? "OK" : ck.status === "fail" ? "HATA" : "UYARI"}
+                    </span>
+                    {typeof ck.duration_ms === "number" && (
+                      <span className="text-[9px] font-mono text-slate-400">{ck.duration_ms}ms</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>

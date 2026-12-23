@@ -73930,6 +73930,28 @@ async def check_ha_cluster_peer_endpoint(
     return await check_ha_peer_health(peer_ip=peer_ip, peer_port=peer_port, use_https=use_https)
 
 
+@app.post("/api/uat/auto-smoke")
+async def run_uat_auto_smoke_endpoint(
+    request: Request,
+    user_info: dict = Depends(get_user_info),
+):
+    """Kabul Testi & QA Merkezi + CLI Regresyon Kapısı için 10 maddelik canlı otomatik sağlık testi."""
+    role_code = str(user_info.get("role") or "").strip().lower()
+    allowed = role_code in ("admin", "superadmin") or bool(user_info.get("is_root"))
+    if not allowed:
+        for r in (settings_db.get("roles") or []):
+            if str(r.get("code") or r.get("role_code") or r.get("id") or "").strip().lower() == role_code:
+                perms = r.get("permissions") or []
+                if "*" in perms or "uat_qa_center:read" in perms or "uat_qa_center:write" in perms:
+                    allowed = True
+                    break
+    if not allowed:
+        raise HTTPException(status_code=403, detail="Otomatik QA regresyon testini çalıştırma yetkiniz yok.")
+    from backend.services.qa_smoke_service import run_live_qa_smoke_suite
+
+    return await run_live_qa_smoke_suite(settings_db)
+
+
 # ==============================================================================
 # EXTERNAL POSTGRESQL SERVER & OFF-SITE DATABASE BACKUP / RESTORE ENGINE
 # ==============================================================================
