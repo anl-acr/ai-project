@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Reads `app_training_scripts_v2.json`, `beats_timing_<lang>.json`, and the final
-`docs/videos/<lang>/uygulama-*.mp4` files on disk to deterministically update
-`portals/docs-portal/data/videosManifest.js` with exact durations, file sizes,
-and clickable chapter timestamps (zero race conditions).
+Reads `app_training_scripts_v2.json`, `beats_timing_{tr,en}.json`, and the final
+`docs/videos/{tr,en}/uygulama-*.mp4` files on disk to deterministically update
+`portals/docs-portal/data/videosManifest.js` with bilingual TR + EN metadata,
+exact durations, file sizes, and clickable chapter timestamps.
 """
 from __future__ import annotations
 import json
@@ -34,10 +34,13 @@ def fmt_mmss(sec: float) -> str:
     return f"{s // 60:02d}:{s % 60:02d}"
 
 
-def build_item(slug: str, tab_label: str, specs: dict, timing: dict, lang: str = "tr") -> dict:
-    spec = specs[slug]
-    sl = spec[lang]
+def build_lang_entry(slug: str, spec: dict, timing: dict, lang: str) -> dict | None:
+    if lang not in spec or slug not in timing:
+        return None
     mp4 = VIDEOS_ROOT / lang / f"{slug}.mp4"
+    if not mp4.exists():
+        return None
+    sl = spec[lang]
     dur = probe_duration_sec(mp4)
     mb = mp4.stat().st_size / (1024 * 1024)
 
@@ -54,31 +57,46 @@ def build_item(slug: str, tab_label: str, specs: dict, timing: dict, lang: str =
 
     return {
         "slug": slug,
+        "lang": lang,
+        "src": f"/videos/{lang}/{slug}.mp4",
+        "downloadName": f"nornia-{slug}-{lang}.mp4",
+        "title": sl["title"],
+        "description": sl["description"],
+        "duration": fmt_mmss(dur),
+        "sizeMb": f"{mb:.1f} MB",
+        "chapters": chapters,
+    }
+
+
+def build_item(slug: str, tab_label: str, tab_label_en: str, specs: dict, timings: dict) -> dict:
+    spec = specs[slug]
+    out = {
+        "slug": slug,
         "platform": spec["platform"],
         "badge": spec["badge"],
         "tabLabel": tab_label,
+        "tabLabelEn": tab_label_en,
         "poster": spec["poster"],
-        lang: {
-            "slug": slug,
-            "lang": lang,
-            "src": f"/videos/{lang}/{slug}.mp4",
-            "downloadName": f"nornia-{slug}-{lang}.mp4",
-            "title": sl["title"],
-            "description": sl["description"],
-            "duration": fmt_mmss(dur),
-            "sizeMb": f"{mb:.1f} MB",
-            "chapters": chapters,
-        },
     }
+    for lang in ("tr", "en"):
+        if lang in timings:
+            ent = build_lang_entry(slug, spec, timings[lang], lang)
+            if ent:
+                out[lang] = ent
+    return out
 
 
 def main():
     specs = json.loads(SCRIPTS_V2.read_text(encoding="utf-8"))
-    timing = json.loads((V2_ROOT / "beats_timing_tr.json").read_text(encoding="utf-8"))
+    timings = {}
+    for lang in ("tr", "en"):
+        tp = V2_ROOT / f"beats_timing_{lang}.json"
+        if tp.exists():
+            timings[lang] = json.loads(tp.read_text(encoding="utf-8"))
 
-    item_web = build_item("uygulama-web-telefon-egitimi", "Web Telefon Eğitimi", specs, timing, "tr")
-    item_desk = build_item("uygulama-runa-masaustu-egitimi", "RUNA Masaüstü (Win/Mac)", specs, timing, "tr")
-    item_mob = build_item("uygulama-runa-mobil-egitimi", "RUNA Mobil (iOS/Android)", specs, timing, "tr")
+    item_web = build_item("uygulama-web-telefon-egitimi", "Web Telefon", "Web Phone", specs, timings)
+    item_desk = build_item("uygulama-runa-masaustu-egitimi", "RUNA Masaüstü (Win/Mac)", "RUNA Desktop (Win/Mac)", specs, timings)
+    item_mob = build_item("uygulama-runa-mobil-egitimi", "RUNA Mobil (iOS/Android)", "RUNA Mobile (iOS/Android)", specs, timings)
 
     raw = MANIFEST_PATH.read_text(encoding="utf-8")
     prefix = "export const TRAINING_VIDEOS = "
@@ -86,33 +104,27 @@ def main():
     idx_end = raw.index(";\n\nexport function getChapterVideo")
     data = json.loads(raw[idx_start:idx_end])
 
-    data["masaustu-mobil-ve-webphone"] = {
-        "slug": "masaustu-mobil-ve-webphone",
-        "poster": item_desk["poster"],
-        "defaultIndex": 0,
-        "playlist": [item_desk, item_mob, item_web],
-        "tr": item_desk["tr"],
-    }
-    data["cagri-paneli-web-telefon-aktif-cagri"] = {
-        "slug": "cagri-paneli-web-telefon-aktif-cagri",
-        "poster": item_web["poster"],
-        "defaultIndex": 0,
-        "playlist": [item_web, item_desk, item_mob],
-        "tr": item_web["tr"],
-    }
-    data["temsilci-cagri-paneli-kilavuzu"] = {
-        "slug": "temsilci-cagri-paneli-kilavuzu",
-        "poster": item_web["poster"],
-        "defaultIndex": 0,
-        "playlist": [item_web, item_desk, item_mob],
-        "tr": item_web["tr"],
-    }
+    def pack(default_item, playlist):
+        obj = {
+            "slug": default_item["slug"],
+            "poster": default_item["poster"],
+            "defaultIndex": 0,
+            "playlist": playlist,
+        }
+        for lg in ("tr", "en"):
+            if lg in default_item:
+                obj[lg] = default_item[lg]
+        return obj
+
+    data["masaustu-mobil-ve-webphone"] = pack(item_desk, [item_desk, item_mob, item_web])
+    data["cagri-paneli-web-telefon-aktif-cagri"] = pack(item_web, [item_web, item_desk, item_mob])
+    data["temsilci-cagri-paneli-kilavuzu"] = pack(item_web, [item_web, item_desk, item_mob])
 
     new_raw = raw[:idx_start] + json.dumps(data, ensure_ascii=False, indent=2) + raw[idx_end:]
     MANIFEST_PATH.write_text(new_raw, encoding="utf-8")
     for it in (item_web, item_desk, item_mob):
-        t = it["tr"]
-        print(f"  [SYNCED] {it['slug']}: {t['duration']} | {t['sizeMb']} | {len(t['chapters'])} chapters")
+        parts = [f"{lg.upper()}={it[lg]['duration']} ({it[lg]['sizeMb']}, {len(it[lg]['chapters'])}ch)" for lg in ("tr", "en") if lg in it]
+        print(f"  [SYNCED] {it['slug']}: " + " | ".join(parts))
 
 
 if __name__ == "__main__":

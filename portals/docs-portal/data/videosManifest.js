@@ -52,7 +52,7 @@ export const TRAINING_VIDEOS = {
     }
   },
   "masaustu-mobil-ve-webphone": {
-    "slug": "masaustu-mobil-ve-webphone",
+    "slug": "uygulama-runa-masaustu-egitimi",
     "poster": "/screenshots/apps/runa-desktop-overview.jpg",
     "defaultIndex": 0,
     "playlist": [
@@ -61,6 +61,7 @@ export const TRAINING_VIDEOS = {
         "platform": "desktop",
         "badge": "RUNA MASAÜSTÜ • EĞİTİM",
         "tabLabel": "RUNA Masaüstü (Win/Mac)",
+        "tabLabelEn": "RUNA Desktop (Win/Mac)",
         "poster": "/screenshots/apps/runa-desktop-overview.jpg",
         "tr": {
           "slug": "uygulama-runa-masaustu-egitimi",
@@ -118,6 +119,63 @@ export const TRAINING_VIDEOS = {
               "label": "Profil Ayarları & Güvenli Çıkış"
             }
           ]
+        },
+        "en": {
+          "slug": "uygulama-runa-masaustu-egitimi",
+          "lang": "en",
+          "src": "/videos/en/uygulama-runa-masaustu-egitimi.mp4",
+          "downloadName": "nornia-uygulama-runa-masaustu-egitimi-en.mp4",
+          "title": "RUNA Desktop App Guide (Windows & macOS)",
+          "description": "Setup, Magic Link sign-in, offline recovery, system tray, 3 independent audio devices, USB WebHID headsets, active calls, and profile settings.",
+          "duration": "03:27",
+          "sizeMb": "4.9 MB",
+          "chapters": [
+            {
+              "timeSec": 3,
+              "timeStr": "00:03",
+              "label": "Download & Installation"
+            },
+            {
+              "timeSec": 18,
+              "timeStr": "00:18",
+              "label": "Desktop Sign-In & Magic Link"
+            },
+            {
+              "timeSec": 45,
+              "timeStr": "00:45",
+              "label": "Offline Recovery & System Tray"
+            },
+            {
+              "timeSec": 75,
+              "timeStr": "01:15",
+              "label": "RUNA Desktop Workspace & Tabs"
+            },
+            {
+              "timeSec": 98,
+              "timeStr": "01:38",
+              "label": "Placing & Answering Calls"
+            },
+            {
+              "timeSec": 123,
+              "timeStr": "02:03",
+              "label": "Active Call Controls"
+            },
+            {
+              "timeSec": 138,
+              "timeStr": "02:18",
+              "label": "Transfer, Conference & Dual Line"
+            },
+            {
+              "timeSec": 155,
+              "timeStr": "02:35",
+              "label": "Live Translation, ACW & Call Flip"
+            },
+            {
+              "timeSec": 179,
+              "timeStr": "02:59",
+              "label": "Profile Settings & Safe Sign Out"
+            }
+          ]
         }
       },
       {
@@ -125,6 +183,7 @@ export const TRAINING_VIDEOS = {
         "platform": "mobile",
         "badge": "RUNA MOBİL • EĞİTİM",
         "tabLabel": "RUNA Mobil (iOS/Android)",
+        "tabLabelEn": "RUNA Mobile (iOS/Android)",
         "poster": "/screenshots/apps/runa-mobile-overview.jpg",
         "tr": {
           "slug": "uygulama-runa-mobil-egitimi",
@@ -167,13 +226,56 @@ export const TRAINING_VIDEOS = {
               "label": "Daha Fazlası, Profiller & Güvenli Çıkış"
             }
           ]
+        },
+        "en": {
+          "slug": "uygulama-runa-mobil-egitimi",
+          "lang": "en",
+          "src": "/videos/en/uygulama-runa-mobil-egitimi.mp4",
+          "downloadName": "nornia-uygulama-runa-mobil-egitimi-en.mp4",
+          "title": "RUNA Mobile App Guide (iOS & Android)",
+          "description": "Mobile installation, permissions, 3-second QR pairing, live mobile keypad, calls, transfers, More menu, profiles, and safe sign-out.",
+          "duration": "02:35",
+          "sizeMb": "2.8 MB",
+          "chapters": [
+            {
+              "timeSec": 3,
+              "timeStr": "00:03",
+              "label": "Setup, Sign-In & QR Pairing"
+            },
+            {
+              "timeSec": 30,
+              "timeStr": "00:30",
+              "label": "Mobile Keypad & Bottom Navigation"
+            },
+            {
+              "timeSec": 49,
+              "timeStr": "00:49",
+              "label": "History, Directory & Chat"
+            },
+            {
+              "timeSec": 72,
+              "timeStr": "01:12",
+              "label": "Incoming & Active Mobile Calls"
+            },
+            {
+              "timeSec": 99,
+              "timeStr": "01:39",
+              "label": "Mobile Transfer, 2nd Line & Translation"
+            },
+            {
+              "timeSec": 123,
+              "timeStr": "02:03",
+              "label": "More Menu, Profiles & Safe Sign Out"
+            }
+          ]
         }
       },
       {
         "slug": "uygulama-web-telefon-egitimi",
         "platform": "webphone",
         "badge": "WEB TELEFON • EĞİTİM",
-        "tabLabel": "Web Telefon Eğitimi",
+        "tabLabel": "Web Telefon",
+        "tabLabelEn": "Web Phone",
         "poster": "/screenshots/tabs/call-panel/active/03-aktif-gorusme.jpg",
         "tr": {
           "slug": "uygulama-web-telefon-egitimi",
@@ -259,6 +361,93 @@ export const TRAINING_VIDEOS = {
               "timeSec": 477,
               "timeStr": "07:57",
               "label": "Profil Ayarları (9-11) & Çıkış"
+            }
+          ]
+        },
+        "en": {
+          "slug": "uygulama-web-telefon-egitimi",
+          "lang": "en",
+          "src": "/videos/en/uygulama-web-telefon-egitimi.mp4",
+          "downloadName": "nornia-uygulama-web-telefon-egitimi-en.mp4",
+          "title": "Web Phone & Agent Call Panel Guide",
+          "description": "Step-by-step walkthrough of sign-in, all Call Panel tabs, active calls, transfers, conferencing, live translation, PiP, ACW, and all 11 Profile Settings tabs.",
+          "duration": "07:09",
+          "sizeMb": "10.2 MB",
+          "chapters": [
+            {
+              "timeSec": 3,
+              "timeStr": "00:03",
+              "label": "Web Sign-In (Login)"
+            },
+            {
+              "timeSec": 32,
+              "timeStr": "00:32",
+              "label": "Dashboard & Agent Session"
+            },
+            {
+              "timeSec": 61,
+              "timeStr": "01:01",
+              "label": "Agents, Speed Dial & Missed Calls"
+            },
+            {
+              "timeSec": 89,
+              "timeStr": "01:29",
+              "label": "Directory, History, Voicemail, Chat & Desk Phone"
+            },
+            {
+              "timeSec": 129,
+              "timeStr": "02:09",
+              "label": "Web Phone Idle & Diagnostics"
+            },
+            {
+              "timeSec": 156,
+              "timeStr": "02:36",
+              "label": "Incoming Call Screen"
+            },
+            {
+              "timeSec": 173,
+              "timeStr": "02:53",
+              "label": "Active Call Controls"
+            },
+            {
+              "timeSec": 213,
+              "timeStr": "03:33",
+              "label": "Blind & Attended Transfer"
+            },
+            {
+              "timeSec": 236,
+              "timeStr": "03:56",
+              "label": "3-Way Conference & Dual Line"
+            },
+            {
+              "timeSec": 255,
+              "timeStr": "04:15",
+              "label": "Live AI Translation"
+            },
+            {
+              "timeSec": 276,
+              "timeStr": "04:36",
+              "label": "Voiceprint, SOS & Floating PiP"
+            },
+            {
+              "timeSec": 297,
+              "timeStr": "04:57",
+              "label": "ACW & Call Wrap-Up Notes"
+            },
+            {
+              "timeSec": 317,
+              "timeStr": "05:17",
+              "label": "Avatar & Profile Settings (1-4)"
+            },
+            {
+              "timeSec": 363,
+              "timeStr": "06:03",
+              "label": "Profile Settings (5-8)"
+            },
+            {
+              "timeSec": 393,
+              "timeStr": "06:33",
+              "label": "Profile Settings (9-11) & Sign Out"
             }
           ]
         }
@@ -320,6 +509,63 @@ export const TRAINING_VIDEOS = {
           "label": "Profil Ayarları & Güvenli Çıkış"
         }
       ]
+    },
+    "en": {
+      "slug": "uygulama-runa-masaustu-egitimi",
+      "lang": "en",
+      "src": "/videos/en/uygulama-runa-masaustu-egitimi.mp4",
+      "downloadName": "nornia-uygulama-runa-masaustu-egitimi-en.mp4",
+      "title": "RUNA Desktop App Guide (Windows & macOS)",
+      "description": "Setup, Magic Link sign-in, offline recovery, system tray, 3 independent audio devices, USB WebHID headsets, active calls, and profile settings.",
+      "duration": "03:27",
+      "sizeMb": "4.9 MB",
+      "chapters": [
+        {
+          "timeSec": 3,
+          "timeStr": "00:03",
+          "label": "Download & Installation"
+        },
+        {
+          "timeSec": 18,
+          "timeStr": "00:18",
+          "label": "Desktop Sign-In & Magic Link"
+        },
+        {
+          "timeSec": 45,
+          "timeStr": "00:45",
+          "label": "Offline Recovery & System Tray"
+        },
+        {
+          "timeSec": 75,
+          "timeStr": "01:15",
+          "label": "RUNA Desktop Workspace & Tabs"
+        },
+        {
+          "timeSec": 98,
+          "timeStr": "01:38",
+          "label": "Placing & Answering Calls"
+        },
+        {
+          "timeSec": 123,
+          "timeStr": "02:03",
+          "label": "Active Call Controls"
+        },
+        {
+          "timeSec": 138,
+          "timeStr": "02:18",
+          "label": "Transfer, Conference & Dual Line"
+        },
+        {
+          "timeSec": 155,
+          "timeStr": "02:35",
+          "label": "Live Translation, ACW & Call Flip"
+        },
+        {
+          "timeSec": 179,
+          "timeStr": "02:59",
+          "label": "Profile Settings & Safe Sign Out"
+        }
+      ]
     }
   },
   "kisisel-profil-ve-ust-cubuk": {
@@ -345,7 +591,7 @@ export const TRAINING_VIDEOS = {
     }
   },
   "temsilci-cagri-paneli-kilavuzu": {
-    "slug": "temsilci-cagri-paneli-kilavuzu",
+    "slug": "uygulama-web-telefon-egitimi",
     "poster": "/screenshots/tabs/call-panel/active/03-aktif-gorusme.jpg",
     "defaultIndex": 0,
     "playlist": [
@@ -353,7 +599,8 @@ export const TRAINING_VIDEOS = {
         "slug": "uygulama-web-telefon-egitimi",
         "platform": "webphone",
         "badge": "WEB TELEFON • EĞİTİM",
-        "tabLabel": "Web Telefon Eğitimi",
+        "tabLabel": "Web Telefon",
+        "tabLabelEn": "Web Phone",
         "poster": "/screenshots/tabs/call-panel/active/03-aktif-gorusme.jpg",
         "tr": {
           "slug": "uygulama-web-telefon-egitimi",
@@ -441,6 +688,93 @@ export const TRAINING_VIDEOS = {
               "label": "Profil Ayarları (9-11) & Çıkış"
             }
           ]
+        },
+        "en": {
+          "slug": "uygulama-web-telefon-egitimi",
+          "lang": "en",
+          "src": "/videos/en/uygulama-web-telefon-egitimi.mp4",
+          "downloadName": "nornia-uygulama-web-telefon-egitimi-en.mp4",
+          "title": "Web Phone & Agent Call Panel Guide",
+          "description": "Step-by-step walkthrough of sign-in, all Call Panel tabs, active calls, transfers, conferencing, live translation, PiP, ACW, and all 11 Profile Settings tabs.",
+          "duration": "07:09",
+          "sizeMb": "10.2 MB",
+          "chapters": [
+            {
+              "timeSec": 3,
+              "timeStr": "00:03",
+              "label": "Web Sign-In (Login)"
+            },
+            {
+              "timeSec": 32,
+              "timeStr": "00:32",
+              "label": "Dashboard & Agent Session"
+            },
+            {
+              "timeSec": 61,
+              "timeStr": "01:01",
+              "label": "Agents, Speed Dial & Missed Calls"
+            },
+            {
+              "timeSec": 89,
+              "timeStr": "01:29",
+              "label": "Directory, History, Voicemail, Chat & Desk Phone"
+            },
+            {
+              "timeSec": 129,
+              "timeStr": "02:09",
+              "label": "Web Phone Idle & Diagnostics"
+            },
+            {
+              "timeSec": 156,
+              "timeStr": "02:36",
+              "label": "Incoming Call Screen"
+            },
+            {
+              "timeSec": 173,
+              "timeStr": "02:53",
+              "label": "Active Call Controls"
+            },
+            {
+              "timeSec": 213,
+              "timeStr": "03:33",
+              "label": "Blind & Attended Transfer"
+            },
+            {
+              "timeSec": 236,
+              "timeStr": "03:56",
+              "label": "3-Way Conference & Dual Line"
+            },
+            {
+              "timeSec": 255,
+              "timeStr": "04:15",
+              "label": "Live AI Translation"
+            },
+            {
+              "timeSec": 276,
+              "timeStr": "04:36",
+              "label": "Voiceprint, SOS & Floating PiP"
+            },
+            {
+              "timeSec": 297,
+              "timeStr": "04:57",
+              "label": "ACW & Call Wrap-Up Notes"
+            },
+            {
+              "timeSec": 317,
+              "timeStr": "05:17",
+              "label": "Avatar & Profile Settings (1-4)"
+            },
+            {
+              "timeSec": 363,
+              "timeStr": "06:03",
+              "label": "Profile Settings (5-8)"
+            },
+            {
+              "timeSec": 393,
+              "timeStr": "06:33",
+              "label": "Profile Settings (9-11) & Sign Out"
+            }
+          ]
         }
       },
       {
@@ -448,6 +782,7 @@ export const TRAINING_VIDEOS = {
         "platform": "desktop",
         "badge": "RUNA MASAÜSTÜ • EĞİTİM",
         "tabLabel": "RUNA Masaüstü (Win/Mac)",
+        "tabLabelEn": "RUNA Desktop (Win/Mac)",
         "poster": "/screenshots/apps/runa-desktop-overview.jpg",
         "tr": {
           "slug": "uygulama-runa-masaustu-egitimi",
@@ -505,6 +840,63 @@ export const TRAINING_VIDEOS = {
               "label": "Profil Ayarları & Güvenli Çıkış"
             }
           ]
+        },
+        "en": {
+          "slug": "uygulama-runa-masaustu-egitimi",
+          "lang": "en",
+          "src": "/videos/en/uygulama-runa-masaustu-egitimi.mp4",
+          "downloadName": "nornia-uygulama-runa-masaustu-egitimi-en.mp4",
+          "title": "RUNA Desktop App Guide (Windows & macOS)",
+          "description": "Setup, Magic Link sign-in, offline recovery, system tray, 3 independent audio devices, USB WebHID headsets, active calls, and profile settings.",
+          "duration": "03:27",
+          "sizeMb": "4.9 MB",
+          "chapters": [
+            {
+              "timeSec": 3,
+              "timeStr": "00:03",
+              "label": "Download & Installation"
+            },
+            {
+              "timeSec": 18,
+              "timeStr": "00:18",
+              "label": "Desktop Sign-In & Magic Link"
+            },
+            {
+              "timeSec": 45,
+              "timeStr": "00:45",
+              "label": "Offline Recovery & System Tray"
+            },
+            {
+              "timeSec": 75,
+              "timeStr": "01:15",
+              "label": "RUNA Desktop Workspace & Tabs"
+            },
+            {
+              "timeSec": 98,
+              "timeStr": "01:38",
+              "label": "Placing & Answering Calls"
+            },
+            {
+              "timeSec": 123,
+              "timeStr": "02:03",
+              "label": "Active Call Controls"
+            },
+            {
+              "timeSec": 138,
+              "timeStr": "02:18",
+              "label": "Transfer, Conference & Dual Line"
+            },
+            {
+              "timeSec": 155,
+              "timeStr": "02:35",
+              "label": "Live Translation, ACW & Call Flip"
+            },
+            {
+              "timeSec": 179,
+              "timeStr": "02:59",
+              "label": "Profile Settings & Safe Sign Out"
+            }
+          ]
         }
       },
       {
@@ -512,6 +904,7 @@ export const TRAINING_VIDEOS = {
         "platform": "mobile",
         "badge": "RUNA MOBİL • EĞİTİM",
         "tabLabel": "RUNA Mobil (iOS/Android)",
+        "tabLabelEn": "RUNA Mobile (iOS/Android)",
         "poster": "/screenshots/apps/runa-mobile-overview.jpg",
         "tr": {
           "slug": "uygulama-runa-mobil-egitimi",
@@ -552,6 +945,48 @@ export const TRAINING_VIDEOS = {
               "timeSec": 146,
               "timeStr": "02:26",
               "label": "Daha Fazlası, Profiller & Güvenli Çıkış"
+            }
+          ]
+        },
+        "en": {
+          "slug": "uygulama-runa-mobil-egitimi",
+          "lang": "en",
+          "src": "/videos/en/uygulama-runa-mobil-egitimi.mp4",
+          "downloadName": "nornia-uygulama-runa-mobil-egitimi-en.mp4",
+          "title": "RUNA Mobile App Guide (iOS & Android)",
+          "description": "Mobile installation, permissions, 3-second QR pairing, live mobile keypad, calls, transfers, More menu, profiles, and safe sign-out.",
+          "duration": "02:35",
+          "sizeMb": "2.8 MB",
+          "chapters": [
+            {
+              "timeSec": 3,
+              "timeStr": "00:03",
+              "label": "Setup, Sign-In & QR Pairing"
+            },
+            {
+              "timeSec": 30,
+              "timeStr": "00:30",
+              "label": "Mobile Keypad & Bottom Navigation"
+            },
+            {
+              "timeSec": 49,
+              "timeStr": "00:49",
+              "label": "History, Directory & Chat"
+            },
+            {
+              "timeSec": 72,
+              "timeStr": "01:12",
+              "label": "Incoming & Active Mobile Calls"
+            },
+            {
+              "timeSec": 99,
+              "timeStr": "01:39",
+              "label": "Mobile Transfer, 2nd Line & Translation"
+            },
+            {
+              "timeSec": 123,
+              "timeStr": "02:03",
+              "label": "More Menu, Profiles & Safe Sign Out"
             }
           ]
         }
@@ -643,6 +1078,93 @@ export const TRAINING_VIDEOS = {
           "label": "Profil Ayarları (9-11) & Çıkış"
         }
       ]
+    },
+    "en": {
+      "slug": "uygulama-web-telefon-egitimi",
+      "lang": "en",
+      "src": "/videos/en/uygulama-web-telefon-egitimi.mp4",
+      "downloadName": "nornia-uygulama-web-telefon-egitimi-en.mp4",
+      "title": "Web Phone & Agent Call Panel Guide",
+      "description": "Step-by-step walkthrough of sign-in, all Call Panel tabs, active calls, transfers, conferencing, live translation, PiP, ACW, and all 11 Profile Settings tabs.",
+      "duration": "07:09",
+      "sizeMb": "10.2 MB",
+      "chapters": [
+        {
+          "timeSec": 3,
+          "timeStr": "00:03",
+          "label": "Web Sign-In (Login)"
+        },
+        {
+          "timeSec": 32,
+          "timeStr": "00:32",
+          "label": "Dashboard & Agent Session"
+        },
+        {
+          "timeSec": 61,
+          "timeStr": "01:01",
+          "label": "Agents, Speed Dial & Missed Calls"
+        },
+        {
+          "timeSec": 89,
+          "timeStr": "01:29",
+          "label": "Directory, History, Voicemail, Chat & Desk Phone"
+        },
+        {
+          "timeSec": 129,
+          "timeStr": "02:09",
+          "label": "Web Phone Idle & Diagnostics"
+        },
+        {
+          "timeSec": 156,
+          "timeStr": "02:36",
+          "label": "Incoming Call Screen"
+        },
+        {
+          "timeSec": 173,
+          "timeStr": "02:53",
+          "label": "Active Call Controls"
+        },
+        {
+          "timeSec": 213,
+          "timeStr": "03:33",
+          "label": "Blind & Attended Transfer"
+        },
+        {
+          "timeSec": 236,
+          "timeStr": "03:56",
+          "label": "3-Way Conference & Dual Line"
+        },
+        {
+          "timeSec": 255,
+          "timeStr": "04:15",
+          "label": "Live AI Translation"
+        },
+        {
+          "timeSec": 276,
+          "timeStr": "04:36",
+          "label": "Voiceprint, SOS & Floating PiP"
+        },
+        {
+          "timeSec": 297,
+          "timeStr": "04:57",
+          "label": "ACW & Call Wrap-Up Notes"
+        },
+        {
+          "timeSec": 317,
+          "timeStr": "05:17",
+          "label": "Avatar & Profile Settings (1-4)"
+        },
+        {
+          "timeSec": 363,
+          "timeStr": "06:03",
+          "label": "Profile Settings (5-8)"
+        },
+        {
+          "timeSec": 393,
+          "timeStr": "06:33",
+          "label": "Profile Settings (9-11) & Sign Out"
+        }
+      ]
     }
   },
   "temsilci-cagri-paneli": {
@@ -690,7 +1212,7 @@ export const TRAINING_VIDEOS = {
     }
   },
   "cagri-paneli-web-telefon-aktif-cagri": {
-    "slug": "cagri-paneli-web-telefon-aktif-cagri",
+    "slug": "uygulama-web-telefon-egitimi",
     "poster": "/screenshots/tabs/call-panel/active/03-aktif-gorusme.jpg",
     "defaultIndex": 0,
     "playlist": [
@@ -698,7 +1220,8 @@ export const TRAINING_VIDEOS = {
         "slug": "uygulama-web-telefon-egitimi",
         "platform": "webphone",
         "badge": "WEB TELEFON • EĞİTİM",
-        "tabLabel": "Web Telefon Eğitimi",
+        "tabLabel": "Web Telefon",
+        "tabLabelEn": "Web Phone",
         "poster": "/screenshots/tabs/call-panel/active/03-aktif-gorusme.jpg",
         "tr": {
           "slug": "uygulama-web-telefon-egitimi",
@@ -786,6 +1309,93 @@ export const TRAINING_VIDEOS = {
               "label": "Profil Ayarları (9-11) & Çıkış"
             }
           ]
+        },
+        "en": {
+          "slug": "uygulama-web-telefon-egitimi",
+          "lang": "en",
+          "src": "/videos/en/uygulama-web-telefon-egitimi.mp4",
+          "downloadName": "nornia-uygulama-web-telefon-egitimi-en.mp4",
+          "title": "Web Phone & Agent Call Panel Guide",
+          "description": "Step-by-step walkthrough of sign-in, all Call Panel tabs, active calls, transfers, conferencing, live translation, PiP, ACW, and all 11 Profile Settings tabs.",
+          "duration": "07:09",
+          "sizeMb": "10.2 MB",
+          "chapters": [
+            {
+              "timeSec": 3,
+              "timeStr": "00:03",
+              "label": "Web Sign-In (Login)"
+            },
+            {
+              "timeSec": 32,
+              "timeStr": "00:32",
+              "label": "Dashboard & Agent Session"
+            },
+            {
+              "timeSec": 61,
+              "timeStr": "01:01",
+              "label": "Agents, Speed Dial & Missed Calls"
+            },
+            {
+              "timeSec": 89,
+              "timeStr": "01:29",
+              "label": "Directory, History, Voicemail, Chat & Desk Phone"
+            },
+            {
+              "timeSec": 129,
+              "timeStr": "02:09",
+              "label": "Web Phone Idle & Diagnostics"
+            },
+            {
+              "timeSec": 156,
+              "timeStr": "02:36",
+              "label": "Incoming Call Screen"
+            },
+            {
+              "timeSec": 173,
+              "timeStr": "02:53",
+              "label": "Active Call Controls"
+            },
+            {
+              "timeSec": 213,
+              "timeStr": "03:33",
+              "label": "Blind & Attended Transfer"
+            },
+            {
+              "timeSec": 236,
+              "timeStr": "03:56",
+              "label": "3-Way Conference & Dual Line"
+            },
+            {
+              "timeSec": 255,
+              "timeStr": "04:15",
+              "label": "Live AI Translation"
+            },
+            {
+              "timeSec": 276,
+              "timeStr": "04:36",
+              "label": "Voiceprint, SOS & Floating PiP"
+            },
+            {
+              "timeSec": 297,
+              "timeStr": "04:57",
+              "label": "ACW & Call Wrap-Up Notes"
+            },
+            {
+              "timeSec": 317,
+              "timeStr": "05:17",
+              "label": "Avatar & Profile Settings (1-4)"
+            },
+            {
+              "timeSec": 363,
+              "timeStr": "06:03",
+              "label": "Profile Settings (5-8)"
+            },
+            {
+              "timeSec": 393,
+              "timeStr": "06:33",
+              "label": "Profile Settings (9-11) & Sign Out"
+            }
+          ]
         }
       },
       {
@@ -793,6 +1403,7 @@ export const TRAINING_VIDEOS = {
         "platform": "desktop",
         "badge": "RUNA MASAÜSTÜ • EĞİTİM",
         "tabLabel": "RUNA Masaüstü (Win/Mac)",
+        "tabLabelEn": "RUNA Desktop (Win/Mac)",
         "poster": "/screenshots/apps/runa-desktop-overview.jpg",
         "tr": {
           "slug": "uygulama-runa-masaustu-egitimi",
@@ -850,6 +1461,63 @@ export const TRAINING_VIDEOS = {
               "label": "Profil Ayarları & Güvenli Çıkış"
             }
           ]
+        },
+        "en": {
+          "slug": "uygulama-runa-masaustu-egitimi",
+          "lang": "en",
+          "src": "/videos/en/uygulama-runa-masaustu-egitimi.mp4",
+          "downloadName": "nornia-uygulama-runa-masaustu-egitimi-en.mp4",
+          "title": "RUNA Desktop App Guide (Windows & macOS)",
+          "description": "Setup, Magic Link sign-in, offline recovery, system tray, 3 independent audio devices, USB WebHID headsets, active calls, and profile settings.",
+          "duration": "03:27",
+          "sizeMb": "4.9 MB",
+          "chapters": [
+            {
+              "timeSec": 3,
+              "timeStr": "00:03",
+              "label": "Download & Installation"
+            },
+            {
+              "timeSec": 18,
+              "timeStr": "00:18",
+              "label": "Desktop Sign-In & Magic Link"
+            },
+            {
+              "timeSec": 45,
+              "timeStr": "00:45",
+              "label": "Offline Recovery & System Tray"
+            },
+            {
+              "timeSec": 75,
+              "timeStr": "01:15",
+              "label": "RUNA Desktop Workspace & Tabs"
+            },
+            {
+              "timeSec": 98,
+              "timeStr": "01:38",
+              "label": "Placing & Answering Calls"
+            },
+            {
+              "timeSec": 123,
+              "timeStr": "02:03",
+              "label": "Active Call Controls"
+            },
+            {
+              "timeSec": 138,
+              "timeStr": "02:18",
+              "label": "Transfer, Conference & Dual Line"
+            },
+            {
+              "timeSec": 155,
+              "timeStr": "02:35",
+              "label": "Live Translation, ACW & Call Flip"
+            },
+            {
+              "timeSec": 179,
+              "timeStr": "02:59",
+              "label": "Profile Settings & Safe Sign Out"
+            }
+          ]
         }
       },
       {
@@ -857,6 +1525,7 @@ export const TRAINING_VIDEOS = {
         "platform": "mobile",
         "badge": "RUNA MOBİL • EĞİTİM",
         "tabLabel": "RUNA Mobil (iOS/Android)",
+        "tabLabelEn": "RUNA Mobile (iOS/Android)",
         "poster": "/screenshots/apps/runa-mobile-overview.jpg",
         "tr": {
           "slug": "uygulama-runa-mobil-egitimi",
@@ -897,6 +1566,48 @@ export const TRAINING_VIDEOS = {
               "timeSec": 146,
               "timeStr": "02:26",
               "label": "Daha Fazlası, Profiller & Güvenli Çıkış"
+            }
+          ]
+        },
+        "en": {
+          "slug": "uygulama-runa-mobil-egitimi",
+          "lang": "en",
+          "src": "/videos/en/uygulama-runa-mobil-egitimi.mp4",
+          "downloadName": "nornia-uygulama-runa-mobil-egitimi-en.mp4",
+          "title": "RUNA Mobile App Guide (iOS & Android)",
+          "description": "Mobile installation, permissions, 3-second QR pairing, live mobile keypad, calls, transfers, More menu, profiles, and safe sign-out.",
+          "duration": "02:35",
+          "sizeMb": "2.8 MB",
+          "chapters": [
+            {
+              "timeSec": 3,
+              "timeStr": "00:03",
+              "label": "Setup, Sign-In & QR Pairing"
+            },
+            {
+              "timeSec": 30,
+              "timeStr": "00:30",
+              "label": "Mobile Keypad & Bottom Navigation"
+            },
+            {
+              "timeSec": 49,
+              "timeStr": "00:49",
+              "label": "History, Directory & Chat"
+            },
+            {
+              "timeSec": 72,
+              "timeStr": "01:12",
+              "label": "Incoming & Active Mobile Calls"
+            },
+            {
+              "timeSec": 99,
+              "timeStr": "01:39",
+              "label": "Mobile Transfer, 2nd Line & Translation"
+            },
+            {
+              "timeSec": 123,
+              "timeStr": "02:03",
+              "label": "More Menu, Profiles & Safe Sign Out"
             }
           ]
         }
@@ -986,6 +1697,93 @@ export const TRAINING_VIDEOS = {
           "timeSec": 477,
           "timeStr": "07:57",
           "label": "Profil Ayarları (9-11) & Çıkış"
+        }
+      ]
+    },
+    "en": {
+      "slug": "uygulama-web-telefon-egitimi",
+      "lang": "en",
+      "src": "/videos/en/uygulama-web-telefon-egitimi.mp4",
+      "downloadName": "nornia-uygulama-web-telefon-egitimi-en.mp4",
+      "title": "Web Phone & Agent Call Panel Guide",
+      "description": "Step-by-step walkthrough of sign-in, all Call Panel tabs, active calls, transfers, conferencing, live translation, PiP, ACW, and all 11 Profile Settings tabs.",
+      "duration": "07:09",
+      "sizeMb": "10.2 MB",
+      "chapters": [
+        {
+          "timeSec": 3,
+          "timeStr": "00:03",
+          "label": "Web Sign-In (Login)"
+        },
+        {
+          "timeSec": 32,
+          "timeStr": "00:32",
+          "label": "Dashboard & Agent Session"
+        },
+        {
+          "timeSec": 61,
+          "timeStr": "01:01",
+          "label": "Agents, Speed Dial & Missed Calls"
+        },
+        {
+          "timeSec": 89,
+          "timeStr": "01:29",
+          "label": "Directory, History, Voicemail, Chat & Desk Phone"
+        },
+        {
+          "timeSec": 129,
+          "timeStr": "02:09",
+          "label": "Web Phone Idle & Diagnostics"
+        },
+        {
+          "timeSec": 156,
+          "timeStr": "02:36",
+          "label": "Incoming Call Screen"
+        },
+        {
+          "timeSec": 173,
+          "timeStr": "02:53",
+          "label": "Active Call Controls"
+        },
+        {
+          "timeSec": 213,
+          "timeStr": "03:33",
+          "label": "Blind & Attended Transfer"
+        },
+        {
+          "timeSec": 236,
+          "timeStr": "03:56",
+          "label": "3-Way Conference & Dual Line"
+        },
+        {
+          "timeSec": 255,
+          "timeStr": "04:15",
+          "label": "Live AI Translation"
+        },
+        {
+          "timeSec": 276,
+          "timeStr": "04:36",
+          "label": "Voiceprint, SOS & Floating PiP"
+        },
+        {
+          "timeSec": 297,
+          "timeStr": "04:57",
+          "label": "ACW & Call Wrap-Up Notes"
+        },
+        {
+          "timeSec": 317,
+          "timeStr": "05:17",
+          "label": "Avatar & Profile Settings (1-4)"
+        },
+        {
+          "timeSec": 363,
+          "timeStr": "06:03",
+          "label": "Profile Settings (5-8)"
+        },
+        {
+          "timeSec": 393,
+          "timeStr": "06:33",
+          "label": "Profile Settings (9-11) & Sign Out"
         }
       ]
     }

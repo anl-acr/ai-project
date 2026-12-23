@@ -312,7 +312,7 @@ export default function ChapterTrainingVideo({ chapter, video }) {
                 }`}
               >
                 <PlatformIcon platform={item.platform} size={14} />
-                <span>{item.tabLabel || itemLang?.title || item.slug}</span>
+                <span>{(isEn && item.tabLabelEn) ? item.tabLabelEn : (item.tabLabel || itemLang?.title || item.slug)}</span>
                 {itemLang?.duration && (
                   <span
                     className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${

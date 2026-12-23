@@ -49,10 +49,14 @@ def fmt_mmss(sec: float) -> str:
 
 
 def composite_beat_clip(clip_mp4: Path, hud_png: Path, target_dur: float, out_mp4: Path) -> None:
-    """Composites crisp RGBA HUD onto an exact-duration recorded clip (1:1 PTS, zero drift!)."""
+    """Composites crisp RGBA HUD onto a per-beat clip, matching exact spoken beat duration (0ms beat-boundary drift!)."""
     src_dur = max(0.5, probe_duration_sec(clip_mp4))
-    pad = max(0.0, target_dur - src_dur)
-    vchain = f"scale={WIDTH}:{HEIGHT}:flags=lanczos"
+    ratio = target_dur / src_dur
+    # Smooth micro-speed match within 0.72x..1.28x (virtually imperceptible, keeps full beat animation!)
+    pts = max(0.72, min(1.28, ratio))
+    scaled_dur = src_dur * pts
+    pad = max(0.0, target_dur - scaled_dur)
+    vchain = f"scale={WIDTH}:{HEIGHT}:flags=lanczos,setpts={pts:.5f}*PTS"
     if pad > 0.02:
         vchain += f",tpad=stop_mode=clone:stop_duration={pad + 0.3:.3f}"
     vchain += f",fps={FPS}"

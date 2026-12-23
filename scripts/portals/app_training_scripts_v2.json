@@ -306,6 +306,309 @@
           ]
         }
       ]
+    },
+    "en": {
+      "categoryPill": "Nornia App Training • 1/3",
+      "title": "Web Phone & Agent Call Panel Guide",
+      "description": "Step-by-step walkthrough of sign-in, all Call Panel tabs, active calls, transfers, conferencing, live translation, PiP, ACW, and all 11 Profile Settings tabs.",
+      "menuPath": "Sign In → Agent Call Panel → Web Phone & Profile Settings",
+      "chapters": [
+        {
+          "id": "ch01_login",
+          "chapter": "Web Sign-In (Login)",
+          "step": "Step 1 • Signing In to the Web Interface",
+          "beats": [
+            {
+              "id": "w01_login_open",
+              "subtitle": "Open your company PBX address in the browser and sign in with your account.",
+              "narration": "Hello, and welcome to the Nornia Web Phone training. First, open your company's dedicated PBX address in your browser. On the sign-in screen, enter your username, email address, or extension number."
+            },
+            {
+              "id": "w01_login_pass",
+              "subtitle": "Enter your password, confirm 2FA if enabled, or use Forgot Password.",
+              "narration": "Next, type your password and click Sign In. If two-factor authentication is enabled on your account, simply enter the six-digit code. And if you ever forget your password, just click Forgot Password right below to request a reset."
+            }
+          ]
+        },
+        {
+          "id": "ch02_pano_session",
+          "chapter": "Dashboard & Agent Session",
+          "step": "Step 2 • Dashboard and Agent Session",
+          "beats": [
+            {
+              "id": "w02_pano",
+              "subtitle": "Track your daily inbound, outbound, missed calls, and break totals on Dashboard.",
+              "narration": "Once signed in, open the Agent Call Panel. At the top of the left menu is your Dashboard. Here you can check your inbound calls, outbound calls, missed calls, and total break duration for the day in real time."
+            },
+            {
+              "id": "w02_session",
+              "subtitle": "Use Agent Login at the bottom left to join queues, take breaks, and sign out.",
+              "narration": "To start receiving queue calls, click the Sign In to System button at the bottom left. Once active, this same panel lets you switch to lunch or short breaks, watch your live break timer, and end your queue session at the end of your shift."
+            }
+          ]
+        },
+        {
+          "id": "ch03_tabs_1",
+          "chapter": "Agents, Speed Dial & Missed Calls",
+          "step": "Step 3 • Agents, Speed Dial, and Missed Calls",
+          "beats": [
+            {
+              "id": "w03_temsilciler",
+              "subtitle": "See whether teammates are available, on a call, or on break and dial in one click.",
+              "narration": "Let's walk through the rest of the left menu. In the Agents tab, you can see live status for every teammate—available, busy, or on break—and call any extension with a single click."
+            },
+            {
+              "id": "w03_hizli_arama",
+              "subtitle": "Save frequently dialed departments and numbers as one-click shortcuts.",
+              "narration": "Moving to Speed Dial, you can save the numbers and departments you reach most often so you never have to dial them manually."
+            },
+            {
+              "id": "w03_kayip_cagri",
+              "subtitle": "Review missed calls and schedule one-click callbacks.",
+              "narration": "The Missed Calls tab lists unanswered calls so you can call the customer right back or schedule a callback reminder for yourself."
+            }
+          ]
+        },
+        {
+          "id": "ch04_tabs_2",
+          "chapter": "Directory, History, Voicemail, Chat & Desk Phone",
+          "step": "Step 4 • Directory, History, Voicemail, Chat & My Desk Phone",
+          "beats": [
+            {
+              "id": "w04_rehber",
+              "subtitle": "Search company contacts and open the Customer 360° popup card.",
+              "narration": "In the Directory tab, you can search all company contacts. Clicking the 360-degree card button next to any customer opens their full call and message history in a popup."
+            },
+            {
+              "id": "w04_gecmis",
+              "subtitle": "Filter your personal inbound and outbound call history by date or number.",
+              "narration": "Call History gives you a clean log of all your inbound and outbound calls with quick filters by date or number."
+            },
+            {
+              "id": "w04_sesli_posta",
+              "subtitle": "Check unread voicemails on the red badge, listen inline, or download audio.",
+              "narration": "Voicemail shows your unread count in a red badge so you can play back or download voice messages right from your browser."
+            },
+            {
+              "id": "w04_sohbet",
+              "subtitle": "Message teammates and follow internal chats without leaving the panel.",
+              "narration": "The Chat tab keeps internal team messages and conversations right inside your workspace."
+            },
+            {
+              "id": "w04_masa_tel",
+              "subtitle": "Manage keys and settings for your physical IP desk phone.",
+              "narration": "Finally, My Desk Phone lets you preview and adjust programmable keys if you also use a physical IP phone on your desk."
+            }
+          ]
+        },
+        {
+          "id": "ch05_webphone_idle",
+          "chapter": "Web Phone Idle & Diagnostics",
+          "step": "Step 5 • Web Phone Idle Screen and System Check",
+          "beats": [
+            {
+              "id": "w05_idle",
+              "subtitle": "Dial from the keypad, Recent Calls, or Quick Directory in one click.",
+              "narration": "Now let's open the main Web Phone tab. When idle, you have the dialpad on the left, with Recent Calls and Quick Directory right next to it. Just type a number and press Enter, or click any contact to place a call."
+            },
+            {
+              "id": "w05_diag",
+              "subtitle": "Use Web Phone System Check to verify microphone, speaker, and PBX status.",
+              "narration": "The green Web Phone Ready status confirms you are connected. If you ever want to double-check audio or connectivity, open System Check to test your microphone, speaker, and server connection in seconds."
+            }
+          ]
+        },
+        {
+          "id": "ch06_incoming",
+          "chapter": "Incoming Call Screen",
+          "step": "Step 6 • Answering an Incoming Call",
+          "beats": [
+            {
+              "id": "w06_ringing",
+              "subtitle": "Focus screen displays queue badge, caller ID, 360° Card, and Answer/Reject.",
+              "narration": "When a call rings, Web Phone switches to a clean incoming focus screen. You immediately see the queue badge, caller name, and masked number. You can even open the 360-degree customer card before picking up, then click the green Answer button to start talking."
+            }
+          ]
+        },
+        {
+          "id": "ch07_incall",
+          "chapter": "Active Call Controls",
+          "step": "Step 7 • Active Call Controls",
+          "beats": [
+            {
+              "id": "w07_basic",
+              "subtitle": "Live timer and End Call at top; Mute, Hold, and AI Noise Suppression below.",
+              "narration": "Once answered, the active call expands to full width. At the top you see the live timer and red End button. Mute silences your microphone, Hold plays corporate hold music to the caller, and AI Noise cleans up office background noise on the fly."
+            },
+            {
+              "id": "w07_kvkk_flip",
+              "subtitle": "Pause recording with KVKK (*9) for sensitive data; switch devices with Call Flip (*11).",
+              "narration": "Whenever a customer shares a credit card or private password, tap the KVKK button to pause recording and tap again when done. Right next to it, Switch Device lets you seamlessly move the active call to your mobile or desk phone without hanging up."
+            },
+            {
+              "id": "w07_dtmf",
+              "subtitle": "Open the compact Keypad (DTMF) popover to navigate remote IVR menus.",
+              "narration": "If you need to press digits in a remote automated menu, open the compact Keypad button to send clear DTMF tones."
+            }
+          ]
+        },
+        {
+          "id": "ch08_transfer",
+          "chapter": "Blind & Attended Transfer",
+          "step": "Step 8 • Call Transfer (Blind and Attended)",
+          "beats": [
+            {
+              "id": "w08_transfer_blind",
+              "subtitle": "Blind Transfer hands the caller over to another extension or queue immediately.",
+              "narration": "To transfer a caller to a colleague or another department, click Transfer. Enter the target number and choose Blind Transfer to send the call over right away and free up your line."
+            },
+            {
+              "id": "w08_transfer_attended",
+              "subtitle": "Attended Transfer places the caller on hold so you can speak with your colleague first.",
+              "narration": "If you want to brief your colleague first, choose Attended Transfer. The customer hears hold music while you talk privately on line two, and once ready, one click connects both parties."
+            }
+          ]
+        },
+        {
+          "id": "ch09_conf_dual",
+          "chapter": "3-Way Conference & Dual Line",
+          "step": "Step 9 • 3-Way Conference and Multi-Line Switching",
+          "beats": [
+            {
+              "id": "w09_conf",
+              "subtitle": "Add a third internal or external participant right from the Conference panel.",
+              "narration": "Need a specialist or supervisor on the same call? Open Conference, enter their number, and add them as a third participant in seconds."
+            },
+            {
+              "id": "w09_dualline",
+              "subtitle": "Switch between Line 1 and Line 2 in one click from the top line cards.",
+              "narration": "When two lines are open at once, Line 1 and Line 2 cards appear at the top. Click either card to speak on that line while the other stays safely on hold."
+            }
+          ]
+        },
+        {
+          "id": "ch10_translate",
+          "chapter": "Live AI Translation",
+          "step": "Step 10 • Live AI Translation Popup",
+          "beats": [
+            {
+              "id": "w10_translate",
+              "subtitle": "Real-time text & voice translation in 9 languages with top KVKK and Mute controls.",
+              "narration": "When assisting an international caller, click Translate to open the wide Live Translation window. The system automatically plays a disclosure greeting in the caller's language and translates both text and voice in real time. You can even mute, hold, or pause KVKK recording right from the top bar without leaving the window."
+            }
+          ]
+        },
+        {
+          "id": "ch11_sos_pip",
+          "chapter": "Voiceprint, SOS & Floating PiP",
+          "step": "Step 11 • Voice Biometrics, Silent SOS & Floating PiP Phone",
+          "beats": [
+            {
+              "id": "w11_pip_sos",
+              "subtitle": "Verify callers in 3 seconds, alert a supervisor silently, and use Always-on-Top PiP.",
+              "narration": "During a call, Voiceprint verifies the speaker's identity in just three seconds. If a call gets difficult, click Request Help to send a silent SOS alert to your supervisor without the caller noticing. And whenever you switch to another browser tab or Excel, the Google Meet-style floating mini phone automatically stays on top."
+            }
+          ]
+        },
+        {
+          "id": "ch12_acw",
+          "chapter": "ACW & Call Wrap-Up Notes",
+          "step": "Step 12 • After-Call Work (ACW) and Notes",
+          "beats": [
+            {
+              "id": "w12_acw",
+              "subtitle": "Pick a disposition code, generate AI notes or dictate, and schedule callbacks.",
+              "narration": "When a queue call ends, the ACW wrap-up screen appears. Smart ACW automatically pauses the countdown while you type or dictate notes so a new call never interrupts you. Choose a disposition code, click AI Summary if you like, schedule a callback if needed, and click Save Note to go right back to Available."
+            }
+          ]
+        },
+        {
+          "id": "ch13_avatar_profile_1",
+          "chapter": "Avatar & Profile Settings (1-4)",
+          "step": "Step 13 • Avatar Menu and Profile Settings (Tabs 1–4)",
+          "beats": [
+            {
+              "id": "w13_avatar",
+              "subtitle": "Switch your active profile from the top-right Avatar menu and open Profile Settings.",
+              "narration": "Now let's click the Avatar menu at the top right. From here you can switch between Available, Away, or In a Meeting in one click, and open your Profile Settings."
+            },
+            {
+              "id": "w13_tab1_avatar",
+              "subtitle": "Avatar & Theme: Customize your avatar, layout template, and accent colors.",
+              "narration": "In the first tab, Avatar and Theme, you can choose your profile avatar, interface layout, and color theme."
+            },
+            {
+              "id": "w13_tab2_landing",
+              "subtitle": "Start Screen: Choose which page opens automatically when you sign in.",
+              "narration": "Start Screen lets you pick the exact view that opens automatically every time you sign in."
+            },
+            {
+              "id": "w13_tab3_profiles",
+              "subtitle": "Profiles & Forwarding: Choose which devices ring and set call forwarding rules.",
+              "narration": "Profiles and Forwarding is especially useful. For each status—Available, Away, or Meeting—you decide which devices ring and where calls forward when busy or unanswered."
+            },
+            {
+              "id": "w13_tab4_hardware",
+              "subtitle": "Hardware: Pick mic, headset, and ringer speaker, plus run the 3-second readiness test.",
+              "narration": "In Hardware, select your microphone, headset, and ringer speaker, adjust noise suppression, and run the one-click three-second call readiness test."
+            }
+          ]
+        },
+        {
+          "id": "ch14_profile_2",
+          "chapter": "Profile Settings (5-8)",
+          "step": "Step 14 • Profile Settings (Tabs 5–8)",
+          "beats": [
+            {
+              "id": "w14_tab5_shortcuts",
+              "subtitle": "Keyboard Shortcuts: View and customize fast shortcuts for calls and 360° cards.",
+              "narration": "Keyboard Shortcuts lets you review and customize hotkeys for answering calls, muting, and opening customer cards."
+            },
+            {
+              "id": "w14_tab6_hotdesk",
+              "subtitle": "Hot-Desking: Sign in to any shared office IP phone using your personal PIN.",
+              "narration": "The Shared Desk Phone tab lets you use a personal PIN to temporarily assign your extension to any shared office phone."
+            },
+            {
+              "id": "w14_tab7_security",
+              "subtitle": "Security: Update your password and enable the two-factor authentication feature.",
+              "narration": "In Security, you can update your password and turn on the two-factor authentication feature to keep your account protected."
+            },
+            {
+              "id": "w14_tab8_apps",
+              "subtitle": "Apps & Download: Get RUNA Desktop and Mobile apps, Magic Link, and QR code.",
+              "narration": "Apps and Download provides installers for RUNA Desktop and Mobile, along with your passwordless Magic Link and personal QR code."
+            }
+          ]
+        },
+        {
+          "id": "ch15_profile_3_logout",
+          "chapter": "Profile Settings (9-11) & Sign Out",
+          "step": "Step 15 • Profile Settings (Tabs 9–11) and Safe Sign Out",
+          "beats": [
+            {
+              "id": "w15_tab9_cpanel",
+              "subtitle": "Call Panel: Choose between left sidebar or horizontal top navigation layout.",
+              "narration": "In the Call Panel tab, you can decide whether your workspace menu sits on the left or horizontally across the top."
+            },
+            {
+              "id": "w15_tab10_topbar",
+              "subtitle": "Top Bar Customization: Pin your most-used screens to the top navigation bar.",
+              "narration": "Top Bar Customization lets you pin your favorite modules to the top bar for instant access."
+            },
+            {
+              "id": "w15_tab11_wallboard",
+              "subtitle": "Agent Wallboard: Choose visible metric cards and your Service Level threshold.",
+              "narration": "In Agent Wallboard settings, you pick which live counter cards to display and configure your Service Level second threshold."
+            },
+            {
+              "id": "w15_logout",
+              "subtitle": "Use Sign Out from the Avatar menu at shift end to cleanly unregister Web Phone.",
+              "narration": "When your shift ends, open the Avatar menu and click Sign Out so your Web Phone SIP registration closes cleanly. Wishing you a great day."
+            }
+          ]
+        }
+      ]
     }
   },
   "uygulama-runa-masaustu-egitimi": {
@@ -463,6 +766,157 @@
           ]
         }
       ]
+    },
+    "en": {
+      "categoryPill": "Nornia App Training • 2/3",
+      "title": "RUNA Desktop App Guide (Windows & macOS)",
+      "description": "Setup, Magic Link sign-in, offline recovery, system tray, 3 independent audio devices, USB WebHID headsets, active calls, and profile settings.",
+      "menuPath": "RUNA Desktop Application (Windows .exe / macOS .dmg)",
+      "chapters": [
+        {
+          "id": "dch01_download",
+          "chapter": "Download & Installation",
+          "step": "Step 1 • Downloading and Installing RUNA Desktop",
+          "beats": [
+            {
+              "id": "d01_download",
+              "subtitle": "Download the Windows or macOS installer from Avatar → Apps & Download.",
+              "narration": "Hello, and welcome to the RUNA Desktop app training. RUNA runs natively on Windows and macOS without relying on a browser tab. To get started, open Apps and Download from your PBX Avatar menu and install the package for your computer."
+            }
+          ]
+        },
+        {
+          "id": "dch02_login",
+          "chapter": "Desktop Sign-In & Magic Link",
+          "step": "Step 2 • RUNA Desktop Sign-In and Magic Link",
+          "beats": [
+            {
+              "id": "d02_login_creds",
+              "subtitle": "Enter your PBX server address, username or extension, and password.",
+              "narration": "When you open RUNA Desktop, you'll see its dedicated sign-in screen. Enter your server address, username or extension number, and password to connect right away."
+            },
+            {
+              "id": "d02_login_magic",
+              "subtitle": "Click the top-right link icon for passwordless Magic Link login and enable auto-start.",
+              "narration": "For an even faster sign-in, click the link icon in the top-right corner and paste your Magic Link from the PBX—no password typing required. You can also check Launch at Startup so RUNA opens automatically whenever you turn on your PC."
+            }
+          ]
+        },
+        {
+          "id": "dch03_offline_tray",
+          "chapter": "Offline Recovery & System Tray",
+          "step": "Step 3 • Offline Recovery and System Tray",
+          "beats": [
+            {
+              "id": "d03_offline",
+              "subtitle": "Auto-reconnects every 8 seconds if internet drops; Switch Server is always available.",
+              "narration": "If your internet connection ever drops temporarily, RUNA switches to this offline protection screen and automatically reconnects every eight seconds. You can also switch servers anytime."
+            },
+            {
+              "id": "d03_tray_audio",
+              "subtitle": "3 independent audio devices, USB WebHID headset controls, and background Tray.",
+              "narration": "Even if you close the window, RUNA stays alive in your system tray so you never miss a call. You can assign your microphone, headset, and external ringer speaker separately, and supported USB headsets like Jabra, Poly, and Yealink sync their physical call and mute buttons automatically."
+            }
+          ]
+        },
+        {
+          "id": "dch04_workspace",
+          "chapter": "RUNA Desktop Workspace & Tabs",
+          "step": "Step 4 • RUNA Desktop Workspace and Navigation",
+          "beats": [
+            {
+              "id": "d04_pano_session",
+              "subtitle": "Clean distraction-free RUNA layout with Dashboard and bottom-left Agent Session.",
+              "narration": "Once signed in, you see the streamlined RUNA Desktop workspace focused purely on call handling. Check your daily stats on Dashboard and use Sign In to System at the bottom left to join queues and manage breaks."
+            },
+            {
+              "id": "d04_tabs_tour",
+              "subtitle": "Instant access to Agents, Speed Dial, Missed Calls, Directory, History, Voicemail, and Chat.",
+              "narration": "From the left sidebar, you can jump between Agents, Speed Dial, Missed Calls, Directory, Call History, Voicemail, and Team Chat in seconds."
+            }
+          ]
+        },
+        {
+          "id": "dch05_webphone_ringing",
+          "chapter": "Placing & Answering Calls",
+          "step": "Step 5 • Placing Calls and Answering Incoming Calls",
+          "beats": [
+            {
+              "id": "d05_idle",
+              "subtitle": "Dial directly from Web Phone or click tel: links in your CRM or browser.",
+              "narration": "In the Web Phone tab, your dialpad, recent calls, and quick directory are ready to go. Plus, clicking any phone link in your CRM or browser automatically starts the call right inside RUNA."
+            },
+            {
+              "id": "d05_ringing",
+              "subtitle": "Minimized RUNA automatically pops to the front when a call rings.",
+              "narration": "When a call arrives, RUNA automatically brings itself to the front even if minimized. Review the caller ID, queue badge, and 360-degree card, then click Answer."
+            }
+          ]
+        },
+        {
+          "id": "dch06_incall",
+          "chapter": "Active Call Controls",
+          "step": "Step 6 • Active Call Controls on Desktop",
+          "beats": [
+            {
+              "id": "d06_incall_main",
+              "subtitle": "Mute, Hold, dual-stage AI Ultra noise suppression, KVKK (*9), Call Flip, and DTMF.",
+              "narration": "During a call, Mute, Hold, and dual-stage AI Ultra noise suppression are one click away. Pause call recording with KVKK when collecting sensitive details, and open Keypad whenever you need to dial remote IVR digits."
+            }
+          ]
+        },
+        {
+          "id": "dch07_transfer_conf",
+          "chapter": "Transfer, Conference & Dual Line",
+          "step": "Step 7 • Transfer, 3-Way Conference, and Multi-Line",
+          "beats": [
+            {
+              "id": "d07_transfer",
+              "subtitle": "Use Blind Transfer for instant handoff or Attended Transfer to consult first.",
+              "narration": "Click Transfer to hand a caller over immediately with Blind Transfer, or speak privately with a colleague first using Attended Transfer."
+            },
+            {
+              "id": "d07_conf_dual",
+              "subtitle": "Add a third participant to a conference or swap between Line 1 and Line 2.",
+              "narration": "You can bring a third person into the conversation with Conference, or switch effortlessly between Line 1 and Line 2 using the top line cards."
+            }
+          ]
+        },
+        {
+          "id": "dch08_translate_acw",
+          "chapter": "Live Translation, ACW & Call Flip",
+          "step": "Step 8 • Live Translation, ACW, and Call Flip (*11)",
+          "beats": [
+            {
+              "id": "d08_translate",
+              "subtitle": "Converse smoothly with international callers using 9-language Live Translation.",
+              "narration": "When speaking with international customers, open Live Translation for real-time text and voice translation across nine languages."
+            },
+            {
+              "id": "d08_acw_flip",
+              "subtitle": "Save ACW wrap-up notes after calls, or pull an active call to mobile with *11.",
+              "narration": "After hanging up, save your disposition code and notes in ACW to return to Available. And if you need to step away from your desk mid-call, click Switch Device or dial star one one from RUNA Mobile to move the call straight to your phone without interruption."
+            }
+          ]
+        },
+        {
+          "id": "dch09_profile_logout",
+          "chapter": "Profile Settings & Safe Sign Out",
+          "step": "Step 9 • Profile Settings and Safe Sign Out",
+          "beats": [
+            {
+              "id": "d09_profiles",
+              "subtitle": "Manage forwarding, 3-second hardware test, shortcuts, and 2FA from Avatar → Profile Settings.",
+              "narration": "From the top-right Avatar menu, you can switch profiles or open Profile Settings to manage themes, call forwarding, hardware audio checks, keyboard shortcuts, and the two-factor authentication security feature."
+            },
+            {
+              "id": "d09_logout",
+              "subtitle": "Sign out cleanly from the Avatar or Tray menu at the end of your shift.",
+              "narration": "When your shift is over, click Sign Out from the Avatar menu or system tray to cleanly close your session and SIP registration. Wishing you a productive day."
+            }
+          ]
+        }
+      ]
     }
   },
   "uygulama-runa-mobil-egitimi": {
@@ -575,6 +1029,116 @@
               "id": "m06_profiles_logout",
               "subtitle": "Tek dokunuşla Müsait/Dışarıda/Toplantı seçin; mesai sonunda Çıkış Yap ile SIP kaydını kapatın.",
               "narration": "Yine bu menüden Müsait, Dışarıda veya Toplantı profilinizi tek dokunuşla değiştirebilirsiniz. Mesainiz bittiğinde alttaki Çıkış Yap butonuna dokunup onaylayarak oturumunuzu ve arka plandaki SIP kaydınızı güvenle kapatabilirsiniz. İyi çalışmalar dileriz."
+            }
+          ]
+        }
+      ]
+    },
+    "en": {
+      "categoryPill": "Nornia App Training • 3/3",
+      "title": "RUNA Mobile App Guide (iOS & Android)",
+      "description": "Mobile installation, permissions, 3-second QR pairing, live mobile keypad, calls, transfers, More menu, profiles, and safe sign-out.",
+      "menuPath": "RUNA Mobile Application (iOS & Android)",
+      "chapters": [
+        {
+          "id": "mch01_login_qr",
+          "chapter": "Setup, Sign-In & QR Pairing",
+          "step": "Step 1 • RUNA Mobile Sign-In and QR Pairing",
+          "beats": [
+            {
+              "id": "m01_real_ios_login",
+              "subtitle": "Approve mic & notification permissions and sign in on the native RUNA Mobile screen.",
+              "narration": "Hello, and welcome to the RUNA Mobile app training. When you open the app for the first time, approve the microphone and notification permissions so calls ring reliably. On the sign-in screen, you can enter your server address, username, and password."
+            },
+            {
+              "id": "m01_qr_pair",
+              "subtitle": "Tap the top-right QR icon and scan your PBX QR code to sign in within 3 seconds.",
+              "narration": "If you prefer not to type anything, simply tap the QR icon in the top-right corner and scan the personal QR code from your computer screen—RUNA connects automatically in three seconds."
+            }
+          ]
+        },
+        {
+          "id": "mch02_dialpad_nav",
+          "chapter": "Mobile Keypad & Bottom Navigation",
+          "step": "Step 2 • Mobile Keypad and Bottom Navigation",
+          "beats": [
+            {
+              "id": "m02_dialpad",
+              "subtitle": "Place internal and external business calls from the Phone tab using your company ID.",
+              "narration": "Once signed in, you see a clean interface built specifically for mobile screens. Along the bottom bar are Call History, Directory, Phone, Chat, and More. From the Phone keypad, you can dial internal extensions or external numbers while displaying your business caller ID."
+            }
+          ]
+        },
+        {
+          "id": "mch03_history_contacts_chat",
+          "chapter": "History, Directory & Chat",
+          "step": "Step 3 • Call History, Directory, and Chat",
+          "beats": [
+            {
+              "id": "m03_history",
+              "subtitle": "Review inbound, outbound, and missed calls and redial with a single tap.",
+              "narration": "Tapping Call History shows all your inbound, outbound, and missed business calls in chronological order—just tap any entry to call back right away."
+            },
+            {
+              "id": "m03_contacts",
+              "subtitle": "Search company contacts and open Customer 360° details on the go.",
+              "narration": "In the Directory tab, you can search colleagues and customers and view their 360-degree cards right from your phone."
+            },
+            {
+              "id": "m03_chat",
+              "subtitle": "Stay connected with team messages while away from your desk.",
+              "narration": "And in the Chat tab, you can keep up with internal team conversations even when you are out of the office."
+            }
+          ]
+        },
+        {
+          "id": "mch04_incoming_active",
+          "chapter": "Incoming & Active Mobile Calls",
+          "step": "Step 4 • Incoming and Active Calls on Mobile",
+          "beats": [
+            {
+              "id": "m04_ringing",
+              "subtitle": "Business calls ring full-screen even when locked via iOS CallKit & Android VoIP.",
+              "narration": "When a business call comes in, iOS CallKit and Android VoIP ring your phone full-screen even while locked. You see the caller name and queue right away and can answer with one tap."
+            },
+            {
+              "id": "m04_active_call",
+              "subtitle": "One-tap Speaker, Mute, Hold, KVKK (*9), Switch Device, and inline DTMF keypad.",
+              "narration": "During an active call, every control is designed for quick thumb access: switch between earpiece and Speaker, mute your mic, place the caller on hold, pause KVKK recording for private details, or open the inline Keypad for IVR menus."
+            }
+          ]
+        },
+        {
+          "id": "mch05_transfer_translate",
+          "chapter": "Mobile Transfer, 2nd Line & Translation",
+          "step": "Step 5 • Transfer, Second Line, and Live Translation",
+          "beats": [
+            {
+              "id": "m05_transfer",
+              "subtitle": "Run both Blind and Attended transfers right from your smartphone.",
+              "narration": "Need to pass a caller to a teammate while on the move? Tap Transfer, enter the extension, and choose either Blind or Attended transfer—just like on desktop."
+            },
+            {
+              "id": "m05_translate_flip",
+              "subtitle": "Use Live Translation on mobile or pull a desktop call to your phone with *11.",
+              "narration": "You can open Live Translation anytime for foreign-language callers. And if you are on a desktop call and need to head out, dial star one one on your mobile keypad to pull the live call onto your phone without dropping it."
+            }
+          ]
+        },
+        {
+          "id": "mch06_more_profiles_logout",
+          "chapter": "More Menu, Profiles & Safe Sign Out",
+          "step": "Step 6 • More Menu, Profiles, and Safe Sign Out",
+          "beats": [
+            {
+              "id": "m06_more_menu",
+              "subtitle": "Open More for Dashboard, Agents, Speed Dial, Missed Calls, and Voicemail.",
+              "narration": "Now let's tap More in the bottom-right corner. At the top you see your connected account and extension, followed by five quick modules: Dashboard, Agents, Speed Dial, Missed Calls, and Voicemail."
+            },
+            {
+              "id": "m06_profiles_logout",
+              "subtitle": "Switch profiles in one tap and sign out cleanly to unregister SIP.",
+              "narration": "Right below, tap Profiles to switch between Available, Away, or In a Meeting in one tap. At the end of the day, tap Sign Out and confirm to cleanly close both your session and background SIP registration. Have a great day."
             }
           ]
         }
