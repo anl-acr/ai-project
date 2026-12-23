@@ -1,0 +1,1514 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nornia — Kurumsal Tanıtım Filmi Stage</title>
+<style>
+  :root {
+    --fjord-1: #5D7791;
+    --fjord-2: #445D76;
+    --fjord-3: #2D4257;
+    --emerald: #10B981;
+    --emerald-soft: #34D399;
+    --cyan: #38BDF8;
+    --dark-bg: #080D14;
+    --light-bg: #F4F7FB;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--dark-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    color: #F8FAFC;
+  }
+  #stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .scene {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+    will-change: opacity, transform;
+  }
+  /* Shared typography */
+  .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 22px;
+    border-radius: 999px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .kicker-dark {
+    background: rgba(93, 119, 145, 0.18);
+    border: 1px solid rgba(155, 177, 196, 0.28);
+    color: #CBD5E1;
+  }
+  .kicker-light {
+    background: rgba(68, 93, 118, 0.09);
+    border: 1px solid rgba(68, 93, 118, 0.18);
+    color: #334E68;
+  }
+  .kicker-emerald {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.34);
+    color: #34D399;
+  }
+  .h1 {
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.06;
+  }
+  .sub {
+    font-weight: 500;
+    line-height: 1.38;
+  }
+  .glass-dark {
+    background: rgba(16, 24, 38, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    backdrop-filter: blur(22px);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  }
+  .glass-light {
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    backdrop-filter: blur(24px);
+    box-shadow: 0 28px 70px rgba(30, 52, 74, 0.13);
+  }
+  .glow-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(110px);
+    pointer-events: none;
+  }
+  .progress-track {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    z-index: 90;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #5D7791, #34D399, #9BB1C4);
+  }
+  /* Top-left persistent subtle watermark (hidden on Scene 1, 2, 8) */
+  #cornerBrand {
+    position: absolute;
+    top: 34px;
+    left: 44px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    z-index: 80;
+    opacity: 0;
+  }
+  #cornerBrand img {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.22);
+  }
+  #cornerBrand span {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+  }
+
+  /* ================= SCENE 1: HOOK (21:40) ================= */
+  #s01 {
+    background: radial-gradient(circle at 25% 20%, #152232 0%, #090E15 58%, #05080D 100%);
+  }
+  .s01-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 70px 100px;
+    gap: 90px;
+  }
+  .s01-left {
+    flex: 1.05;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .s01-clock {
+    font-size: 118px;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    line-height: 0.95;
+    background: linear-gradient(180deg, #FFFFFF 10%, #9BB1C4 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .s01-headline {
+    font-size: 58px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.12;
+    color: #F8FAFC;
+  }
+  .s01-question {
+    font-size: 46px;
+    font-weight: 800;
+    color: #34D399;
+    margin-top: 8px;
+  }
+  .s01-right {
+    flex: 0.95;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .notif-card {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 20px 24px;
+    border-radius: 22px;
+    background: rgba(18, 27, 42, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.42);
+  }
+  .notif-ico {
+    width: 52px;
+    height: 52px;
+    border-radius: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .notif-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 4px;
+  }
+  .notif-app { font-size: 13px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #94A3B8; }
+  .notif-time { font-size: 13px; font-weight: 600; color: #64748B; }
+  .notif-title { font-size: 20px; font-weight: 700; color: #F8FAFC; }
+  .notif-body { font-size: 16px; color: #CBD5E1; margin-top: 2px; }
+
+  /* ================= SCENE 2: BRAND REVEAL ================= */
+  #s02 {
+    background: radial-gradient(circle at 50% 45%, #1A2C3E 0%, #0C141E 55%, #070B11 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .s02-center {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 26px;
+    z-index: 5;
+  }
+  .s02-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1.5px solid rgba(155, 177, 196, 0.28);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .s02-logo-tile {
+    width: 196px;
+    height: 196px;
+    border-radius: 46px;
+    box-shadow: 0 32px 90px rgba(68, 93, 118, 0.55), 0 0 0 1px rgba(255,255,255,0.18);
+  }
+  .s02-wordmark {
+    font-size: 102px;
+    font-weight: 700;
+    letter-spacing: 0.26em;
+    padding-left: 0.26em;
+    color: #FFFFFF;
+  }
+  .s02-sub {
+    font-size: 32px;
+    font-weight: 500;
+    color: #B8CCDE;
+    letter-spacing: -0.01em;
+  }
+
+  /* ================= SCENE 3: AI VOICE ASSISTANT ================= */
+  #s03 {
+    background: radial-gradient(circle at 80% 18%, #DCEAF5 0%, #F2F6FA 48%, #E6F2EE 100%);
+    color: #0F172A;
+  }
+  .s03-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 70px 100px;
+    gap: 80px;
+  }
+  .s03-left {
+    flex: 0.92;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .s03-left .h1 { font-size: 62px; color: #0F172A; }
+  .s03-left .sub { font-size: 25px; color: #475569; }
+  .s03-pills { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+  .pill-light {
+    padding: 12px 20px;
+    border-radius: 14px;
+    background: #FFFFFF;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
+    font-size: 18px;
+    font-weight: 700;
+    color: #1E293B;
+  }
+  .s03-right {
+    flex: 1.08;
+    perspective: 1400px;
+    display: flex;
+    justify-content: center;
+  }
+  .ai-call-card {
+    width: 100%;
+    max-width: 760px;
+    border-radius: 30px;
+    padding: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .ai-call-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 18px;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  }
+  .chat-bubble {
+    padding: 18px 22px;
+    border-radius: 20px;
+    font-size: 20px;
+    line-height: 1.4;
+    font-weight: 600;
+    max-width: 88%;
+  }
+  .bubble-user {
+    align-self: flex-start;
+    background: #F1F5F9;
+    color: #1E293B;
+    border-bottom-left-radius: 6px;
+  }
+  .bubble-ai {
+    align-self: flex-end;
+    background: linear-gradient(135deg, #2D4257, #445D76);
+    color: #FFFFFF;
+    border-bottom-right-radius: 6px;
+    box-shadow: 0 14px 30px rgba(45, 66, 87, 0.28);
+  }
+  .eq-bars {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 36px;
+  }
+  .eq-bar {
+    width: 5px;
+    border-radius: 99px;
+    background: linear-gradient(180deg, #10B981, #445D76);
+  }
+
+  /* ================= SCENE 4: AI NOISE CANCELLATION ================= */
+  #s04 {
+    background: radial-gradient(circle at 50% 15%, #162333 0%, #090E15 62%, #05080D 100%);
+  }
+  .s04-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 64px 96px;
+    gap: 34px;
+  }
+  .s04-header { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .s04-header .h1 { font-size: 62px; }
+  .s04-header .sub { font-size: 25px; color: #94A3B8; }
+  .noise-stage {
+    position: relative;
+    width: 100%;
+    max-width: 1480px;
+    height: 430px;
+    border-radius: 32px;
+    overflow: hidden;
+    background: rgba(13, 20, 32, 0.85);
+    border: 1px solid rgba(255,255,255,0.11);
+    box-shadow: 0 30px 80px rgba(0,0,0,0.5);
+  }
+  #noiseCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .noise-wipe-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: linear-gradient(180deg, transparent, #34D399, #FFFFFF, #34D399, transparent);
+    box-shadow: 0 0 28px 6px rgba(52, 211, 153, 0.55);
+  }
+  .noise-wipe-pill {
+    position: absolute;
+    top: 24px;
+    transform: translateX(-50%);
+    padding: 10px 20px;
+    border-radius: 999px;
+    background: #10B981;
+    color: #04130D;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    box-shadow: 0 10px 28px rgba(16, 185, 129, 0.45);
+  }
+  .noise-labels {
+    position: absolute;
+    bottom: 24px;
+    left: 32px;
+    right: 32px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .noise-tag-bad {
+    padding: 10px 18px;
+    border-radius: 14px;
+    background: rgba(244, 63, 94, 0.16);
+    border: 1px solid rgba(244, 63, 94, 0.35);
+    color: #FDA4AF;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .noise-tag-good {
+    padding: 10px 18px;
+    border-radius: 14px;
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.38);
+    color: #6EE7B7;
+    font-size: 17px;
+    font-weight: 700;
+  }
+
+  /* ================= SCENE 5: LIVE TRANSLATION ================= */
+  #s05 {
+    background: radial-gradient(circle at 20% 25%, #DCEAF7 0%, #F4F7FC 48%, #EAEFF8 100%);
+    color: #0F172A;
+  }
+  .s05-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 64px 90px;
+    gap: 38px;
+  }
+  .s05-header { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .s05-header .h1 { font-size: 62px; color: #0F172A; }
+  .s05-header .sub { font-size: 25px; color: #475569; }
+  .trans-grid {
+    width: 100%;
+    max-width: 1520px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 34px;
+  }
+  .trans-card {
+    flex: 1;
+    border-radius: 28px;
+    padding: 34px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-height: 340px;
+  }
+  .trans-bridge {
+    width: 168px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .trans-orb {
+    width: 108px;
+    height: 108px;
+    border-radius: 30px;
+    background: linear-gradient(135deg, #2D4257, #5D7791);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 22px 48px rgba(45, 66, 87, 0.34);
+  }
+  .trans-orb img { width: 78px; height: 78px; border-radius: 20px; }
+  .lang-chip-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .lang-chip {
+    padding: 10px 18px;
+    border-radius: 999px;
+    background: #FFFFFF;
+    border: 1px solid rgba(15, 23, 42, 0.09);
+    font-size: 16px;
+    font-weight: 700;
+    color: #334155;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.05);
+  }
+  .lang-chip.active {
+    background: #2D4257;
+    color: #FFFFFF;
+    border-color: #2D4257;
+  }
+
+  /* ================= SCENE 6: DEDICATED OMNICHANNEL UNIFIED INBOX ================= */
+  #s06 {
+    background: radial-gradient(circle at 82% 18%, #183044 0%, #0A111A 56%, #050910 100%);
+  }
+  .s06-omni-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 52px 84px;
+    gap: 28px;
+  }
+  .omni-app-shell {
+    width: 100%;
+    max-width: 1520px;
+    height: 560px;
+    border-radius: 28px;
+    overflow: hidden;
+    background: rgba(14, 22, 35, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: 0 34px 90px rgba(0, 0, 0, 0.55);
+    display: flex;
+  }
+  .omni-sidebar {
+    width: 450px;
+    border-right: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(10, 16, 26, 0.72);
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .omni-thread {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .omni-thread.active {
+    background: rgba(68, 93, 118, 0.28);
+    border-color: rgba(155, 177, 196, 0.36);
+  }
+  .omni-ch-ico {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .omni-chat-pane {
+    flex: 1;
+    padding: 26px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .omni-msg-in {
+    align-self: flex-start;
+    max-width: 78%;
+    padding: 16px 20px;
+    border-radius: 18px;
+    border-bottom-left-radius: 5px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #F1F5F9;
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .omni-msg-ai {
+    align-self: flex-end;
+    max-width: 82%;
+    padding: 16px 20px;
+    border-radius: 18px;
+    border-bottom-right-radius: 5px;
+    background: linear-gradient(135deg, #2D4257, #445D76);
+    border: 1px solid rgba(155, 177, 196, 0.32);
+    color: #FFFFFF;
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.4;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32);
+  }
+
+  /* ================= SCENE 7: CRM + AI QUALITY & WHISPERING ================= */
+  #s07 {
+    background: radial-gradient(circle at 50% 48%, #152232 0%, #070B12 68%, #04070C 100%);
+  }
+  .s07-const-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 58px 86px;
+    gap: 32px;
+  }
+  .s07-const-header { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .s07-const-header .h1 { font-size: 58px; }
+  .s06-stage {
+    position: relative;
+    width: 100%;
+    max-width: 1520px;
+    height: 540px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 44px;
+  }
+  .omni-hub-box {
+    position: relative;
+    flex: 1.05;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .omni-node {
+    position: absolute;
+    padding: 14px 22px;
+    border-radius: 18px;
+    background: rgba(17, 25, 39, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    font-size: 18px;
+    font-weight: 700;
+    color: #F1F5F9;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    white-space: nowrap;
+  }
+  .omni-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+  .ai-super-col {
+    flex: 0.95;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .super-card {
+    padding: 24px 28px;
+    border-radius: 24px;
+    background: rgba(16, 24, 38, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.42);
+  }
+
+  /* ================= SCENE 8: PLATFORMS + ON-PREMISE + KVKK ================= */
+  #s08 {
+    background: radial-gradient(circle at 50% 10%, #1C2E40 0%, #0B121C 58%, #070B11 100%);
+  }
+  .s08-plat-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 52px 76px;
+    gap: 30px;
+  }
+  .s08-plat-header { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .s08-plat-header .h1 { font-size: 58px; }
+  .devices-row {
+    position: relative;
+    width: 100%;
+    max-width: 1580px;
+    height: 510px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    perspective: 1600px;
+  }
+  .dev-frame {
+    position: absolute;
+    border-radius: 22px;
+    overflow: hidden;
+    border: 1.5px solid rgba(255, 255, 255, 0.16);
+    background: #0D1420;
+    box-shadow: 0 36px 90px rgba(0, 0, 0, 0.62);
+  }
+  .dev-bar {
+    height: 28px;
+    background: #141E2E;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 7px;
+  }
+  .dev-dot { width: 9px; height: 9px; border-radius: 50%; }
+  .dev-bar-title { font-size: 11px; font-weight: 700; color: #94A3B8; margin-left: 8px; letter-spacing: 0.04em; }
+  .dev-frame img { display: block; width: 100%; height: calc(100% - 28px); object-fit: cover; object-position: top left; }
+  .trust-row {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .trust-pill {
+    padding: 13px 24px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-size: 19px;
+    font-weight: 700;
+    color: #E2E8F0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* ================= SCENE 9: OUTRO CTA ================= */
+  #s09 {
+    background: radial-gradient(circle at 50% 42%, #23384D 0%, #0D1622 52%, #060A10 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .s08-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 24px;
+  }
+  .s08-cta {
+    margin-top: 14px;
+    padding: 20px 44px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #10B981, #059669);
+    color: #FFFFFF;
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    box-shadow: 0 22px 54px rgba(16, 185, 129, 0.42);
+    display: inline-flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .s08-url {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: #9BB1C4;
+  }
+
+  /* ================= VERTICAL 9:16 RESPONSIVE OVERRIDES ================= */
+  body.vertical .s01-wrap,
+  body.vertical .s03-wrap {
+    flex-direction: column;
+    padding: 130px 64px 120px;
+    gap: 44px;
+    justify-content: center;
+  }
+  body.vertical .s01-left,
+  body.vertical .s01-right,
+  body.vertical .s03-left,
+  body.vertical .s03-right {
+    flex: none;
+    width: 100%;
+    align-items: center;
+    text-align: center;
+  }
+  body.vertical .s01-clock { font-size: 124px; }
+  body.vertical .s01-headline { font-size: 56px; }
+  body.vertical .s01-question { font-size: 46px; }
+  body.vertical .s03-left .h1,
+  body.vertical .s04-header .h1,
+  body.vertical .s05-header .h1,
+  body.vertical .s07-const-header .h1,
+  body.vertical .s08-plat-header .h1 { font-size: 56px; }
+  body.vertical .s03-pills { justify-content: center; }
+  body.vertical .s04-wrap,
+  body.vertical .s05-wrap,
+  body.vertical .s06-omni-wrap,
+  body.vertical .s07-const-wrap,
+  body.vertical .s08-plat-wrap { padding: 120px 56px 110px; }
+  body.vertical .omni-app-shell { flex-direction: column; height: auto; }
+  body.vertical .omni-sidebar { width: 100%; border-right: none; border-bottom: 1px solid rgba(255,255,255,0.09); }
+  body.vertical .noise-stage { height: 520px; }
+  body.vertical .trans-grid { flex-direction: column; gap: 24px; }
+  body.vertical .trans-card { width: 100%; min-height: 250px; padding: 28px; }
+  body.vertical .trans-bridge { flex-direction: row; width: auto; }
+  body.vertical .s06-stage { flex-direction: column; height: auto; gap: 36px; }
+  body.vertical .omni-hub-box { width: 100%; height: 470px; flex: none; }
+  body.vertical .ai-super-col { width: 100%; flex: none; }
+  body.vertical .devices-row { height: 740px; }
+  body.vertical #cornerBrand { top: 44px; left: 48px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- Persistent corner brand -->
+  <div id="cornerBrand">
+    <img id="cornerLogoImg" alt="Nornia" />
+    <span id="cornerBrandText">NORNIA</span>
+  </div>
+
+  <!-- SCENE 1: HOOK (21:40) -->
+  <section id="s01" class="scene">
+    <div class="glow-orb" style="width:620px;height:620px;top:-140px;left:-100px;background:rgba(93,119,145,0.28);"></div>
+    <div class="glow-orb" style="width:520px;height:520px;bottom:-120px;right:-80px;background:rgba(244,63,94,0.18);"></div>
+    <div class="s01-wrap">
+      <div class="s01-left">
+        <div id="s01Kicker" class="kicker kicker-dark" style="width:fit-content;">
+          <span style="width:10px;height:10px;border-radius:50%;background:#F43F5E;display:inline-block;"></span>
+          MESAİ DIŞI • CUMA AKŞAMI
+        </div>
+        <div id="s01Clock" class="s01-clock">21:40</div>
+        <div id="s01Line1" class="s01-headline">Telefonlar susmuyor,<br/>mesajlar hâlâ bitmiyor.</div>
+        <div id="s01Line2" class="s01-question">Bunlara kim bakacak?</div>
+      </div>
+      <div class="s01-right">
+        <div id="s01N1" class="notif-card">
+          <div class="notif-ico" style="background:rgba(244,63,94,0.18);color:#FB7185;">📞</div>
+          <div style="flex:1;min-width:0;">
+            <div class="notif-meta"><span class="notif-app">SANTRAL • CEVAPSIZ ÇAĞRI</span><span class="notif-time">şimdi</span></div>
+            <div class="notif-title">+90 532 *** 41 08</div>
+            <div class="notif-body">Kurumsal teklif ve yarın için randevu talebi...</div>
+          </div>
+        </div>
+        <div id="s01N2" class="notif-card">
+          <div class="notif-ico" style="background:rgba(16,185,129,0.18);color:#34D399;">💬</div>
+          <div style="flex:1;min-width:0;">
+            <div class="notif-meta"><span class="notif-app">WHATSAPP BUSINESS</span><span class="notif-time">1 dk önce</span></div>
+            <div class="notif-title">Elif Yılmaz</div>
+            <div class="notif-body">Yarın saat 11:00 için müsaitliğiniz var mı?</div>
+          </div>
+        </div>
+        <div id="s01N3" class="notif-card">
+          <div class="notif-ico" style="background:rgba(236,72,153,0.18);color:#F472B6;">✦</div>
+          <div style="flex:1;min-width:0;">
+            <div class="notif-meta"><span class="notif-app">INSTAGRAM DM</span><span class="notif-time">2 dk önce</span></div>
+            <div class="notif-title">Can Demir</div>
+            <div class="notif-body">Fiyat ve kurulum bilgisi alabilir miyim?</div>
+          </div>
+        </div>
+        <div id="s01N4" class="notif-card">
+          <div class="notif-ico" style="background:rgba(56,189,248,0.18);color:#38BDF8;">🌍</div>
+          <div style="flex:1;min-width:0;">
+            <div class="notif-meta"><span class="notif-app">ULUSLARARASI ÇAĞRI • UK</span><span class="notif-time">3 dk önce</span></div>
+            <div class="notif-title">+44 770 *** 90 12</div>
+            <div class="notif-body">"Hello, is anyone available in English?"</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 2: BRAND REVEAL -->
+  <section id="s02" class="scene">
+    <div id="s02Ring1" class="s02-ring" style="width:420px;height:420px;"></div>
+    <div id="s02Ring2" class="s02-ring" style="width:680px;height:680px;"></div>
+    <div id="s02Ring3" class="s02-ring" style="width:960px;height:960px;"></div>
+    <div class="glow-orb" style="width:760px;height:760px;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(93,119,145,0.34);"></div>
+    <div class="s02-center">
+      <div id="s02Kicker" class="kicker kicker-dark">TANIŞIN</div>
+      <img id="s02Logo" class="s02-logo-tile" alt="Nornia" />
+      <div id="s02Word" class="s02-wordmark">NORNIA</div>
+      <div id="s02Sub" class="s02-sub">İşletmenizin yeni nesil yapay zeka iletişim platformu.</div>
+    </div>
+  </section>
+
+  <!-- SCENE 3: 7/24 AI VOICE ASSISTANT -->
+  <section id="s03" class="scene">
+    <div class="s03-wrap">
+      <div class="s03-left">
+        <div class="kicker kicker-light" style="width:fit-content;">✦ 7/24 AI SESLİ ASİSTAN</div>
+        <div id="s03H1" class="h1">Saniyesinde<br/>karşılar ve çözer.</div>
+        <div id="s03Sub" class="sub">Doğal Türkçe sesle müşterinizi dinler, takviminizden randevu oluşturur ve doğru birime aktarır.</div>
+        <div id="s03Pills" class="s03-pills">
+          <span class="pill-light">⚡ 0.4 sn Yanıt</span>
+          <span class="pill-light">📅 Otomatik Randevu</span>
+          <span class="pill-light">↗ Akıllı Aktarım</span>
+        </div>
+      </div>
+      <div class="s03-right">
+        <div id="s03Card" class="ai-call-card glass-light">
+          <div class="ai-call-head">
+            <div style="display:flex;align-items:center;gap:14px;">
+              <img id="s03Logo" style="width:46px;height:46px;border-radius:12px;" alt="Nornia" />
+              <div>
+                <div style="font-size:20px;font-weight:800;color:#0F172A;">Nornia AI Sesli Asistan</div>
+                <div style="font-size:14px;font-weight:700;color:#059669;">● Canlı Görüşme • +90 532 *** 41 08</div>
+              </div>
+            </div>
+            <div id="s03Eq" class="eq-bars"></div>
+          </div>
+          <div id="s03B1" class="chat-bubble bubble-user">“Merhaba, yarın saat 11:00 için randevu alabilir miyim?”</div>
+          <div id="s03B2" class="chat-bubble bubble-ai">“Tabii, takvimi kontrol ettim. Yarın 11:00 için kaydınızı oluşturdum ve onay mesajını gönderdim.”</div>
+          <div id="s03Done" style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-radius:16px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.28);">
+            <span style="font-size:18px;font-weight:800;color:#047857;">✓ Randevu Onaylandı • Yarın 11:00</span>
+            <span style="font-size:15px;font-weight:700;color:#334E68;">CRM &amp; Takvim Senkronize</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 4: AI NOISE CANCELLATION -->
+  <section id="s04" class="scene">
+    <div class="glow-orb" style="width:680px;height:680px;top:-180px;left:50%;transform:translateX(-50%);background:rgba(16,185,129,0.16);"></div>
+    <div class="s04-wrap">
+      <div class="s04-header">
+        <div class="kicker kicker-emerald">✦ STÜDYO NETLİĞİNDE SES</div>
+        <div class="h1">AI Gürültü Engelleme</div>
+        <div class="sub">Trafik, ofis uğultusu ve arka plan gürültüsü gerçek zamanlı temizlenir.</div>
+      </div>
+      <div class="noise-stage">
+        <canvas id="noiseCanvas" width="1480" height="430"></canvas>
+        <div id="noiseLine" class="noise-wipe-line" style="left:20%;">
+          <div class="noise-wipe-pill">✦ Nornia AI Gürültü Filtresi</div>
+        </div>
+        <div class="noise-labels">
+          <div class="noise-tag-bad">🚗 Trafik • Ofis • Klavye Gürültüsü</div>
+          <div class="noise-tag-good">🎙️ %99 Stüdyo Netliğinde İnsan Sesi</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 5: REAL-TIME VOICE TRANSLATION -->
+  <section id="s05" class="scene">
+    <div class="s05-wrap">
+      <div class="s05-header">
+        <div class="kicker kicker-light">🌍 SINIRSIZ GLOBAL İLETİŞİM</div>
+        <div class="h1">Anlık Canlı Sesli Çeviri</div>
+        <div class="sub">Temsilciniz Türkçe konuşurken müşteriniz kendi dilinde duyar.</div>
+      </div>
+      <div class="trans-grid">
+        <div id="s05Left" class="trans-card glass-light">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <span style="font-size:18px;font-weight:800;color:#334E68;">🇹🇷 TEMSİLCİ • TÜRKÇE</span>
+            <span style="padding:6px 14px;border-radius:999px;background:#E2E8F0;font-size:13px;font-weight:800;color:#334155;">KONUŞUYOR</span>
+          </div>
+          <div id="s05TextTR" style="font-size:28px;font-weight:700;line-height:1.35;color:#0F172A;margin-top:6px;">
+            “Hoş geldiniz, rezervasyonunuzu hemen onaylıyorum ve detayları iletiyorum.”
+          </div>
+          <div id="s05Eq1" class="eq-bars" style="margin-top:auto;"></div>
+        </div>
+
+        <div id="s05Mid" class="trans-bridge">
+          <div class="trans-orb"><img id="s05Logo" alt="Nornia" /></div>
+          <div style="font-size:15px;font-weight:800;color:#2D4257;letter-spacing:0.06em;">&lt; 300ms ÇEVİRİ</div>
+        </div>
+
+        <div id="s05Right" class="trans-card glass-light" style="background:linear-gradient(155deg,#FFFFFF 0%,#EAF3FA 100%);border-color:rgba(68,93,118,0.22);">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <span id="s05LangHead" style="font-size:18px;font-weight:800;color:#059669;">🇬🇧 MÜŞTERİ • ENGLISH</span>
+            <span style="padding:6px 14px;border-radius:999px;background:rgba(16,185,129,0.14);font-size:13px;font-weight:800;color:#047857;">CANLI SESLİ</span>
+          </div>
+          <div id="s05TextEN" style="font-size:28px;font-weight:700;line-height:1.35;color:#0F172A;margin-top:6px;">
+            “Welcome, I am confirming your reservation right away and sending the details.”
+          </div>
+          <div id="s05Eq2" class="eq-bars" style="margin-top:auto;"></div>
+        </div>
+      </div>
+      <div id="s05Langs" class="lang-chip-row">
+        <span class="lang-chip active">🇹🇷 Türkçe ↔ 🇬🇧 English</span>
+        <span class="lang-chip">🇩🇪 Deutsch</span>
+        <span class="lang-chip">🇸🇦 العربية</span>
+        <span class="lang-chip">🇷🇺 Русский</span>
+        <span class="lang-chip">🇫🇷 Français</span>
+        <span class="lang-chip">+30 Dil</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 6: DEDICATED OMNICHANNEL ORTAK GELEN KUTUSU -->
+  <section id="s06" class="scene">
+    <div class="glow-orb" style="width:680px;height:680px;top:-140px;right:-80px;background:rgba(16,185,129,0.18);"></div>
+    <div class="s06-omni-wrap">
+      <div class="s07-const-header">
+        <div class="kicker kicker-emerald">💬 OMNICHANNEL ORTAK GELEN KUTUSU</div>
+        <div class="h1">Tüm Mesajlar Tek Ekranda.</div>
+        <div class="sub" style="font-size:23px;color:#94A3B8;">WhatsApp • Instagram • Facebook • Telegram • Web Sohbet • E-Posta</div>
+      </div>
+      <div id="s06Shell" class="omni-app-shell">
+        <div class="omni-sidebar">
+          <div style="font-size:13px;font-weight:800;letter-spacing:0.08em;color:#94A3B8;padding:2px 4px 6px;">CANLI KANALLAR • 6 AKTİF KANAL</div>
+          <div id="omT1" class="omni-thread active">
+            <div class="omni-ch-ico" style="background:rgba(16,185,129,0.2);color:#34D399;">WA</div>
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;justify-content:space-between;font-size:16px;font-weight:800;color:#FFF;"><span>Elif Yılmaz</span><span style="font-size:12px;color:#34D399;">WhatsApp</span></div>
+              <div style="font-size:14px;color:#CBD5E1;margin-top:2px;">Kurumsal paket teklifi rica edebilir miyim?</div>
+            </div>
+          </div>
+          <div id="omT2" class="omni-thread">
+            <div class="omni-ch-ico" style="background:rgba(236,72,153,0.2);color:#F472B6;">IG</div>
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;justify-content:space-between;font-size:16px;font-weight:800;color:#FFF;"><span>Can Demir</span><span style="font-size:12px;color:#F472B6;">Instagram DM</span></div>
+              <div style="font-size:14px;color:#94A3B8;margin-top:2px;">AI Chatbot ile anında yanıtlandı ✓</div>
+            </div>
+          </div>
+          <div id="omT3" class="omni-thread">
+            <div class="omni-ch-ico" style="background:rgba(59,130,246,0.2);color:#60A5FA;">FB</div>
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;justify-content:space-between;font-size:16px;font-weight:800;color:#FFF;"><span>Selin Arslan</span><span style="font-size:12px;color:#60A5FA;">Messenger</span></div>
+              <div style="font-size:14px;color:#94A3B8;margin-top:2px;">Sipariş kargo takip bilgisi iletildi ✓</div>
+            </div>
+          </div>
+          <div id="omT4" class="omni-thread">
+            <div class="omni-ch-ico" style="background:rgba(56,189,248,0.2);color:#38BDF8;">TG</div>
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;justify-content:space-between;font-size:16px;font-weight:800;color:#FFF;"><span>Mert Kaya</span><span style="font-size:12px;color:#38BDF8;">Telegram • Web</span></div>
+              <div style="font-size:14px;color:#94A3B8;margin-top:2px;">Destek temsilcisine devredildi ↗</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="omni-chat-pane">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,0.09);">
+            <div>
+              <div style="font-size:21px;font-weight:800;color:#FFFFFF;">Elif Yılmaz • WhatsApp Business</div>
+              <div style="font-size:14px;color:#94A3B8;margin-top:2px;">Müşteri 360° Kartı • Son 3 Görüşme Senkronize</div>
+            </div>
+            <span style="padding:8px 16px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(16,185,129,0.34);color:#34D399;font-size:14px;font-weight:800;">✦ AI + Canlı Temsilci</span>
+          </div>
+          <div id="omMsg1" class="omni-msg-in">Merhaba, 50 kullanıcılı çağrı merkezimiz için kurumsal teklif ve demo bilgisi alabilir miyim?</div>
+          <div id="omMsg2" class="omni-msg-ai">Merhaba Elif Hanım! Bilgi bankamızdan Nornia Odin kurumsal paket detaylarını paylaştım. İsterseniz sizi hemen satış uzmanımıza aktarayım.</div>
+          <div id="omHandoff" style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding:16px 22px;border-radius:16px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.32);">
+            <span style="font-size:17px;font-weight:800;color:#6EE7B7;">↗ Tek Tıkla Kesintisiz Temsilci Devri • Geçmiş Kaybolmaz</span>
+            <span style="font-size:15px;font-weight:700;color:#CBD5E1;">⭐ CSAT Otomatik Anket</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 7: CRM + AI QUALITY & WHISPERING -->
+  <section id="s07" class="scene">
+    <div class="glow-orb" style="width:700px;height:700px;top:40%;left:26%;transform:translate(-50%,-50%);background:rgba(68,93,118,0.34);"></div>
+    <div class="s07-const-wrap">
+      <div class="s07-const-header">
+        <div class="kicker kicker-dark">✦ IP SANTRAL • CRM • YAPAY ZEKA KOÇLUĞU</div>
+        <div class="h1">Tam Entegre, Akıllı Denetim.</div>
+      </div>
+      <div class="s06-stage">
+        <div class="omni-hub-box">
+          <svg id="omniLines" viewBox="0 0 720 500" style="position:absolute;inset:0;width:100%;height:100%;">
+            <defs>
+              <linearGradient id="lineG" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#5D7791" stop-opacity="0.25"/>
+                <stop offset="50%" stop-color="#34D399" stop-opacity="0.9"/>
+                <stop offset="100%" stop-color="#9BB1C4" stop-opacity="0.25"/>
+              </linearGradient>
+            </defs>
+            <line x1="360" y1="250" x2="130" y2="95" stroke="url(#lineG)" stroke-width="2.5" stroke-dasharray="6 6"/>
+            <line x1="360" y1="250" x2="590" y2="95" stroke="url(#lineG)" stroke-width="2.5" stroke-dasharray="6 6"/>
+            <line x1="360" y1="250" x2="105" y2="250" stroke="url(#lineG)" stroke-width="2.5" stroke-dasharray="6 6"/>
+            <line x1="360" y1="250" x2="615" y2="250" stroke="url(#lineG)" stroke-width="2.5" stroke-dasharray="6 6"/>
+            <line x1="360" y1="250" x2="145" y2="410" stroke="url(#lineG)" stroke-width="2.5" stroke-dasharray="6 6"/>
+            <line x1="360" y1="250" x2="585" y2="410" stroke="url(#lineG)" stroke-width="2.5" stroke-dasharray="6 6"/>
+            <circle id="pulse1" r="6" fill="#34D399"/>
+            <circle id="pulse2" r="6" fill="#38BDF8"/>
+            <circle id="pulse3" r="6" fill="#F472B6"/>
+            <circle id="pulse4" r="6" fill="#FBBF24"/>
+          </svg>
+          <img id="s06HubLogo" style="width:128px;height:128px;border-radius:30px;position:relative;z-index:4;box-shadow:0 0 60px rgba(93,119,145,0.65),0 0 0 2px rgba(255,255,255,0.22);" alt="Nornia" />
+          <div id="nPbx" class="omni-node" style="top:11%;left:6%;"><span class="omni-dot" style="background:#38BDF8;"></span>IP Santral (PBX)</div>
+          <div id="nWa" class="omni-node" style="top:11%;right:6%;"><span class="omni-dot" style="background:#10B981;"></span>WhatsApp</div>
+          <div id="nIg" class="omni-node" style="top:44%;left:1%;"><span class="omni-dot" style="background:#F472B6;"></span>Instagram</div>
+          <div id="nTg" class="omni-node" style="top:44%;right:1%;"><span class="omni-dot" style="background:#60A5FA;"></span>Telegram</div>
+          <div id="nCrm" class="omni-node" style="bottom:10%;left:8%;"><span class="omni-dot" style="background:#FBBF24;"></span>CRM / Otel PMS</div>
+          <div id="nMail" class="omni-node" style="bottom:10%;right:8%;"><span class="omni-dot" style="background:#A78BFA;"></span>E-Posta</div>
+        </div>
+
+        <div class="ai-super-col">
+          <div id="s06Card1" class="super-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <span style="font-size:15px;font-weight:800;color:#94A3B8;letter-spacing:0.06em;">OTOMATİK AI KALİTE DEĞERLENDİRME</span>
+              <span id="s06ScoreNum" style="font-size:28px;font-weight:800;color:#34D399;">98 / 100</span>
+            </div>
+            <div style="height:10px;border-radius:99px;background:rgba(255,255,255,0.08);overflow:hidden;">
+              <div id="s06ScoreBar" style="height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#5D7791,#34D399);"></div>
+            </div>
+            <div style="font-size:16px;color:#CBD5E1;margin-top:12px;">Her çağrı otomatik transkribe edilir, KVKK ve kalite kriterlerine göre puanlanır.</div>
+          </div>
+
+          <div id="s06Card2" class="super-card" style="border-color:rgba(52,211,153,0.30);background:linear-gradient(145deg,rgba(16,32,38,0.92),rgba(13,22,34,0.92));">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+              <span style="padding:5px 12px;border-radius:8px;background:rgba(16,185,129,0.20);color:#34D399;font-size:13px;font-weight:800;">🎧 CANLI AI FISILDAMA</span>
+              <span style="font-size:14px;color:#94A3B8;font-weight:600;">Sadece temsilciniz duyar</span>
+            </div>
+            <div style="font-size:21px;font-weight:700;color:#F8FAFC;line-height:1.38;">
+              “Müşteri kurumsal paket soruyor — yıllık %20 avantaj ve ücretsiz kurulumu önerebilirsiniz.”
+            </div>
+          </div>
+
+          <div id="s06Card3" class="super-card" style="display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <div style="font-size:14px;font-weight:800;color:#94A3B8;letter-spacing:0.06em;">CANLI DUYGU ANALİZİ</div>
+              <div style="font-size:22px;font-weight:800;color:#F8FAFC;margin-top:4px;">Müşteri Memnuniyeti Yüksek</div>
+            </div>
+            <div style="padding:10px 20px;border-radius:14px;background:rgba(16,185,129,0.16);border:1px solid rgba(16,185,129,0.34);color:#34D399;font-size:22px;font-weight:800;">
+              %94 Pozitif
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 8: PLATFORMS + ON-PREMISE + KVKK -->
+  <section id="s08" class="scene">
+    <div class="s08-plat-wrap">
+      <div class="s08-plat-header">
+        <div class="kicker kicker-dark">✦ WEB • MASAÜSTÜ • MOBİL • ON-PREMISE</div>
+        <div class="h1">Her Yerden, Tam Veri Kontrolü.</div>
+      </div>
+      <div class="devices-row">
+        <div id="devWeb" class="dev-frame" style="width:760px;height:440px;left:50%;top:50%;transform:translate(-58%,-50%);z-index:2;">
+          <div class="dev-bar">
+            <span class="dev-dot" style="background:#FB7185;"></span>
+            <span class="dev-dot" style="background:#FBBF24;"></span>
+            <span class="dev-dot" style="background:#34D399;"></span>
+            <span class="dev-bar-title">NORNIA WEB PANEL — app.nornia.com.tr</span>
+          </div>
+          <img id="imgWeb" alt="Web Panel" />
+        </div>
+        <div id="devDesk" class="dev-frame" style="width:520px;height:330px;right:7%;bottom:14px;z-index:3;">
+          <div class="dev-bar">
+            <span class="dev-dot" style="background:#FB7185;"></span>
+            <span class="dev-dot" style="background:#FBBF24;"></span>
+            <span class="dev-dot" style="background:#34D399;"></span>
+            <span class="dev-bar-title">RUNA MASAÜSTÜ</span>
+          </div>
+          <img id="imgDesk" alt="Runa Desktop" />
+        </div>
+        <div id="devMob" class="dev-frame" style="width:210px;height:410px;left:8%;bottom:12px;border-radius:30px;z-index:4;">
+          <div class="dev-bar" style="justify-content:center;">
+            <span class="dev-bar-title" style="margin:0;">RUNA MOBİL</span>
+          </div>
+          <img id="imgMob" alt="Runa Mobile" />
+        </div>
+      </div>
+      <div id="s07Trust" class="trust-row">
+        <div class="trust-pill">🖥️ Kendi Sunucunuzda (On-Premise)</div>
+        <div class="trust-pill">🔒 %100 KVKK Uyumlu Veri Güvenliği</div>
+        <div class="trust-pill">📱 Web • macOS / Windows • iOS / Android</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 9: OUTRO CTA -->
+  <section id="s09" class="scene">
+    <div class="glow-orb" style="width:820px;height:820px;top:46%;left:50%;transform:translate(-50%,-50%);background:rgba(93,119,145,0.36);"></div>
+    <div class="s08-center">
+      <img id="s08Logo" class="s02-logo-tile" style="width:180px;height:180px;" alt="Nornia" />
+      <div id="s08Word" class="s02-wordmark" style="font-size:96px;">NORNIA</div>
+      <div id="s08Tag" style="font-size:34px;font-weight:600;color:#CBD5E1;margin-top:-8px;">Akıllı İletişim Platformu</div>
+      <div id="s08Hook" style="font-size:44px;font-weight:800;color:#FFFFFF;margin-top:8px;">Hiçbir müşteriyi kaçırmayın.</div>
+      <div id="s08Cta" class="s08-cta">Ücretsiz Demo Talep Edin →</div>
+      <div id="s08Url" class="s08-url">NORNIA.COM.TR</div>
+    </div>
+  </section>
+
+  <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const isVertical = params.get("mode") === "9x16";
+  if (isVertical) document.body.classList.add("vertical");
+
+  // Populate assets injected via window.__PROMO_CONFIG__ or default relative paths
+  function initAssets(cfg) {
+    const logo = cfg.logoIcon;
+    ["cornerLogoImg", "s02Logo", "s03Logo", "s05Logo", "s06HubLogo", "s08Logo"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.src = logo;
+    });
+    document.getElementById("imgWeb").src = cfg.imgWeb;
+    document.getElementById("imgDesk").src = cfg.imgDesk;
+    document.getElementById("imgMob").src = cfg.imgMob;
+
+    // Build equalizer bars
+    ["s03Eq", "s05Eq1", "s05Eq2"].forEach(id => {
+      const box = document.getElementById(id);
+      if (!box) return;
+      box.innerHTML = "";
+      for (let i = 0; i < 20; i++) {
+        const b = document.createElement("div");
+        b.className = "eq-bar";
+        b.style.height = "12px";
+        box.appendChild(b);
+      }
+    });
+
+    // Vertical layout adjustments for device frames
+    if (isVertical) {
+      const w = document.getElementById("devWeb");
+      const d = document.getElementById("devDesk");
+      const m = document.getElementById("devMob");
+      w.style.cssText = "width:920px;height:460px;left:50%;top:0;transform:translateX(-50%);z-index:2;";
+      d.style.cssText = "width:600px;height:320px;right:10px;bottom:10px;z-index:3;";
+      m.style.cssText = "width:230px;height:390px;left:18px;bottom:0;border-radius:30px;z-index:4;";
+    }
+  }
+
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const easeOut = t => 1 - Math.pow(1 - clamp01(t), 3);
+  const easeInOut = t => {
+    t = clamp01(t);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  };
+  function animIn(el, localT, delay, dur = 0.55, dy = 26) {
+    if (!el) return;
+    const p = easeOut((localT - delay) / dur);
+    el.style.opacity = p;
+    el.style.transform = `translateY(${(1 - p) * dy}px)`;
+  }
+
+  function animateEq(id, t, active = true) {
+    const box = document.getElementById(id);
+    if (!box) return;
+    const bars = box.children;
+    for (let i = 0; i < bars.length; i++) {
+      const h = active ? (8 + 26 * Math.abs(Math.sin(t * 7.2 + i * 0.65)) * (0.55 + 0.45 * Math.sin(i * 0.4 + t * 3))) : 6;
+      bars[i].style.height = `${h.toFixed(1)}px`;
+    }
+  }
+
+  function drawNoiseWaveform(localT, dur) {
+    const canvas = document.getElementById("noiseCanvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // Wipe glides smoothly from 14% -> 84%
+    const wipePct = 0.14 + 0.70 * easeInOut((localT - 0.9) / Math.max(2.6, dur - 1.8));
+    const wipeX = W * wipePct;
+    const line = document.getElementById("noiseLine");
+    if (line) line.style.left = `${(wipePct * 100).toFixed(2)}%`;
+
+    // Subtle background tint split
+    ctx.fillStyle = "rgba(244, 63, 94, 0.06)";
+    ctx.fillRect(0, 0, wipeX, H);
+    ctx.fillStyle = "rgba(16, 185, 129, 0.07)";
+    ctx.fillRect(wipeX, 0, W - wipeX, H);
+
+    // Subtle horizontal grid lines
+    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+    ctx.lineWidth = 1;
+    for (let y = 70; y < H; y += 70) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    const midY = H * 0.52;
+    const phase = localT * 6.5;
+
+    // Left (Noisy jagged wave + erratic spikes)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, wipeX, H);
+    ctx.clip();
+
+    // High-freq noise bars
+    for (let x = 20; x < wipeX; x += 10) {
+      const n1 = Math.sin(x * 0.17 + phase * 2.4) * Math.cos(x * 0.09 - phase * 3.1);
+      const n2 = Math.sin(x * 0.41 + phase * 5.2);
+      const amp = 26 + 118 * Math.abs(n1 * 0.65 + n2 * 0.35);
+      ctx.fillStyle = "rgba(251, 113, 133, 0.42)";
+      ctx.fillRect(x, midY - amp * 0.75, 4, amp * 1.5);
+    }
+    ctx.beginPath();
+    for (let x = 0; x <= wipeX; x += 4) {
+      const y = midY
+        + Math.sin(x * 0.025 + phase) * 44
+        + Math.sin(x * 0.19 - phase * 4.2) * 58
+        + Math.cos(x * 0.37 + phase * 6.0) * 34;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = "#FB7185";
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+    ctx.restore();
+
+    // Right (Crystalline clean human voice sine ribbon)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(wipeX, 0, W - wipeX, H);
+    ctx.clip();
+
+    const drawCleanWave = (alpha, lw, mult, offset) => {
+      ctx.beginPath();
+      for (let x = wipeX; x <= W; x += 4) {
+        const env = 0.55 + 0.45 * Math.sin((x / W) * Math.PI * 2.5 - localT * 1.6);
+        const y = midY + Math.sin(x * 0.014 - phase * 0.85 + offset) * 68 * mult * env;
+        if (x === wipeX) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = alpha;
+      ctx.lineWidth = lw;
+      ctx.lineCap = "round";
+      ctx.stroke();
+    };
+    drawCleanWave("rgba(52, 211, 153, 0.24)", 18, 1.0, 0);
+    drawCleanWave("rgba(155, 177, 196, 0.55)", 6, 0.72, 0.7);
+    drawCleanWave("#34D399", 5, 1.0, 0);
+    drawCleanWave("#FFFFFF", 2, 1.0, 0);
+    ctx.restore();
+  }
+
+  let TIMINGS = null;
+  window.setupPromo = function(cfg) {
+    TIMINGS = cfg.timings;
+    initAssets(cfg);
+  };
+
+  window.renderAt = function(t) {
+    if (!TIMINGS) return;
+    const beats = TIMINGS.beats;
+    const total = TIMINGS.total_dur;
+    document.getElementById("progressFill").style.width = `${clamp01(t / total) * 100}%`;
+
+    // Determine active scene + crossfade
+    const fade = 0.35;
+    let activeIdx = 0;
+    for (let i = 0; i < beats.length; i++) {
+      const b = beats[i];
+      const secEl = document.getElementById(`s0${i + 1}`);
+      if (!secEl) continue;
+      let op = 0;
+      if (t >= b.scene_start - fade && t <= b.scene_end + fade) {
+        if (t < b.scene_start) {
+          op = easeOut((t - (b.scene_start - fade)) / fade);
+        } else if (t > b.scene_end - fade && i < beats.length - 1) {
+          op = 1 - easeOut((t - (b.scene_end - fade)) / fade);
+        } else {
+          op = 1;
+        }
+      }
+      secEl.style.opacity = op.toFixed(4);
+      if (t >= b.scene_start && t < b.scene_end) activeIdx = i;
+    }
+
+    // Corner watermark visible on Scenes 3..8 (indices 2..7)
+    const cb = document.getElementById("cornerBrand");
+    const cbTxt = document.getElementById("cornerBrandText");
+    const showCorner = activeIdx >= 2 && activeIdx <= 7;
+    cb.style.opacity = showCorner ? "0.92" : "0";
+    const isLightScene = activeIdx === 2 || activeIdx === 4;
+    cbTxt.style.color = isLightScene ? "#141920" : "#F8FAFC";
+
+    // Scene 1: Hook
+    {
+      const b = beats[0];
+      const lt = t - b.scene_start;
+      animIn(document.getElementById("s01Kicker"), lt, 0.05, 0.45, 16);
+      animIn(document.getElementById("s01Clock"), lt, 0.12, 0.55, 24);
+      animIn(document.getElementById("s01Line1"), lt, 0.85, 0.65, 24);
+      animIn(document.getElementById("s01Line2"), lt, 3.65, 0.55, 22);
+      animIn(document.getElementById("s01N1"), lt, 0.55, 0.45, 34);
+      animIn(document.getElementById("s01N2"), lt, 1.35, 0.45, 34);
+      animIn(document.getElementById("s01N3"), lt, 2.15, 0.45, 34);
+      animIn(document.getElementById("s01N4"), lt, 3.00, 0.45, 34);
+    }
+
+    // Scene 2: Brand Reveal
+    {
+      const b = beats[1];
+      const lt = t - b.scene_start;
+      const pLogo = easeOut((lt - 0.1) / 0.75);
+      const logo = document.getElementById("s02Logo");
+      logo.style.opacity = pLogo;
+      logo.style.transform = `scale(${0.82 + 0.18 * pLogo})`;
+      animIn(document.getElementById("s02Kicker"), lt, 0.05, 0.45, 14);
+      animIn(document.getElementById("s02Word"), lt, 0.65, 0.65, 24);
+      animIn(document.getElementById("s02Sub"), lt, 1.45, 0.65, 20);
+      [1, 2, 3].forEach((n, idx) => {
+        const r = document.getElementById(`s02Ring${n}`);
+        const sc = 0.86 + 0.18 * Math.sin(lt * 1.2 + idx * 0.9);
+        r.style.transform = `translate(-50%,-50%) scale(${sc.toFixed(3)})`;
+        r.style.opacity = (0.35 - idx * 0.08) * pLogo;
+      });
+    }
+
+    // Scene 3: AI Voice Assistant
+    {
+      const b = beats[2];
+      const lt = t - b.scene_start;
+      animIn(document.getElementById("s03H1"), lt, 0.08, 0.55, 24);
+      animIn(document.getElementById("s03Sub"), lt, 0.35, 0.55, 20);
+      animIn(document.getElementById("s03Pills"), lt, 0.75, 0.55, 18);
+      const card = document.getElementById("s03Card");
+      const pc = easeOut((lt - 0.15) / 0.8);
+      const rotY = isVertical ? 0 : (-7 + 5 * easeInOut(lt / b.scene_dur));
+      const rotX = isVertical ? 0 : (4 - 3 * easeInOut(lt / b.scene_dur));
+      card.style.opacity = pc;
+      card.style.transform = `rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg) translateY(${(1 - pc) * 32}px)`;
+      animIn(document.getElementById("s03B1"), lt, 0.85, 0.5, 20);
+      animIn(document.getElementById("s03B2"), lt, 2.25, 0.55, 20);
+      animIn(document.getElementById("s03Done"), lt, 3.85, 0.55, 18);
+      animateEq("s03Eq", t, lt > 0.3);
+    }
+
+    // Scene 4: AI Noise Cancellation
+    {
+      const b = beats[3];
+      const lt = Math.max(0, t - b.scene_start);
+      if (t >= b.scene_start - 0.5 && t <= b.scene_end + 0.5) {
+        drawNoiseWaveform(lt, b.scene_dur);
+      }
+    }
+
+    // Scene 5: Live Translation
+    {
+      const b = beats[4];
+      const lt = t - b.scene_start;
+      animIn(document.getElementById("s05Left"), lt, 0.15, 0.55, 26);
+      animIn(document.getElementById("s05Mid"), lt, 0.55, 0.55, 18);
+      animIn(document.getElementById("s05Right"), lt, 1.05, 0.6, 26);
+      animIn(document.getElementById("s05Langs"), lt, 1.8, 0.55, 16);
+      animateEq("s05Eq1", t, lt > 0.4);
+      animateEq("s05Eq2", t + 1.2, lt > 1.3);
+    }
+
+    // Scene 6: Dedicated Omnichannel Unified Inbox
+    {
+      const b = beats[5];
+      const lt = t - b.scene_start;
+      animIn(document.getElementById("s06Shell"), lt, 0.08, 0.55, 24);
+      ["omT1", "omT2", "omT3", "omT4"].forEach((id, idx) => {
+        animIn(document.getElementById(id), lt, 0.25 + idx * 0.28, 0.45, 18);
+      });
+      animIn(document.getElementById("omMsg1"), lt, 2.2, 0.55, 18);
+      animIn(document.getElementById("omMsg2"), lt, 8.6, 0.60, 18);
+      animIn(document.getElementById("omHandoff"), lt, 12.2, 0.60, 18);
+    }
+
+    // Scene 7: CRM + AI Quality & Whispering
+    {
+      const b = beats[6];
+      const lt = t - b.scene_start;
+      ["nPbx", "nWa", "nIg", "nTg", "nCrm", "nMail"].forEach((id, idx) => {
+        animIn(document.getElementById(id), lt, 0.12 + idx * 0.18, 0.45, 18);
+      });
+      const pts = [
+        [130, 95], [590, 95], [105, 250], [585, 410]
+      ];
+      pts.forEach((pt, idx) => {
+        const c = document.getElementById(`pulse${idx + 1}`);
+        if (!c) return;
+        const u = ((lt * 0.85 + idx * 0.25) % 1);
+        c.setAttribute("cx", (pt[0] + (360 - pt[0]) * u).toFixed(1));
+        c.setAttribute("cy", (pt[1] + (250 - pt[1]) * u).toFixed(1));
+      });
+      animIn(document.getElementById("s06Card1"), lt, 2.2, 0.6, 26);
+      animIn(document.getElementById("s06Card2"), lt, 4.2, 0.6, 26);
+      animIn(document.getElementById("s06Card3"), lt, 6.0, 0.6, 26);
+      const scP = easeOut((lt - 2.5) / 1.4);
+      document.getElementById("s06ScoreBar").style.width = `${(98 * scP).toFixed(1)}%`;
+      document.getElementById("s06ScoreNum").textContent = `${Math.round(98 * scP)} / 100`;
+    }
+
+    // Scene 8: Platforms + On-Premise + KVKK
+    {
+      const b = beats[7];
+      const lt = t - b.scene_start;
+      const p1 = easeOut((lt - 0.1) / 0.7);
+      const p2 = easeOut((lt - 0.55) / 0.7);
+      const p3 = easeOut((lt - 1.0) / 0.7);
+      const web = document.getElementById("devWeb");
+      const desk = document.getElementById("devDesk");
+      const mob = document.getElementById("devMob");
+      const drift = (lt / Math.max(1, b.scene_dur)) * 12;
+      web.style.opacity = p1;
+      desk.style.opacity = p2;
+      mob.style.opacity = p3;
+      if (!isVertical) {
+        web.style.transform = `translate(-58%, calc(-50% + ${(1 - p1) * 28}px)) rotateY(${(4 - drift * 0.25).toFixed(2)}deg)`;
+        desk.style.transform = `translateY(${((1 - p2) * 34 - drift * 0.4).toFixed(1)}px)`;
+        mob.style.transform = `translateY(${((1 - p3) * 40 - drift * 0.6).toFixed(1)}px)`;
+      }
+      animIn(document.getElementById("s07Trust"), lt, 2.2, 0.65, 22);
+    }
+
+    // Scene 9: Outro CTA
+    {
+      const b = beats[8];
+      const lt = t - b.scene_start;
+      const pl = easeOut((lt - 0.05) / 0.65);
+      const lo = document.getElementById("s08Logo");
+      lo.style.opacity = pl;
+      lo.style.transform = `scale(${0.86 + 0.14 * pl})`;
+      animIn(document.getElementById("s08Word"), lt, 0.25, 0.6, 20);
+      animIn(document.getElementById("s08Tag"), lt, 0.55, 0.55, 16);
+      animIn(document.getElementById("s08Hook"), lt, 0.95, 0.6, 20);
+      animIn(document.getElementById("s08Cta"), lt, 1.55, 0.6, 22);
+      animIn(document.getElementById("s08Url"), lt, 1.95, 0.5, 14);
+    }
+  };
+</script>
+</body>
+</html>

@@ -28,6 +28,7 @@ import {
   Radio,
   FileDown,
   Layers,
+  Play,
 } from "lucide-react";
 import {
   HeroPanoramicStage,
@@ -249,6 +250,19 @@ export default function NorniaHomePage() {
     }
   };
 
+  const promoVideoRef = useRef(null);
+  const [promoStarted, setPromoStarted] = useState(false);
+
+  const handleStartPromo = () => {
+    setPromoStarted(true);
+    setTimeout(() => {
+      const vid = promoVideoRef.current;
+      if (vid && typeof vid.play === "function") {
+        vid.play().catch(() => {});
+      }
+    }, 30);
+  };
+
   const closeMobileMenu = () => {
     setFallbackMenuOpen(false);
     const menu = siteMenuRef.current;
@@ -449,6 +463,14 @@ export default function NorniaHomePage() {
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </a>
                   <a
+                    href="#tanitim-filmi"
+                    onClick={() => handleStartPromo()}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3.5 text-sm font-semibold text-slate-900 hover:bg-slate-50 transition min-h-[48px]"
+                  >
+                    <Play className="h-4 w-4 fill-current text-indigo-700" aria-hidden="true" />
+                    Tanıtım Filmini İzle
+                  </a>
+                  <a
                     href="#planlar"
                     className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-5 py-3.5 text-sm font-semibold text-indigo-950 hover:bg-indigo-100/80 transition min-h-[48px]"
                   >
@@ -494,6 +516,65 @@ export default function NorniaHomePage() {
                     </div>
                   </div>
                 ))}
+              </div>
+            </div>
+          </section>
+
+          {/* ============================================================
+              SECTION 1A — INLINE CORPORATE PROMO VIDEO SHOWCASE
+             ============================================================ */}
+          <section
+            id="tanitim-filmi"
+            aria-label="Nornia Tanıtım Filmi"
+            className="border-b border-slate-200/80 bg-white py-14 sm:py-18"
+          >
+            <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+              <div className="mx-auto max-w-2xl text-center mb-8">
+                <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-slate-700">
+                  <Play className="h-3 w-3 fill-current text-indigo-700" aria-hidden="true" />
+                  <span>Tanıtım Filmi • 01:20</span>
+                </div>
+                <h2 className="mt-3 text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-950">
+                  80 Saniyede Nornia
+                </h2>
+                <p className="mt-2.5 text-sm sm:text-base text-slate-600">
+                  7/24 AI Sesli Asistan, AI Gürültü Engelleme, Anlık Canlı Çeviri ve Omnichannel Ortak Gelen Kutusu tek platformda.
+                </p>
+              </div>
+
+              <div
+                className="relative aspect-video w-full overflow-hidden rounded-2xl sm:rounded-3xl bg-slate-950 shadow-2xl ring-1 ring-slate-900/10"
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                <video
+                  ref={promoVideoRef}
+                  src="/videos/nornia-tanitim-filmi.mp4"
+                  poster="/videos/nornia-tanitim-poster.jpg"
+                  controls={promoStarted}
+                  controlsList="nodownload noplaybackrate"
+                  disablePictureInPicture
+                  playsInline
+                  preload="metadata"
+                  onPlay={() => setPromoStarted(true)}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className="h-full w-full object-cover"
+                />
+
+                {!promoStarted && (
+                  <button
+                    type="button"
+                    onClick={handleStartPromo}
+                    aria-label="Nornia tanıtım filmini oynat"
+                    className="group absolute inset-0 flex flex-col items-center justify-center bg-slate-950/25 hover:bg-slate-950/15 transition cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  >
+                    <span className="flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-full bg-white/95 text-slate-950 shadow-2xl ring-8 ring-white/20 group-hover:scale-105 transition-transform">
+                      <Play className="h-8 w-8 sm:h-9 sm:w-9 fill-current ml-1" aria-hidden="true" />
+                    </span>
+                    <span className="mt-4 rounded-full bg-slate-950/75 px-4 py-1.5 text-xs sm:text-sm font-semibold text-white backdrop-blur-md">
+                      Tanıtım Filmini Oynat
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           </section>
