@@ -214,15 +214,15 @@ curl -sk https://127.0.0.1/api/version`
     number: "03",
     groupId: "baslangic",
     category: "Başlangıç & Kurulum",
-    title: "Uygulamalar — RUNA Masaüstü (macOS / Windows) & RUNA Mobil (iOS / Android)",
+    title: "Uygulamalar — RUNA Masaüstü, RUNA Mobil & Chrome Click-to-Dial Eklentisi",
     shortTitle: "Uygulamalar",
-    menuPath: "Sağ Üst Avatar Menüsü → Uygulamalar & İndir (PC / Mobil)",
+    menuPath: "Sağ Üst Avatar Menüsü → Uygulamalar & İndir (PC / Mobil / Chrome)",
     pbxRoute: "/ (Avatar → Uygulamalar & İndir)",
     permissions: ["call_panel:tab_webphone", "desktop_enabled (Kullanıcı bazlı Masaüstü izni)", "mobile_enabled (Kullanıcı bazlı Mobil izni)"],
-    badge: "Masaüstü • Mobil • RUNA",
-    readMinutes: 15,
+    badge: "Masaüstü • Mobil • Chrome Click-to-Dial",
+    readMinutes: 17,
     summary:
-      "Windows, macOS, iOS ve Android için RUNA uygulamalarının indirme bağlantıları, QR kodla giriş ve günlük arama/ses ayarlarını bu rehberde bulabilirsiniz.",
+      "Windows, macOS, iOS, Android için RUNA uygulamalarının ve herhangi bir web sayfasından tek tıkla arama başlatan Nornia Chrome Click-to-Dial tarayıcı eklentisinin indirme, kurulum ve günlük kullanım rehberi.",
     prerequisites: [
       "Kullanıcı kartında veya profil ayarlarında ilgili kullanıcı için Masaüstü (`desktop_enabled`) ve/veya Mobil (`mobile_enabled`) uygulama giriş yetkisi aktif olmalıdır.",
       "Kurulum dosyaları (`.exe`, Apple Silicon `.dmg`, Intel `.dmg`, `.ipa`, `.apk`) ve kişisel Kolay Giriş Linki / QR Kodu santral arayüzündeki 'Avatar → Uygulamalar & İndir' ekranından alınır.",
@@ -250,7 +250,8 @@ curl -sk https://127.0.0.1/api/version`
       { field: "Çağrıda Pencereyi Öne Getir, Uyku/Uyanma Kurtarma & USB Kulaklık (WebHID)", type: "OS Bildirim + PowerSave + WebHID", defaultVal: "Aktif", required: false, description: "Gelen çağrıda simge durumundaki RUNA penceresini öne taşır; powerSaveBlocker ile uygulama uyutulmaz, bilgisayar uykudan uyandığında (Sleep/Wake) SIP oturumu ve ses aygıtları otomatik yenilenir ve destekli USB kulaklıkların (Jabra, Poly, Yealink, Sennheiser) fiziksel çağrı/sessize alma tuşları ile kırmızı/yeşil LED ışıkları anlık senkronize çalışır." },
       { field: "Mobil Kilit Ekranı VoIP Uyandırma & Native Hoparlör", type: "iOS CallKit / Android VoIP", defaultVal: "Tam Ekran Çalma", required: false, description: "Telefon kilitliyken veya uygulama arka plandayken gelen kurumsal çağrıları tam ekran çalar; aktif görüşmede iOS AVAudioSession ve Android AudioManager üzerinden tek dokunuşla Hoparlör/Ahize geçişi, yerinde 3×4 DTMF, 2. Hat, Transfer, tam ekran Canlı AI Çeviri ve yalnızca ağ zayıfladığında beliren yalın bağlantı uyarısı sunar." },
       { field: "Mobil Alt Navigasyon, Profiller & Güvenli Çıkış", type: "4 Ana + 5 Ek Sekme", defaultVal: "Otomatik OS Teması", required: false, description: "Alt çubukta Çağrı Geçmişi, Rehber, Telefon ve Sohbet; 'Daha Fazlası' menüsünde bağlı hesap/dahili başlığı, 5 ek modül (Pano, Temsilciler, Hızlı Arama, Kayıp Çağrı, Sesli Posta), tek dokunuşla profil değiştirici (Müsait/Dışarıda/Toplantı/Diğer) ve onay modallı güvenli Çıkış Yap yer alır. Tema doğrudan iOS/Android sistem ayarından alınır." },
-      { field: "Kesinti Koruması (Offline Ekranı)", type: "Otomatik Yeniden Bağlan", defaultVal: "8 sn Geri Sayım", required: false, description: "İnternet veya sunucu erişimi geçici kesildiğinde her 8 saniyede bir otomatik yeniden bağlanmayı dener; istenirse 'Sunucu Değiştir' ile başka santrale geçilir." }
+      { field: "Kesinti Koruması (Offline Ekranı)", type: "Otomatik Yeniden Bağlan", defaultVal: "8 sn Geri Sayım", required: false, description: "İnternet veya sunucu erişimi geçici kesildiğinde her 8 saniyede bir otomatik yeniden bağlanmayı dener; istenirse 'Sunucu Değiştir' ile başka santrale geçilir." },
+      { field: "Nornia Chrome Click-to-Dial Eklentisi", type: "Chrome / Edge / Brave (Manifest V3)", defaultVal: "v1.0.0 (.zip)", required: false, description: "CRM (HubSpot, Salesforce, Zoho, Bitrix24), ERP (Logo, Mikro, Paraşüt, ElektraWeb), Gmail veya herhangi bir web sayfasındaki telefon numaralarını otomatik algılayarak tek tıkla Nornia üzerinden arar. Hem API Anahtarlı Santral Originate modunu (Masa/Web/Mobil çaldırır) hem de API anahtarı gerektirmeyen Hızlı Web Telefon modunu destekler." }
     ],
     sections: [
       {
@@ -288,13 +289,52 @@ curl -sk https://127.0.0.1/api/version`
           "Mobil uygulamada aktif çağrı sırasında başka bir sekmeye (ör. Rehber veya Sohbet) geçtiğinizde ekranın üstünde beliren yeşil 'Arama Ekranına Dön' şeridine dokunarak anında görüşme ekranına geri dönersiniz.",
           "Hızlı profil değişiklikleri için Masaüstü'nde sistem tepsisi sağ tık menüsünü, Mobil'de ise alt çubuktaki 'Daha Fazlası → Profiller' (Müsait / Dışarıda / Toplantı / Diğer) alanını kullanabilir; hesabınızı kapatmak istediğinizde 'Daha Fazlası → Çıkış Yap' ile SIP kaydını ve oturumu güvenle sonlandırabilirsiniz."
         ]
+      },
+      {
+        heading: "4. Nornia Chrome Click-to-Dial Tarayıcı Eklentisi (Manifest V3) — İndir & Kur",
+        body: "Nornia Chrome Click-to-Dial eklentisi, Chrome, Microsoft Edge ve Brave tarayıcılarında açık olan herhangi bir CRM, ERP, e-posta veya web sayfasındaki telefon numaralarını kopyala-yapıştır yapmadan tek tıkla aramanızı sağlar. Sayfadaki Türkiye (`05xx`, `0850`, `0212/0312`, `444`) ve uluslararası (`+90`, `+44`...) numaraların yanına hafif bir arama ikonu yerleştirir; ayrıca seçili numaraya sağ tıklayıp **Nornia ile Ara** diyerek anında çağrı başlatabilirsiniz.",
+        downloadBox: {
+          badge: "CHROME / EDGE / BRAVE • MANIFEST V3 • v1.0.0",
+          title: "Nornia Click-to-Dial Tarayıcı Eklentisini İndirin",
+          description: "Resmi paketlenmiş Manifest V3 eklenti arşivi (.zip). Herhangi bir CRM, ERP veya web sayfasından tek tıkla arama başlatır; sıfır üçüncü parti takip içerir.",
+          downloadUrl: "/downloads/nornia-click-to-dial.zip",
+          filename: "nornia-click-to-dial-v1.0.0.zip",
+          sha256Url: "/downloads/nornia-click-to-dial.zip.sha256",
+          buttonLabel: "Chrome Eklentisini İndir (.zip • 44 KB)",
+          meta: [
+            { label: "Sürüm", value: "v1.0.0 (MV3)" },
+            { label: "Tarayıcılar", value: "Chrome / Edge / Brave" },
+            { label: "Dosya Boyutu", value: "~44 KB (.zip)" },
+            { label: "Çalışma Modları", value: "API Originate + Web Phone" }
+          ]
+        },
+        table: {
+          headers: ["Çalışma Modu", "Gereksinim", "Nasıl Çalışır?", "Önerilen Kullanım"],
+          rows: [
+            ["Santral Originate Modu (Önerilen)", "Sunucu URL + Dahili + API Anahtarı (`calls:write`)", "`POST /api/v1/calls/originate` çağırır; önce sizin dahilinizi (Masa Telefonu, Web Phone, Runa Masaüstü/Mobil) çaldırır, açtığınızda karşı tarafı arar.", "Masa telefonu veya RUNA Masaüstü kullanan satış/destek ekipleri"],
+            ["Hızlı Web Telefon Modu", "Yalnızca Sunucu URL (API Anahtarı Gerekmez)", "Açık Nornia Web Telefon sekmesini öne getirir ve numarayı `?dial=...` ile tuş takımına anında aktarır.", "Doğrudan tarayıcıda Web Telefon kullanan temsilciler"]
+          ]
+        },
+        steps: [
+          "Yukarıdaki **Chrome Eklentisini İndir (.zip)** butonuna tıklayıp paketi bilgisayarınıza indirin ve bir klasöre çıkarın.",
+          "Chrome / Edge / Brave adres çubuğuna `chrome://extensions` yazın ve sağ üst köşeden **Geliştirici Modu (Developer Mode)** anahtarını açın.",
+          "Sol üstten **Paketlenmemiş Öğe Yükle (Load unpacked)** butonuna tıklayın ve ZIP'ten çıkardığınız `chrome-extension` klasörünü seçin.",
+          "Tarayıcı araç çubuğunda **Nornia Click-to-Dial** ikonunu sabitleyin, eklenti penceresinde **Ayarlar** sekmesine geçin ve Nornia sunucu adresinizi (örn. `https://app.nornia.com.tr`) girin.",
+          "Santral Originate modu için dahili numaranızı ve **Sistem Ayarları → Kurumsal Dış API Yönetimi** ekranından oluşturduğunuz `calls:write` yetkili API anahtarını girin (Web Telefon modunda yalnızca sunucu adresi yeterlidir); **Bağlantıyı Test Et → Kaydet** diyerek kurulumu tamamlayın."
+        ],
+        callout: {
+          type: "info",
+          title: "Site Bazlı Kontrol & Gizlilik",
+          text: "Eklenti, istemediğiniz sitelerde tek tıkla 'Bu sitede kapat' seçeneği sunar ve Nornia santral panelinin kendi sekmesinde otomatik olarak devre dışı kalır. Hiçbir veri üçüncü parti sunuculara gönderilmez; istekler yalnızca kendi tanımladığınız Nornia sunucunuza gider."
+        }
       }
     ],
     troubleshooting: [
       { problem: "Masaüstü uygulaması simge durumundayken gelen çağrı çalmıyor veya öne gelmiyor", cause: "Sistem tepsisi / 'Çağrıda Pencereyi Öne Getir' kapalı olabilir veya işletim sistemi bildirimleri kısıtlanmıştır.", solution: "Uygulamalar & İndir ayarlarından 'Çağrıda Pencereyi Öne Getir' ve 'Sistem Tepsisinde Çalıştır' kutucuklarını aktif edip kaydedin; Windows/macOS bildirim izinlerinde Runa'ya izin verin." },
       { problem: "Masaüstü uygulamasında görüşme sesi kulaklıktan geliyor ama zil sesi duyulmuyor", cause: "İkincil Zil Sesi Hoparlörü seçilmemiş veya sessize alınmış.", solution: "Sistem tepsisi → 'Ses & Çalma Aygıtları...' ekranından Görüşme Kulaklığı için USB/Bluetooth kulaklığınızı, Çalma Zili Hoparlörü için bilgisayar hoparlörünü seçip test edin." },
       { problem: "Mobil uygulamada QR kod okutulduğunda 'Geçersiz veya süresi dolmuş bağlantı' hatası veriyor", cause: "Kolay Giriş Linki / QR kodunun geçerlilik süresi (varsayılan 24 saat) dolmuş veya iptal edilmiş.", solution: "Santral panelinde 'Uygulamalar & İndir' ekranında 'QR Kodu Yenile' butonuna basıp yeni QR kodu okutun." },
-      { problem: "Android veya iOS ekran kilitliyken gelen çağrılar gecikmeli düşüyor", cause: "Android pil optimizasyonu arka plan VoIP servisini kısıtlıyor veya iOS bildirim/mikrofon izni eksik.", solution: "Android'de Uygulama Bilgisi → Pil ayarını 'Kısıtlanmamış' yapın ve Runa arka plan bildirimine izin verin; iOS'ta Ayarlar → Runa altında Mikrofon ve Bildirim izinlerini açın." }
+      { problem: "Android veya iOS ekran kilitliyken gelen çağrılar gecikmeli düşüyor", cause: "Android pil optimizasyonu arka plan VoIP servisini kısıtlıyor veya iOS bildirim/mikrofon izni eksik.", solution: "Android'de Uygulama Bilgisi → Pil ayarını 'Kısıtlanmamış' yapın ve Runa arka plan bildirimine izin verin; iOS'ta Ayarlar → Runa altında Mikrofon ve Bildirim izinlerini açın." },
+      { problem: "Chrome Click-to-Dial eklentisinde 'Bağlantı başarısız' veya '403 Yetkisiz' hatası alıyorum", cause: "API anahtarında `calls:write` (ve test için `calls:read`) izni işaretli değildir veya özel alan adı için tarayıcı erişim izni reddedilmiştir.", solution: "Sistem Ayarları → Kurumsal Dış API Yönetimi'nden anahtarın Scope izinlerine `calls:write` ve `calls:read` ekleyin; eklenti Ayarlar ekranında Kaydet'e bastığınızda çıkan tarayıcı alan adı erişim onayını kabul edin." }
     ],
     relatedPages: ["kisisel-profil-ve-ust-cubuk", "temsilci-cagri-paneli", "kullanicilar"],
     relatedApis: ["GET /api/downloads/mobile/ios", "GET /api/downloads/mobile/android", "POST /api/auth/login"]

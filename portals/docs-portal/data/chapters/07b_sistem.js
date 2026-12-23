@@ -47,8 +47,23 @@ Webhook Fields: messages`
       {
         heading: "3. Nornia Chrome Click-to-Dial Tarayıcı Eklentisi (Manifest V3)",
         body: "Temsilcileriniz HubSpot, Salesforce, Zoho CRM, Logo, Mikro, Paraşüt, ElektraWeb veya herhangi bir web sayfasındaki telefon numaralarını kopyalamadan tek tıkla arayabilir. Eklenti **Santral Originate Modu** (`POST /api/v1/calls/originate` — önce dahilinizi çaldırır, açınca müşteriyi arar) ve API anahtarı gerektirmeyen **Hızlı Web Telefon Modu** (`?tab=cagri-merkezi&dial=...`) olmak üzere iki modda çalışır.",
+        downloadBox: {
+          badge: "CHROME / EDGE / BRAVE • MANIFEST V3 • v1.0.0",
+          title: "Nornia Click-to-Dial Chrome Eklentisi",
+          description: "CRM ve ERP web ekranlarında tek tıkla arama başlatan resmi Nornia tarayıcı eklentisi. Detaylı mod karşılaştırması için Uygulamalar sayfasına bakabilirsiniz.",
+          downloadUrl: "/downloads/nornia-click-to-dial.zip",
+          filename: "nornia-click-to-dial-v1.0.0.zip",
+          sha256Url: "/downloads/nornia-click-to-dial.zip.sha256",
+          buttonLabel: "Chrome Eklentisini İndir (.zip • 44 KB)",
+          meta: [
+            { label: "Sürüm", value: "v1.0.0 (MV3)" },
+            { label: "Gerekli API Scope", value: "calls:write" },
+            { label: "Dosya Boyutu", value: "~44 KB" },
+            { label: "Alternatif Mod", value: "Web Telefon (API'siz)" }
+          ]
+        },
         steps: [
-          "Eklenti paketini santralinizden (`https://<sunucunuz>/downloads/nornia-click-to-dial.zip`) indirin ve klasöre çıkarın (veya Chrome Web Store üzerinden ekleyin).",
+          "Yukarıdaki **Chrome Eklentisini İndir (.zip)** butonuyla eklenti paketini indirin ve klasöre çıkarın.",
           "Google Chrome adres çubuğuna `chrome://extensions` yazın, sağ üstten **Geliştirici Modu (Developer Mode)** anahtarını açın ve **Paketlenmemiş Öğe Yükle (Load Unpacked)** ile klasörü seçin.",
           "Eklenti penceresindeki **Ayarlar** sekmesine Nornia sunucu adresinizi, dahili numaranızı ve (Santral Originate modu için `calls:write` yetkili) API anahtarınızı girip **Bağlantıyı Test Et → Kaydet** butonuna basın.",
           "Artık herhangi bir web sayfasındaki telefon numarasının yanındaki Nornia arama simgesine tıklayarak veya numarayı seçip sağ tık → **Nornia ile Ara** diyerek anında çağrı başlatabilirsiniz."

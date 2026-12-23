@@ -780,6 +780,62 @@ export default function ChapterArticle({ chapter, printMode = false }) {
                 </div>
               )}
 
+              {sec.downloadBox && (
+                <div className="print-avoid-break rounded-2xl bg-gradient-to-br from-sky-50/90 via-white to-indigo-50/70 dark:from-slate-950 dark:via-indigo-950/40 dark:to-slate-900 border border-indigo-200/80 dark:border-indigo-500/30 p-5 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-1.5 max-w-2xl">
+                      {sec.downloadBox.badge && (
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-[10px] font-black uppercase tracking-wider">
+                          <span>{sec.downloadBox.badge}</span>
+                        </div>
+                      )}
+                      <h4 className="text-base font-black text-slate-900 dark:text-white">
+                        {sec.downloadBox.title}
+                      </h4>
+                      {sec.downloadBox.description && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {sec.downloadBox.description}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <a
+                        href={sec.downloadBox.downloadUrl}
+                        download={sec.downloadBox.filename || true}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs shadow-sm transition"
+                      >
+                        <Download size={15} />
+                        <span>{sec.downloadBox.buttonLabel || "Paketi İndir (.zip)"}</span>
+                      </a>
+                      {sec.downloadBox.sha256Url && (
+                        <a
+                          href={sec.downloadBox.sha256Url}
+                          download={`${sec.downloadBox.filename || "package.zip"}.sha256`}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-white/10 dark:hover:bg-white/20 border border-slate-200 dark:border-white/15 text-slate-700 dark:text-white text-xs font-bold transition"
+                          title="SHA-256 doğrulama özetini indir"
+                        >
+                          <Shield size={13} className="text-indigo-600 dark:text-indigo-300" />
+                          <span>.sha256</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                  {Array.isArray(sec.downloadBox.meta) && sec.downloadBox.meta.length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                      {sec.downloadBox.meta.map((m, mIdx) => (
+                        <div
+                          key={mIdx}
+                          className="px-3 py-2 rounded-xl bg-white/90 dark:bg-white/5 border border-slate-200/80 dark:border-white/10"
+                        >
+                          <div className="text-[10px] font-bold text-slate-400 uppercase">{m.label}</div>
+                          <div className="text-xs font-black text-slate-900 dark:text-white mt-0.5">{m.value}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {sec.steps && sec.steps.length > 0 && (
                 <ol className="space-y-2.5 pt-1">
                   {sec.steps.map((step, sIdx) => (
