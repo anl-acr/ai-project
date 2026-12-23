@@ -2289,28 +2289,20 @@ async def forward_http_request_to_pbx(request: Request, full_path: str) -> Respo
             <div class="logo-wrap" aria-hidden="true">
               <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
                 <defs>
-                  <clipPath id="nOuterClip"><rect x="78" y="78" width="868" height="868" rx="176"/></clipPath>
-                  <linearGradient id="nTL" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#0EA5E9"/><stop offset="100%" stop-color="#4F46E5"/></linearGradient>
-                  <linearGradient id="nTR" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7C3AED"/><stop offset="100%" stop-color="#DB2777"/></linearGradient>
-                  <linearGradient id="nBR" x1="1" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F43F5E"/><stop offset="100%" stop-color="#FF7319"/></linearGradient>
-                  <linearGradient id="nBL" x1="1" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#10B981"/></linearGradient>
-                  <linearGradient id="nB1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F43F5E"/><stop offset="100%" stop-color="#FB923C"/></linearGradient>
-                  <linearGradient id="nB2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0EA5E9"/><stop offset="100%" stop-color="#10B981"/></linearGradient>
-                  <linearGradient id="nNG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1E1B4B"/><stop offset="100%" stop-color="#4338CA"/></linearGradient>
+                  <linearGradient id="norniaBg" x1="12%" y1="4%" x2="88%" y2="96%"><stop offset="0%" stop-color="#5D7791"/><stop offset="52%" stop-color="#445D76"/><stop offset="100%" stop-color="#2D4257"/></linearGradient>
+                  <radialGradient id="norniaGlow" cx="32%" cy="24%" r="76%"><stop offset="0%" stop-color="#9CB6CE" stop-opacity="0.32"/><stop offset="58%" stop-color="#445D76" stop-opacity="0"/><stop offset="100%" stop-color="#172433" stop-opacity="0.30"/></radialGradient>
+                  <linearGradient id="auroraBack" x1="0%" y1="60%" x2="100%" y2="30%"><stop offset="0%" stop-color="#C7D9E8" stop-opacity="0.46"/><stop offset="50%" stop-color="#E7F1F9" stop-opacity="0.62"/><stop offset="100%" stop-color="#B5CBE0" stop-opacity="0.54"/></linearGradient>
+                  <linearGradient id="auroraFront" x1="0%" y1="20%" x2="100%" y2="80%"><stop offset="0%" stop-color="#EAF3FB" stop-opacity="0.78"/><stop offset="32%" stop-color="#FFFFFF" stop-opacity="0.96"/><stop offset="68%" stop-color="#DCE9F5" stop-opacity="0.88"/><stop offset="100%" stop-color="#F3F8FD" stop-opacity="0.84"/></linearGradient>
+                  <linearGradient id="auroraEdge" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.76"/><stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.32"/><stop offset="100%" stop-color="#E8F2FA" stop-opacity="0.68"/></linearGradient>
                 </defs>
-                <rect width="1024" height="1024" rx="220" fill="#F8FAFD"/>
-                <g clip-path="url(#nOuterClip)">
-                  <polygon points="0,634 240,449 525,512 455,0 0,0" fill="url(#nTL)"/>
-                  <polygon points="455,0 1024,0 1024,439 780,379 525,512" fill="url(#nTR)"/>
-                  <polygon points="1024,439 1024,1024 595,1024 525,512 780,379" fill="url(#nBR)"/>
-                  <polygon points="595,1024 0,1024 0,634 240,449 525,512" fill="url(#nBL)"/>
-                  <rect x="162" y="162" width="700" height="700" rx="108" fill="#F8FAFD"/>
-                  <polygon points="50,659 200,529 200,476 50,606" fill="#F8FAFD"/>
-                  <polygon points="825,390 975,428 975,474 825,436" fill="#F8FAFD"/>
+                <rect width="1024" height="1024" rx="228" fill="url(#norniaBg)"/>
+                <rect width="1024" height="1024" rx="228" fill="url(#norniaGlow)"/>
+                <rect x="10" y="10" width="1004" height="1004" rx="218" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="10"/>
+                <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M 164 574 C 282 460, 392 488, 512 528 C 632 568, 742 560, 860 442" stroke="url(#auroraBack)" stroke-width="94"/>
+                  <path d="M 164 520 C 276 332, 396 326, 512 508 C 628 690, 748 692, 860 510" stroke="url(#auroraFront)" stroke-width="104"/>
+                  <path d="M 188 508 C 288 352, 392 348, 508 504 C 624 662, 736 664, 838 518" stroke="url(#auroraEdge)" stroke-width="26"/>
                 </g>
-                <rect x="248" y="350" width="58" height="324" rx="29" fill="url(#nB1)"/>
-                <rect x="330" y="266" width="58" height="492" rx="29" fill="url(#nB2)"/>
-                <path d="M 454 714 L 454 310 L 712 714 L 712 310" fill="none" stroke="url(#nNG)" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
             </div>
             <div>

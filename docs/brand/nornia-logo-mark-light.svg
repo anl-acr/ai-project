@@ -1,0 +1,25 @@
+<svg viewBox="80 250 864 524" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="abL" x1="0%" y1="60%" x2="100%" y2="30%">
+      <stop offset="0%" stop-color="#9FB4C7" stop-opacity="0.56"/>
+      <stop offset="50%" stop-color="#6F88A1" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#4D6680" stop-opacity="0.72"/>
+    </linearGradient>
+    <linearGradient id="afL" x1="0%" y1="20%" x2="100%" y2="80%">
+      <stop offset="0%" stop-color="#536C85" stop-opacity="0.88"/>
+      <stop offset="38%" stop-color="#87A0B8" stop-opacity="0.78"/>
+      <stop offset="72%" stop-color="#48617A" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#6C869E" stop-opacity="0.84"/>
+    </linearGradient>
+    <linearGradient id="aeL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EBF2F7" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#D7E4EF" stop-opacity="0.55"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 164 574 C 282 460, 392 488, 512 528 C 632 568, 742 560, 860 442" stroke="url(#abL)" stroke-width="94"/>
+    <path d="M 164 520 C 276 332, 396 326, 512 508 C 628 690, 748 692, 860 510" stroke="url(#afL)" stroke-width="104"/>
+    <path d="M 188 508 C 288 352, 392 348, 508 504 C 624 662, 736 664, 838 518" stroke="url(#aeL)" stroke-width="24"/>
+  </g>
+</svg>

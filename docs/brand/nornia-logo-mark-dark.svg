@@ -1,0 +1,28 @@
+<svg viewBox="80 250 864 524" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="abD" x1="0%" y1="60%" x2="100%" y2="30%">
+      <stop offset="0%" stop-color="#8BA3BA" stop-opacity="0.44"/>
+      <stop offset="50%" stop-color="#D7E6F3" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#9BB4CA" stop-opacity="0.50"/>
+    </linearGradient>
+    <linearGradient id="afD" x1="0%" y1="20%" x2="100%" y2="80%">
+      <stop offset="0%" stop-color="#E3EFF9" stop-opacity="0.80"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="72%" stop-color="#C8DBEC" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#EFF6FC" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="aeD" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#E2EFF9" stop-opacity="0.64"/>
+    </linearGradient>
+    <filter id="darkGlow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <feDropShadow dx="0" dy="0" stdDeviation="16" flood-color="#9BB1C4" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+  <g filter="url(#darkGlow)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 164 574 C 282 460, 392 488, 512 528 C 632 568, 742 560, 860 442" stroke="url(#abD)" stroke-width="94"/>
+    <path d="M 164 520 C 276 332, 396 326, 512 508 C 628 690, 748 692, 860 510" stroke="url(#afD)" stroke-width="104"/>
+    <path d="M 188 508 C 288 352, 392 348, 508 504 C 624 662, 736 664, 838 518" stroke="url(#aeD)" stroke-width="26"/>
+  </g>
+</svg>

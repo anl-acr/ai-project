@@ -168,3 +168,15 @@
   - Always mask all real phone numbers dynamically on every frame in `0506***0102` / `0850***7390` format (via DOM TreeWalker + `MutationObserver`).
   - Include Nornia branded Intro & Outro gradient glass cards, animated emerald pointer cursor with click ripple halo, top step pill (`Adım X/Y`), and frosted dark cinema bottom subtitle bar.
   - Shared config stored in [training_video_config.json](file:///Users/anilacar/ai-project/scripts/portals/training_video_config.json).
+
+## Official Nornia Brand Logo Rule (Aurora Voice Ribbon — Concept B)
+- The official brand logo of Nornia across ALL applications, portals, tunnel hub, desktop/mobile apps, HTML emails, and generated PDF documents/brochures is the **Aurora Voice Ribbon** (Nordic Fjord Slate `#445D76` / `#5D7791` / `#2D4257` + translucent frosted-white silk voice waves).
+- **NEVER** use the deprecated 4-color rainbow square-frame logo (`nOuterClip` / `rOuterClip` / `rClip`) anywhere.
+- **Master Vector & Raster Brand Assets** are maintained in `docs/brand/`:
+  - `docs/brand/nornia-logo-icon.svg` & `docs/brand/nornia-logo-icon-1024.png` — Official app icon / favicon / squircle badge
+  - `docs/brand/nornia-logo-mark-light.svg` — Transparent-background fjord-blue Aurora mark for light PDFs & headers
+  - `docs/brand/nornia-logo-mark-dark.svg` — Transparent-background frost-white Aurora mark for dark headers
+  - `docs/brand/nornia-logo-mark-mono.svg` — Single-color monochrome black (`#141920`) mark for print, stamps, and invoices
+  - `docs/brand/nornia-logo-horizontal-light.svg` / `.png` — Full horizontal `NORNIA` lockup for light PDF covers & document headers
+  - `docs/brand/nornia-logo-horizontal-dark.svg` / `.png` — Full horizontal `NORNIA` lockup for dark PDF covers & slides
+- Whenever generating ANY new PDF document, technical proposal, brochure, or report for Nornia, always embed the official Concept B logo from `docs/brand/` (or `frontend/public/favicon.svg` / `apple-touch-icon.png`).

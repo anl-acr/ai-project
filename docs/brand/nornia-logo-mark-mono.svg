@@ -1,0 +1,12 @@
+<svg viewBox="80 250 864 524" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <mask id="monoKnock" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect x="0" y="0" width="1024" height="1024" fill="#FFFFFF"/>
+      <path d="M 164 520 C 276 332, 396 326, 512 508 C 628 690, 748 692, 860 510" fill="none" stroke="#000000" stroke-width="138" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 164 574 C 282 460, 392 488, 512 528 C 632 568, 742 560, 860 442" stroke="#141920" stroke-width="90" mask="url(#monoKnock)"/>
+    <path d="M 164 520 C 276 332, 396 326, 512 508 C 628 690, 748 692, 860 510" stroke="#141920" stroke-width="102"/>
+  </g>
+</svg>
