@@ -293,6 +293,53 @@ def normalize_inbound_rule_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         "holiday_route": _normalize_time_route(raw_tc.get("holiday_route"), DEFAULT_HOLIDAY_TTS),
     }
 
+    raw_mcp = out.get("missed_call_policy") if isinstance(out.get("missed_call_policy"), dict) else {}
+    ah_mode = str(raw_mcp.get("after_hours_mode") or "all").strip().lower()
+    if ah_mode not in ("all", "dtmf_confirm"):
+        ah_mode = "all"
+    ah_dtmf_digit = str(raw_mcp.get("after_hours_dtmf_digit") or "1").strip()[:1]
+    if ah_dtmf_digit not in "0123456789*#":
+        ah_dtmf_digit = "1"
+    try:
+        ah_dtmf_timeout = max(2, min(15, int(raw_mcp.get("after_hours_dtmf_timeout_sec") or 5)))
+    except Exception:
+        ah_dtmf_timeout = 5
+    try:
+        ivr_min_sec = max(
+            0,
+            min(
+                120,
+                int(
+                    raw_mcp.get("ivr_abandon_min_seconds")
+                    if raw_mcp.get("ivr_abandon_min_seconds") is not None
+                    else 5
+                ),
+            ),
+        )
+    except Exception:
+        ivr_min_sec = 5
+
+    out["missed_call_policy"] = {
+        "after_hours_enabled": bool(raw_mcp.get("after_hours_enabled", False)),
+        "after_hours_queue_id": str(raw_mcp.get("after_hours_queue_id") or "").strip(),
+        "after_hours_mode": ah_mode,
+        "after_hours_dtmf_digit": ah_dtmf_digit,
+        "after_hours_dtmf_timeout_sec": ah_dtmf_timeout,
+        "after_hours_dtmf_prompt_tts": str(
+            raw_mcp.get("after_hours_dtmf_prompt_tts")
+            if raw_mcp.get("after_hours_dtmf_prompt_tts") is not None
+            else "Mesai saatimizde sizi geri aramamızı isterseniz lütfen 1'e basın."
+        ).strip(),
+        "after_hours_dtmf_confirm_tts": str(
+            raw_mcp.get("after_hours_dtmf_confirm_tts")
+            if raw_mcp.get("after_hours_dtmf_confirm_tts") is not None
+            else "Geri arama talebiniz alındı. Mesai saatimizde sizi arayacağız. İyi günler dileriz."
+        ).strip(),
+        "ivr_abandon_enabled": bool(raw_mcp.get("ivr_abandon_enabled", False)),
+        "ivr_abandon_queue_id": str(raw_mcp.get("ivr_abandon_queue_id") or "").strip(),
+        "ivr_abandon_min_seconds": ivr_min_sec,
+    }
+
     return out
 
 

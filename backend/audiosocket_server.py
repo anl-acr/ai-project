@@ -3862,6 +3862,16 @@ def evaluate_call_flow_action(did: str) -> dict:
         return {"action": "ai", "agent": active_agent, "agent_id": active_agent.get("id") if active_agent else None}
 
     # 1.5 Evaluate Inbound Rule Time Condition (Mesai / Öğle Arası / Resmi Tatil)
+    _rule_mcp = matched_rule.get("missed_call_policy") if isinstance(matched_rule.get("missed_call_policy"), dict) else {}
+    _rule_nm = str(matched_rule.get("name") or "").strip()
+
+    def _attach_rule_policy(res_obj: dict) -> dict:
+        if isinstance(res_obj, dict):
+            res_obj["missed_call_policy"] = _rule_mcp
+            if _rule_nm and not res_obj.get("matched_rule_name"):
+                res_obj["matched_rule_name"] = _rule_nm
+        return res_obj
+
     tc_cfg = matched_rule.get("time_condition")
     if isinstance(tc_cfg, dict) and tc_cfg.get("enabled"):
         rule_tid = str(matched_rule.get("tenant_id") or "tenant-default")
@@ -3871,33 +3881,37 @@ def evaluate_call_flow_action(did: str) -> dict:
                 f"[Inbound TimeCondition] Rule '{matched_rule.get('name')}' DID={did} -> "
                 f"state={tc_eval.get('state')} ({tc_eval.get('reason')})"
             )
-            return _build_inbound_time_condition_action(
-                tc_eval, matched_rule, settings, active_users=active_users
+            return _attach_rule_policy(
+                _build_inbound_time_condition_action(
+                    tc_eval, matched_rule, settings, active_users=active_users
+                )
             )
 
     # 2. Extension-matched DID routing
     if matched_mode == "extension" and matched_extension_res:
         if matched_extension_res.get("extension"):
-            return {
+            return _attach_rule_policy({
                 "action": "transfer",
                 "target": str(matched_extension_res["extension"]),
                 "context": "webrtc_agents",
                 "is_queue": False,
                 "extension_matched": True,
-            }
+            })
         if matched_extension_res.get("use_fallback"):
-            return _resolve_inbound_destination_action(
-                matched_extension_res.get("fallback_destination_type") or "hangup",
-                matched_extension_res.get("fallback_destination_id") or "",
-                settings,
-                matched_rule=None,
-                active_users=active_users,
+            return _attach_rule_policy(
+                _resolve_inbound_destination_action(
+                    matched_extension_res.get("fallback_destination_type") or "hangup",
+                    matched_extension_res.get("fallback_destination_id") or "",
+                    settings,
+                    matched_rule=None,
+                    active_users=active_users,
+                )
             )
-        return {
+        return _attach_rule_policy({
             "action": "hangup",
             "unmapped_did": True,
             "reason": f"Gelen DID ({did}) için eşleşen aktif dahili bulunamadı",
-        }
+        })
 
     dest_type = str(matched_rule.get("destination_type") or "").strip().lower()
     dest_id = str(matched_rule.get("destination_id") or "").strip()
@@ -3908,14 +3922,16 @@ def evaluate_call_flow_action(did: str) -> dict:
         and bool(matched_rule.get("allowed_users"))
     )
     if not dest_type or dest_type in ("none", "unassigned") or (dest_type != "hangup" and not dest_id and not has_legacy_user_dest):
-        return {
+        return _attach_rule_policy({
             "action": "hangup",
             "unmapped_did": True,
             "reason": f"Gelen arama kuralı ({matched_rule.get('name') or did}) için hedef seçilmemiş",
-        }
+        })
 
-    return _resolve_inbound_destination_action(
-        dest_type, dest_id, settings, matched_rule=matched_rule, active_users=active_users
+    return _attach_rule_policy(
+        _resolve_inbound_destination_action(
+            dest_type, dest_id, settings, matched_rule=matched_rule, active_users=active_users
+        )
     )
 
 def get_ai_agent_for_did(did: str) -> dict:
@@ -5049,6 +5065,148 @@ async def handle_audiosocket_connection(
             call_eval = {"action": "ai", "agent_id": None, "greeting": None}
 
         route_action = call_eval.get("action")
+        _missed_call_policy = call_eval.get("missed_call_policy") if isinstance(call_eval.get("missed_call_policy"), dict) else {}
+        _matched_rule_name = str(call_eval.get("matched_rule_name") or "").strip()
+        _as_enter_mono = asyncio.get_event_loop().time()
+
+        async def _stream_pcm_monitored(
+            pcm_chunks: list,
+            wait_after_sec: float = 0.0,
+            target_digit: str = "",
+            allow_barge_in: bool = False,
+        ) -> dict:
+            """
+            Streams one or more 8kHz PCM buffers over AudioSocket while monitoring caller hangup (0x00)
+            and optional DTMF confirmation (both AudioSocket 0x03 and AMI DTMF waiter).
+            Returns {"hungup": bool, "pressed_digit": str, "matched_digit": bool, "elapsed_sec": int}.
+            """
+            from backend.services.ami_manager import register_dtmf_waiter, unregister_dtmf_waiter
+
+            loop_m = asyncio.get_event_loop()
+            t0_m = loop_m.time()
+            ev_q = asyncio.Queue()
+            ami_dtmf_q = register_dtmf_waiter(call_id) if target_digit else None
+            closed_box = {"closed": False}
+
+            async def _pump_reader_m():
+                try:
+                    while not closed_box["closed"]:
+                        hdr_m = await reader.readexactly(3)
+                        mt_m = hdr_m[0]
+                        pl_m = int.from_bytes(hdr_m[1:3], byteorder="big")
+                        if mt_m == 0x00:
+                            closed_box["closed"] = True
+                            ev_q.put_nowait("__HANGUP__")
+                            break
+                        pay_m = await reader.readexactly(pl_m) if pl_m > 0 else b""
+                        if mt_m == 0x03 and pay_m:
+                            d_ch = pay_m.decode("ascii", errors="ignore").strip()
+                            if d_ch:
+                                ev_q.put_nowait(d_ch[0])
+                except (asyncio.IncompleteReadError, ConnectionResetError, BrokenPipeError):
+                    closed_box["closed"] = True
+                    ev_q.put_nowait("__HANGUP__")
+                except asyncio.CancelledError:
+                    pass
+                except Exception:
+                    closed_box["closed"] = True
+                    ev_q.put_nowait("__HANGUP__")
+
+            async def _pump_ami_m():
+                if ami_dtmf_q is None:
+                    return
+                try:
+                    while not closed_box["closed"]:
+                        da = await ami_dtmf_q.get()
+                        if da:
+                            ev_q.put_nowait(str(da)[0])
+                except asyncio.CancelledError:
+                    pass
+
+            rt_m = asyncio.create_task(_pump_reader_m())
+            at_m = asyncio.create_task(_pump_ami_m()) if ami_dtmf_q is not None else None
+            pressed_d = ""
+            silence_320 = b"\x00" * 320
+            try:
+                all_pcm = b"".join(p for p in (pcm_chunks or []) if p)
+                audio_frames = (len(all_pcm) // 320) if all_pcm else 0
+                wait_frames = max(0, int(round(max(0.0, float(wait_after_sec)) / 0.02)))
+                tot_frames = audio_frames + wait_frames
+                for fi in range(tot_frames):
+                    if closed_box["closed"]:
+                        break
+                    while not ev_q.empty():
+                        tok = ev_q.get_nowait()
+                        if tok == "__HANGUP__":
+                            closed_box["closed"] = True
+                            break
+                        if target_digit:
+                            if not pressed_d:
+                                pressed_d = tok
+                            if tok == target_digit and (allow_barge_in or fi >= audio_frames):
+                                pressed_d = tok
+                                return {
+                                    "hungup": False,
+                                    "pressed_digit": pressed_d,
+                                    "matched_digit": True,
+                                    "elapsed_sec": max(0, int(round(loop_m.time() - t0_m))),
+                                }
+                    if closed_box["closed"]:
+                        break
+                    if fi < audio_frames:
+                        frm = all_pcm[fi * 320 : (fi + 1) * 320]
+                        if len(frm) < 320:
+                            frm = frm + (b"\x00" * (320 - len(frm)))
+                    else:
+                        frm = silence_320
+                    try:
+                        writer.write(b"\x10\x01\x40" + frm)
+                        await writer.drain()
+                    except Exception:
+                        closed_box["closed"] = True
+                        break
+                    tgt_t = t0_m + ((fi + 1) * 0.02)
+                    slp = tgt_t - loop_m.time()
+                    if slp > 0:
+                        try:
+                            tok = await asyncio.wait_for(ev_q.get(), timeout=slp)
+                            if tok == "__HANGUP__":
+                                closed_box["closed"] = True
+                                break
+                            if target_digit:
+                                if not pressed_d:
+                                    pressed_d = tok
+                                if tok == target_digit and (allow_barge_in or fi >= audio_frames):
+                                    pressed_d = tok
+                                    return {
+                                        "hungup": False,
+                                        "pressed_digit": pressed_d,
+                                        "matched_digit": True,
+                                        "elapsed_sec": max(0, int(round(loop_m.time() - t0_m))),
+                                    }
+                        except asyncio.TimeoutError:
+                            pass
+                while not ev_q.empty():
+                    tok = ev_q.get_nowait()
+                    if tok == "__HANGUP__":
+                        closed_box["closed"] = True
+                        break
+                    if target_digit and tok == target_digit:
+                        pressed_d = tok
+                return {
+                    "hungup": bool(closed_box["closed"]),
+                    "pressed_digit": pressed_d,
+                    "matched_digit": bool(target_digit and pressed_d == target_digit),
+                    "elapsed_sec": max(0, int(round(loop_m.time() - t0_m))),
+                }
+            finally:
+                closed_box["closed"] = True
+                rt_m.cancel()
+                if at_m is not None:
+                    at_m.cancel()
+                if ami_dtmf_q is not None:
+                    unregister_dtmf_waiter(call_id)
+
         if call_eval.get("trace_steps"):
             try:
                 from backend.services.callflow_trace import apply_evaluated_trace_steps, persist_callflow_trace
@@ -5075,7 +5233,18 @@ async def handle_audiosocket_connection(
             route_action = call_eval.get("action")
             if route_action == "already_hungup":
                 try:
-                    wf_nm_ab = str((wf_obj or {}).get("name") or "IVR Menüsü").strip()
+                    wf_nm_ab = str((wf_obj or {}).get("name") or "IVR Menüsü").strip().replace(":", " ")
+                    elapsed_ivr_sec = max(0, int(round(asyncio.get_event_loop().time() - _as_enter_mono)))
+                    ivr_cb_en = bool(_missed_call_policy.get("ivr_abandon_enabled", False))
+                    ivr_min_s = int(_missed_call_policy.get("ivr_abandon_min_seconds", 5) or 0)
+                    ivr_tgt_q = str(_missed_call_policy.get("ivr_abandon_queue_id") or "").strip() or "all"
+                    if ivr_cb_en:
+                        if elapsed_ivr_sec >= ivr_min_s:
+                            ivr_hsrc = f"ivr:abandoned:{wf_nm_ab}:cb:{ivr_tgt_q}:{elapsed_ivr_sec}"
+                        else:
+                            ivr_hsrc = f"ivr:abandoned:{wf_nm_ab}:short:{elapsed_ivr_sec}"
+                    else:
+                        ivr_hsrc = f"ivr:abandoned:{wf_nm_ab}"
                     async with AsyncSessionLocal() as _ivr_ab_db:
                         _db_c_ab = await _ivr_ab_db.get(Call, call_id)
                         if _db_c_ab:
@@ -5083,9 +5252,10 @@ async def handle_audiosocket_connection(
                             _db_c_ab.agent_name = f"IVR ({wf_nm_ab})"
                             _db_c_ab.talk_duration = 0
                             _db_c_ab.answered_at = None
-                            _db_c_ab.hangup_source = f"ivr:abandoned:{wf_nm_ab}"
+                            _db_c_ab.hangup_source = ivr_hsrc
                             _db_c_ab.ended_by = "customer"
                             await _ivr_ab_db.commit()
+                    print(f"[IVR Abandoned] Call {call_id} ({wf_nm_ab}) elapsed={elapsed_ivr_sec}s -> hsrc={ivr_hsrc}")
                 except Exception as _ivr_ab_err:
                     print(f"[IVR Abandoned DB Update Warning] Call {call_id}: {_ivr_ab_err}")
                 try:
@@ -5102,17 +5272,82 @@ async def handle_audiosocket_connection(
         elif call_eval.get("pre_announcements"):
             st_pre = load_settings()
             fv_pre = call_eval.get("flow_vars") or _create_default_flow_vars(call_id=call_id, did=did)
+            pre_pcm_list = []
             for pa_node in (call_eval.get("pre_announcements") or []):
                 pcm_pa = await asyncio.to_thread(_load_menu_prompt_pcm_8k, pa_node, st_pre, fv_pre)
                 if pcm_pa:
-                    total_pa_frames = len(pcm_pa) // 320
-                    for f_i in range(total_pa_frames):
-                        try:
-                            writer.write(b"\x10\x01\x40" + pcm_pa[f_i * 320 : (f_i + 1) * 320])
-                            await writer.drain()
-                            await asyncio.sleep(0.02)
-                        except Exception:
-                            break
+                    pre_pcm_list.append(pcm_pa)
+
+            is_tc_hangup_route = bool(call_eval.get("time_condition_applied")) and route_action == "hangup"
+            ah_policy_en = bool(_missed_call_policy.get("after_hours_enabled", False))
+            ah_mode_pol = str(_missed_call_policy.get("after_hours_mode") or "all").strip().lower()
+            ah_dtmf_dig = str(_missed_call_policy.get("after_hours_dtmf_digit") or "1").strip()[:1] or "1"
+
+            if is_tc_hangup_route and ah_policy_en and ah_mode_pol == "dtmf_confirm":
+                # Stream off-hours announcement + optional DTMF callback prompt and listen for confirmation digit
+                prompt_tts = str(_missed_call_policy.get("after_hours_dtmf_prompt_tts") or "").strip()
+                if prompt_tts:
+                    p_node = {"type": "tts", "value": prompt_tts, "extra_fields": {"announcement_type": "tts"}}
+                    pcm_prompt = await asyncio.to_thread(_load_menu_prompt_pcm_8k, p_node, st_pre, fv_pre)
+                    if pcm_prompt:
+                        pre_pcm_list.append(pcm_prompt)
+                wait_s = max(2, min(15, int(_missed_call_policy.get("after_hours_dtmf_timeout_sec") or 5)))
+                tc_mon = await _stream_pcm_monitored(
+                    pre_pcm_list,
+                    wait_after_sec=float(wait_s),
+                    target_digit=ah_dtmf_dig,
+                    allow_barge_in=True,
+                )
+                call_eval["_tc_dtmf_confirmed"] = bool(tc_mon.get("matched_digit"))
+                call_eval["_tc_caller_hungup"] = bool(tc_mon.get("hungup"))
+                if tc_mon.get("matched_digit") and not tc_mon.get("hungup"):
+                    confirm_tts = str(_missed_call_policy.get("after_hours_dtmf_confirm_tts") or "").strip()
+                    if confirm_tts:
+                        c_node = {"type": "tts", "value": confirm_tts, "extra_fields": {"announcement_type": "tts"}}
+                        pcm_conf = await asyncio.to_thread(_load_menu_prompt_pcm_8k, c_node, st_pre, fv_pre)
+                        if pcm_conf:
+                            await _stream_pcm_monitored([pcm_conf], wait_after_sec=0.1)
+            elif pre_pcm_list:
+                pa_mon = await _stream_pcm_monitored(pre_pcm_list, wait_after_sec=0.0)
+                if pa_mon.get("hungup") and not call_eval.get("time_condition_applied"):
+                    # Caller hung up during a standalone pre-announcement before reaching destination!
+                    try:
+                        src_nm = (_matched_rule_name or "Ön Anons").replace(":", " ")
+                        elapsed_pa_sec = max(int(pa_mon.get("elapsed_sec") or 0), int(round(asyncio.get_event_loop().time() - _as_enter_mono)))
+                        ivr_cb_en = bool(_missed_call_policy.get("ivr_abandon_enabled", False))
+                        ivr_min_s = int(_missed_call_policy.get("ivr_abandon_min_seconds", 5) or 0)
+                        ivr_tgt_q = str(_missed_call_policy.get("ivr_abandon_queue_id") or "").strip() or "all"
+                        if ivr_cb_en:
+                            if elapsed_pa_sec >= ivr_min_s:
+                                pa_hsrc = f"ivr:abandoned:{src_nm}:cb:{ivr_tgt_q}:{elapsed_pa_sec}"
+                            else:
+                                pa_hsrc = f"ivr:abandoned:{src_nm}:short:{elapsed_pa_sec}"
+                        else:
+                            pa_hsrc = f"ivr:abandoned:{src_nm}"
+                        async with AsyncSessionLocal() as _pa_ab_db:
+                            _db_c_pa = await _pa_ab_db.get(Call, call_id)
+                            if _db_c_pa:
+                                _db_c_pa.status = "ivr_abandoned"
+                                _db_c_pa.agent_name = f"Anons ({src_nm})"
+                                _db_c_pa.talk_duration = 0
+                                _db_c_pa.answered_at = None
+                                _db_c_pa.hangup_source = pa_hsrc
+                                _db_c_pa.ended_by = "customer"
+                                await _pa_ab_db.commit()
+                        print(f"[Pre-Announcement Abandoned] Call {call_id} ({src_nm}) elapsed={elapsed_pa_sec}s -> hsrc={pa_hsrc}")
+                    except Exception as _pa_ab_err:
+                        print(f"[Pre-Announcement Abandoned DB Warning] Call {call_id}: {_pa_ab_err}")
+                    try:
+                        from backend.services.ami_manager import stop_call_mixmonitor
+                        await stop_call_mixmonitor(call_id, delete_files=True)
+                    except Exception:
+                        pass
+                    try:
+                        writer.close()
+                        await writer.wait_closed()
+                    except Exception:
+                        pass
+                    return
 
         print(f"[Call Flow Route] DID: {did} -> Action: {route_action}, Target/Agent: {call_eval.get('target') or call_eval.get('agent_id')}")
 
@@ -5209,17 +5444,60 @@ async def handle_audiosocket_connection(
             if call_eval.get("time_condition_applied"):
                 tc_st = str(call_eval.get("time_condition_state") or "after_hours")
                 tc_rsn = str(call_eval.get("reason") or "Mesai Dışı")
+                ah_cb_en = bool(_missed_call_policy.get("after_hours_enabled", False))
+                ah_cb_mode = str(_missed_call_policy.get("after_hours_mode") or "all").strip().lower()
+                ah_cb_q = str(_missed_call_policy.get("after_hours_queue_id") or "").strip() or "all"
+                ah_dtmf_ok = bool(call_eval.get("_tc_dtmf_confirmed", False))
+
+                # Edge case: Time Condition action was "hangup" (no pre_announcements) + dtmf_confirm mode
+                if ah_cb_en and ah_cb_mode == "dtmf_confirm" and "_tc_dtmf_confirmed" not in call_eval:
+                    st_tc = load_settings()
+                    fv_tc = call_eval.get("flow_vars") or _create_default_flow_vars(call_id=call_id, did=did)
+                    prompt_tts = str(_missed_call_policy.get("after_hours_dtmf_prompt_tts") or "").strip()
+                    ah_dtmf_dig = str(_missed_call_policy.get("after_hours_dtmf_digit") or "1").strip()[:1] or "1"
+                    wait_s = max(2, min(15, int(_missed_call_policy.get("after_hours_dtmf_timeout_sec") or 5)))
+                    pcm_p = []
+                    if prompt_tts:
+                        p_nd = {"type": "tts", "value": prompt_tts, "extra_fields": {"announcement_type": "tts"}}
+                        b_p = await asyncio.to_thread(_load_menu_prompt_pcm_8k, p_nd, st_tc, fv_tc)
+                        if b_p:
+                            pcm_p.append(b_p)
+                    tc_m2 = await _stream_pcm_monitored(pcm_p, wait_after_sec=float(wait_s), target_digit=ah_dtmf_dig, allow_barge_in=True)
+                    ah_dtmf_ok = bool(tc_m2.get("matched_digit"))
+                    if ah_dtmf_ok and not tc_m2.get("hungup"):
+                        c_tts = str(_missed_call_policy.get("after_hours_dtmf_confirm_tts") or "").strip()
+                        if c_tts:
+                            c_nd = {"type": "tts", "value": c_tts, "extra_fields": {"announcement_type": "tts"}}
+                            b_c = await asyncio.to_thread(_load_menu_prompt_pcm_8k, c_nd, st_tc, fv_tc)
+                            if b_c:
+                                await _stream_pcm_monitored([b_c], wait_after_sec=0.1)
+
+                should_add_to_missed_pool = ah_cb_en and (ah_cb_mode == "all" or ah_dtmf_ok)
+                if should_add_to_missed_pool:
+                    tc_hsrc = f"time_condition:{tc_st}:cb:{ah_cb_q}:dtmf" if ah_dtmf_ok else f"time_condition:{tc_st}:cb:{ah_cb_q}"
+                else:
+                    tc_hsrc = f"time_condition:{tc_st}"
+
                 try:
                     from backend.main import add_system_log
-                    add_system_log("TIME_CONDITION", "INFO", f"Gelen Kural Zaman Koşulu ({tc_st}): DID={did} — {tc_rsn}")
+                    add_system_log(
+                        "TIME_CONDITION",
+                        "INFO",
+                        f"Gelen Kural Zaman Koşulu ({tc_st}): DID={did} — {tc_rsn}"
+                        + (f" [Kayıp Çağrı Havuzu: {ah_cb_q}{' • DTMF Onaylı' if ah_dtmf_ok else ''}]" if should_add_to_missed_pool else ""),
+                    )
                 except Exception:
                     pass
                 try:
                     async with AsyncSessionLocal() as session:
                         db_call = await session.get(Call, call_id)
                         if db_call:
-                            db_call.ended_by = "system"
-                            db_call.hangup_source = f"time_condition:{tc_st}"
+                            db_call.ended_by = "customer" if call_eval.get("_tc_caller_hungup") else "system"
+                            db_call.hangup_source = tc_hsrc
+                            if should_add_to_missed_pool:
+                                db_call.status = "missed"
+                                db_call.talk_duration = 0
+                                db_call.answered_at = None
                             await session.commit()
                 except Exception as tc_db_err:
                     print(f"[TimeCondition DB Update Warning]: {tc_db_err}")

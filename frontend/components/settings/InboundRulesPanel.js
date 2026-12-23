@@ -23,7 +23,8 @@ import {
   Coffee,
   Calendar,
   Play,
-  AlertTriangle
+  AlertTriangle,
+  PhoneMissed
 } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ExcelImportModal from "../common/ExcelImportModal";
@@ -123,6 +124,19 @@ const DEFAULT_TIME_CONDITION = {
   after_hours_route: createDefaultTimeRoute("Şu an mesai saatleri dışındayız. Lütfen mesai saatlerimiz içinde tekrar arayınız."),
   holiday_behavior: "same_as_after_hours", // "same_as_after_hours" | "separate"
   holiday_route: createDefaultTimeRoute("Resmi tatil nedeniyle şu an hizmet veremiyoruz. İlk iş gününde tekrar arayabilirsiniz.")
+};
+
+const DEFAULT_MISSED_CALL_POLICY = {
+  after_hours_enabled: false,
+  after_hours_queue_id: "",
+  after_hours_mode: "all", // "all" | "dtmf_confirm"
+  after_hours_dtmf_digit: "1",
+  after_hours_dtmf_timeout_sec: 5,
+  after_hours_dtmf_prompt_tts: "Mesai saatimizde sizi geri aramamızı isterseniz lütfen 1'e basın.",
+  after_hours_dtmf_confirm_tts: "Geri arama talebiniz alındı. Mesai saatimizde sizi arayacağız. İyi günler dileriz.",
+  ivr_abandon_enabled: false,
+  ivr_abandon_queue_id: "",
+  ivr_abandon_min_seconds: 5
 };
 
 const DualListBox = ({
@@ -733,7 +747,8 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
       lunch_route: { ...DEFAULT_TIME_CONDITION.lunch_route },
       after_hours_route: { ...DEFAULT_TIME_CONDITION.after_hours_route },
       holiday_route: { ...DEFAULT_TIME_CONDITION.holiday_route }
-    }
+    },
+    missed_call_policy: { ...DEFAULT_MISSED_CALL_POLICY }
   });
 
   const [formData, setFormData] = useState(buildEmptyForm);
@@ -880,6 +895,10 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
           lunch_route: { ...DEFAULT_TIME_CONDITION.lunch_route, ...(tcRaw.lunch_route || {}) },
           after_hours_route: { ...DEFAULT_TIME_CONDITION.after_hours_route, ...(tcRaw.after_hours_route || {}) },
           holiday_route: { ...DEFAULT_TIME_CONDITION.holiday_route, ...(tcRaw.holiday_route || {}) }
+        },
+        missed_call_policy: {
+          ...DEFAULT_MISSED_CALL_POLICY,
+          ...(rule.missed_call_policy || {})
         }
       });
     } else {
@@ -910,6 +929,13 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
     setFormData(prev => ({
       ...prev,
       time_condition: { ...prev.time_condition, ...fields }
+    }));
+  };
+
+  const patchMissedCallPolicy = (fields) => {
+    setFormData(prev => ({
+      ...prev,
+      missed_call_policy: { ...(prev.missed_call_policy || DEFAULT_MISSED_CALL_POLICY), ...fields }
     }));
   };
 
@@ -1503,6 +1529,20 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                               <span className="inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-500/20">
                                 <PhoneOutgoing size={10} /> Çıkış DID Eşitli
                               </span>
+                            )}
+                            {(rule.missed_call_policy?.after_hours_enabled || rule.missed_call_policy?.ivr_abandon_enabled) && (
+                              <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                                {rule.missed_call_policy?.after_hours_enabled && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-200/70 dark:border-violet-500/20">
+                                    <PhoneMissed size={10} /> Mesai Dışı Kayıp{rule.missed_call_policy?.after_hours_mode === "dtmf_confirm" ? ` (${rule.missed_call_policy?.after_hours_dtmf_digit || "1"}'e Bas)` : ""}
+                                  </span>
+                                )}
+                                {rule.missed_call_policy?.ivr_abandon_enabled && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/20">
+                                    <PhoneMissed size={10} /> IVR Terk ≥{rule.missed_call_policy?.ivr_abandon_min_seconds ?? 5}sn
+                                  </span>
+                                )}
+                              </div>
                             )}
                           </div>
                         </td>
@@ -2581,6 +2621,232 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Kayıp Çağrı & Geri Dönüş Havuzu Politikası (Mesai Dışı + Anons/IVR Terk) */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 overflow-hidden">
+                <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80 flex items-center gap-2.5">
+                  <div className={`w-8 h-8 rounded-xl ${lightBg} ${text} flex items-center justify-center shrink-0`}>
+                    <PhoneMissed size={16} />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-800 dark:text-white">
+                      Kayıp Çağrı &amp; Geri Dönüş Havuzu (Web Telefon)
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Mesai dışında veya anons/IVR sırasında kapatan müşterileri temsilcilerin Kayıp Çağrı sekmesine otomatik aktarın.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-4 space-y-4">
+                  {/* 1. Mesai Dışı / Tatil Kayıp Çağrı Aktarımı */}
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h5 className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                          Mesai Dışı / Tatil Arayanlarını Kayıp Çağrı Listesine Ekle
+                        </h5>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Zaman koşulunda anons dinleyip kapanan çağrılar sabah temsilcilerin ekranında <span className="font-bold">MESAİ DIŞI</span> rozetiyle görünür.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => patchMissedCallPolicy({ after_hours_enabled: !formData.missed_call_policy?.after_hours_enabled })}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer shrink-0 ${
+                          formData.missed_call_policy?.after_hours_enabled ? bg : "bg-slate-300 dark:bg-slate-700"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                            formData.missed_call_policy?.after_hours_enabled ? "translate-x-6" : "translate-x-1"
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {formData.missed_call_policy?.after_hours_enabled && (
+                      <div className="space-y-3 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+                              Hedef Kuyruk Havuzu
+                            </label>
+                            <select
+                              value={formData.missed_call_policy?.after_hours_queue_id || ""}
+                              onChange={(e) => patchMissedCallPolicy({ after_hours_queue_id: e.target.value })}
+                              className={`w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                            >
+                              <option value="">Tüm Kuyruklar (Genel Havuz)</option>
+                              {queues.map((q) => (
+                                <option key={q.id || q.extension} value={q.extension || q.id}>
+                                  {q.name} ({q.extension})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+                              Listeye Ekleme Modu
+                            </label>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => patchMissedCallPolicy({ after_hours_mode: "all" })}
+                                className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                                  (formData.missed_call_policy?.after_hours_mode || "all") === "all"
+                                    ? `${lightBg} ${text} ${borderLight}`
+                                    : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                                }`}
+                              >
+                                Otomatik (Herkes)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => patchMissedCallPolicy({ after_hours_mode: "dtmf_confirm" })}
+                                className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                                  formData.missed_call_policy?.after_hours_mode === "dtmf_confirm"
+                                    ? `${lightBg} ${text} ${borderLight}`
+                                    : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                                }`}
+                              >
+                                Tuşlama Onaylı (1&apos;e Bas)
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        {formData.missed_call_policy?.after_hours_mode === "dtmf_confirm" && (
+                          <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-3">
+                            <div className="grid grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                                  Onay Tuşu (DTMF)
+                                </label>
+                                <select
+                                  value={formData.missed_call_policy?.after_hours_dtmf_digit || "1"}
+                                  onChange={(e) => patchMissedCallPolicy({ after_hours_dtmf_digit: e.target.value })}
+                                  className={`w-full text-xs px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                                >
+                                  {["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "*", "#"].map((d) => (
+                                    <option key={d} value={d}>{d} Tuşu</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                                  Tuşlama Bekleme Süresi (sn)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={2}
+                                  max={15}
+                                  value={formData.missed_call_policy?.after_hours_dtmf_timeout_sec ?? 5}
+                                  onChange={(e) => patchMissedCallPolicy({ after_hours_dtmf_timeout_sec: Math.max(2, Math.min(15, parseInt(e.target.value, 10) || 5)) })}
+                                  className={`w-full text-xs px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                                Yönlendirme Anonsu (Mesai Dışı Anonsu Sonrası — Boş Bırakılırsa Sadece Ana Anons Çalar)
+                              </label>
+                              <input
+                                type="text"
+                                value={formData.missed_call_policy?.after_hours_dtmf_prompt_tts ?? ""}
+                                onChange={(e) => patchMissedCallPolicy({ after_hours_dtmf_prompt_tts: e.target.value })}
+                                placeholder="Mesai saatimizde sizi geri aramamızı isterseniz lütfen 1'e basın."
+                                className={`w-full text-xs px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                                Onay Teşekkür Anonsu (Tuşa Basıldığında Okunur)
+                              </label>
+                              <input
+                                type="text"
+                                value={formData.missed_call_policy?.after_hours_dtmf_confirm_tts ?? ""}
+                                onChange={(e) => patchMissedCallPolicy({ after_hours_dtmf_confirm_tts: e.target.value })}
+                                placeholder="Geri arama talebiniz alındı. Mesai saatimizde sizi arayacağız."
+                                className={`w-full text-xs px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2. Mesai İçi Anons / IVR Terk Kayıp Çağrı Aktarımı */}
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h5 className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                          Anons / IVR Sırasında Kapatanları Kayıp Çağrı Listesine Ekle
+                        </h5>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Mesai içinde karşılama anonsu veya IVR menüsü dinlerken tuşlama yapmadan kapatan müşterileri geri kazanın.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => patchMissedCallPolicy({ ivr_abandon_enabled: !formData.missed_call_policy?.ivr_abandon_enabled })}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer shrink-0 ${
+                          formData.missed_call_policy?.ivr_abandon_enabled ? bg : "bg-slate-300 dark:bg-slate-700"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                            formData.missed_call_policy?.ivr_abandon_enabled ? "translate-x-6" : "translate-x-1"
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {formData.missed_call_policy?.ivr_abandon_enabled && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+                            Hedef Kuyruk Havuzu
+                          </label>
+                          <select
+                            value={formData.missed_call_policy?.ivr_abandon_queue_id || ""}
+                            onChange={(e) => patchMissedCallPolicy({ ivr_abandon_queue_id: e.target.value })}
+                            className={`w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                          >
+                            <option value="">Tüm Kuyruklar (Genel Havuz)</option>
+                            {queues.map((q) => (
+                              <option key={q.id || q.extension} value={q.extension || q.id}>
+                                {q.name} ({q.extension})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+                            Minimum Dinleme Süresi — Kısa Terk Eşiği (sn)
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              min={0}
+                              max={120}
+                              value={formData.missed_call_policy?.ivr_abandon_min_seconds ?? 5}
+                              onChange={(e) => patchMissedCallPolicy({ ivr_abandon_min_seconds: Math.max(0, Math.min(120, parseInt(e.target.value, 10) || 0)) })}
+                              className={`w-24 text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white font-bold`}
+                            />
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                              Bu süreden kısa sürede kapatan yanlış/kısa aramalar filtrelenir (0 = tümünü al).
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
 
             </div>

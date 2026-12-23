@@ -38932,7 +38932,11 @@ async def end_call_endpoint(
                         db_call.hangup_source = str(hangupsource)
                     else:
                         db_call.hangup_source = f"voicemail:{callee_s or '1000'}"
-            elif hangup_src_val.startswith("after_hours_missed:") or hangup_src_val.startswith("after_hours_ai_missed:"):
+            elif (
+                hangup_src_val.startswith("after_hours_missed:")
+                or hangup_src_val.startswith("after_hours_ai_missed:")
+                or (hangup_src_val.startswith("time_condition:") and ":cb:" in hangup_src_val)
+            ):
                 resolved_status = "missed"
             elif hangup_src_val.startswith("conference:") or (hangupsource and str(hangupsource).lower().startswith("conference:")):
                 resolved_status = "completed"
@@ -39035,6 +39039,10 @@ async def end_call_endpoint(
                 resolved_status = db_call.status if db_call.status in ("blocked", "rejected_limit") else "failed"
             elif db_call.status == "ivr_abandoned" or hangup_src_val.startswith("ivr:abandoned"):
                 resolved_status = "ivr_abandoned"
+                db_call.talk_duration = 0
+                db_call.answered_at = None
+            elif hangup_src_val.startswith("time_condition:") and ":cb:" in hangup_src_val:
+                resolved_status = "missed"
                 db_call.talk_duration = 0
                 db_call.answered_at = None
             elif db_call.status == "voicemail" or hangup_src_val.startswith("voicemail"):
@@ -55716,8 +55724,103 @@ async def get_agent_missed_queue_calls(
 
         is_q_call = bool(hsrc.startswith("queue:") or (callee_str in queue_lookup))
         is_ah_missed = bool(hsrc.startswith("after_hours_missed:") or hsrc.startswith("after_hours_ai_missed:"))
+        is_tc_cb_missed = bool(hsrc.startswith("time_condition:") and ":cb:" in hsrc)
+        is_ivr_cb_missed = bool(hsrc.startswith("ivr:abandoned:") and ":cb:" in hsrc)
 
-        if is_q_call and not is_ah_missed:
+        if is_tc_cb_missed or is_ivr_cb_missed:
+            p_key = norm_phone(caller_str)
+            if not p_key:
+                continue
+
+            if is_tc_cb_missed:
+                # Format: time_condition:<state>:cb:<target_q>[:dtmf]
+                _tc_parts = hsrc.split(":")
+                _tc_state = _tc_parts[1].strip() if len(_tc_parts) > 1 else "after_hours"
+                _cb_idx = _tc_parts.index("cb") if "cb" in _tc_parts else -1
+                _tgt_q = _tc_parts[_cb_idx + 1].strip() if (_cb_idx >= 0 and len(_tc_parts) > _cb_idx + 1) else "all"
+                _dtmf_ok = hsrc.endswith(":dtmf")
+                _state_lbl_map = {
+                    "after_hours": "Mesai Dışı",
+                    "holiday": "Resmi Tatil",
+                    "lunch": "Öğle Arası",
+                }
+                _base_lbl = _state_lbl_map.get(_tc_state, "Mesai Dışı")
+                _m_cat = "after_hours"
+                _m_code = "after_hours_dtmf" if _dtmf_ok else f"after_hours_{_tc_state}"
+                _m_lbl = f"{_base_lbl} • Geri Arama Talebi" if _dtmf_ok else _base_lbl
+                _listen_sec = 0
+                _src_detail = _base_lbl
+            else:
+                # Format: ivr:abandoned:<wf_name>:cb:<target_q>:<elapsed_sec>
+                _pre_cb, _post_cb = hsrc.split(":cb:", 1)
+                _wf_name = _pre_cb[len("ivr:abandoned:"):].strip() or "IVR / Anons"
+                _post_parts = _post_cb.split(":")
+                _tgt_q = _post_parts[0].strip() if _post_parts and _post_parts[0].strip() else "all"
+                try:
+                    _listen_sec = int(_post_parts[1]) if len(_post_parts) > 1 else 0
+                except Exception:
+                    _listen_sec = 0
+                _dtmf_ok = False
+                _m_cat = "ivr_abandoned"
+                _m_code = "ivr_abandoned"
+                _m_lbl = "Anons / IVR Terk"
+                _src_detail = _wf_name
+
+            _is_all_q = (_tgt_q.lower() in ("", "all", "*"))
+            if _is_all_q:
+                q_info = {"id": "all", "extension": "all", "name": "Genel Havuz (Tüm Kuyruklar)"}
+            else:
+                q_info = queue_lookup.get(_tgt_q) or {"id": _tgt_q, "extension": _tgt_q, "name": f"Kuyruk ({_tgt_q})"}
+                if (
+                    _tgt_q not in my_queue_keys
+                    and q_info.get("extension") not in my_queue_keys
+                    and q_info.get("id") not in my_queue_keys
+                ):
+                    continue
+
+            if queue_id and queue_id not in ("all", "undefined", "null"):
+                if not _is_all_q and str(queue_id) not in (str(_tgt_q), str(q_info.get("extension")), str(q_info.get("id"))):
+                    continue
+
+            if p_key in missed_map:
+                missed_map[p_key]["id"] = str(c.id)
+                missed_map[p_key]["call_id"] = str(c.id)
+                missed_map[p_key]["caller_number"] = caller_str
+                missed_map[p_key]["queue_id"] = q_info.get("id") or _tgt_q
+                missed_map[p_key]["queue_ext"] = q_info.get("extension") or _tgt_q
+                missed_map[p_key]["queue_name"] = q_info.get("name") or "Genel Havuz"
+                missed_map[p_key]["last_missed_time"] = c.start_time
+                missed_map[p_key]["missed_count"] += 1
+                missed_map[p_key]["missed_category"] = _m_cat
+                missed_map[p_key]["missed_reason_code"] = _m_code
+                missed_map[p_key]["missed_reason_label"] = _m_lbl
+                missed_map[p_key]["dtmf_confirmed"] = bool(_dtmf_ok or missed_map[p_key].get("dtmf_confirmed"))
+                missed_map[p_key]["listen_duration_sec"] = _listen_sec
+                missed_map[p_key]["source_detail"] = _src_detail
+            else:
+                missed_map[p_key] = {
+                    "id": str(c.id),
+                    "call_id": str(c.id),
+                    "caller_number": caller_str,
+                    "phone_key": p_key,
+                    "queue_id": q_info.get("id") or _tgt_q,
+                    "queue_ext": q_info.get("extension") or _tgt_q,
+                    "queue_name": q_info.get("name") or "Genel Havuz",
+                    "first_missed_time": c.start_time,
+                    "last_missed_time": c.start_time,
+                    "missed_count": 1,
+                    "callback_count": 0,
+                    "last_callback_time": None,
+                    "last_callback_agent": None,
+                    "last_callback_status": None,
+                    "missed_category": _m_cat,
+                    "missed_reason_code": _m_code,
+                    "missed_reason_label": _m_lbl,
+                    "dtmf_confirmed": bool(_dtmf_ok),
+                    "listen_duration_sec": _listen_sec,
+                    "source_detail": _src_detail,
+                }
+        elif is_q_call and not is_ah_missed:
             q_raw = (
                 hsrc.split(":")[1].strip()
                 if (hsrc.startswith("queue:") and ":" in hsrc)
@@ -55764,6 +55867,11 @@ async def get_agent_missed_queue_calls(
                     missed_map[p_key]["queue_name"] = q_info.get("name") or f"Kuyruk ({q_raw})"
                     missed_map[p_key]["last_missed_time"] = c.start_time
                     missed_map[p_key]["missed_count"] += 1
+                    missed_map[p_key]["missed_category"] = "queue"
+                    missed_map[p_key]["missed_reason_code"] = "queue_abandoned"
+                    missed_map[p_key]["missed_reason_label"] = "Kuyruk Kayıp"
+                    missed_map[p_key]["listen_duration_sec"] = 0
+                    missed_map[p_key]["source_detail"] = q_info.get("name") or f"Kuyruk ({q_raw})"
                 else:
                     missed_map[p_key] = {
                         "id": str(c.id),
@@ -55779,7 +55887,13 @@ async def get_agent_missed_queue_calls(
                         "callback_count": 0,
                         "last_callback_time": None,
                         "last_callback_agent": None,
-                        "last_callback_status": None
+                        "last_callback_status": None,
+                        "missed_category": "queue",
+                        "missed_reason_code": "queue_abandoned",
+                        "missed_reason_label": "Kuyruk Kayıp",
+                        "dtmf_confirmed": False,
+                        "listen_duration_sec": 0,
+                        "source_detail": q_info.get("name") or f"Kuyruk ({q_raw})",
                     }
         else:
             # Direct Inbound or Outbound Call
@@ -55787,10 +55901,14 @@ async def get_agent_missed_queue_calls(
             p_callee = norm_phone(callee_str)
 
             # 1) Did the customer call directly later and get answered?
+            # Never count un-enrolled time_condition or ivr_abandoned rows as "direct answered"
             if p_caller and p_caller in missed_map:
                 is_direct_answered = bool(
                     st in ("completed", "answered", "transferred")
                     and not hsrc.startswith("webrtc:unanswered")
+                    and not hsrc.startswith("time_condition:")
+                    and not hsrc.startswith("ivr:abandoned")
+                    and not is_ah_missed
                     and calc_dur > 0
                 )
                 if is_direct_answered:
@@ -55873,7 +55991,13 @@ async def get_agent_missed_queue_calls(
             "callback_count": item["callback_count"],
             "last_callback_time": (cb_dt.isoformat() + "Z") if cb_dt else None,
             "last_callback_agent": item["last_callback_agent"],
-            "last_callback_status": item["last_callback_status"]
+            "last_callback_status": item["last_callback_status"],
+            "missed_category": item.get("missed_category") or "queue",
+            "missed_reason_code": item.get("missed_reason_code") or "queue_abandoned",
+            "missed_reason_label": item.get("missed_reason_label") or "Kuyruk Kayıp",
+            "dtmf_confirmed": bool(item.get("dtmf_confirmed", False)),
+            "listen_duration_sec": int(item.get("listen_duration_sec") or 0),
+            "source_detail": item.get("source_detail") or "",
         })
 
     return formatted_out

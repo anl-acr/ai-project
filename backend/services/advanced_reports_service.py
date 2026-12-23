@@ -2046,12 +2046,19 @@ async def report_dialer_and_callback(
         caller_s = str(c.caller_number or "").strip()
         callee_s = str(c.callee_number or "").strip()
         hsrc_s = str(c.hangup_source or "").strip()
+        st_s = str(c.status or "").strip().lower()
         caller_l10 = _last10(caller_s)
         callee_l10 = _last10(callee_s)
 
-        is_ext_inbound = len(caller_l10) >= 10 and len(re.sub(r"\D", "", callee_s)) < 10 or callee_s in ("s",) or len(caller_l10) >= 10 and not caller_s.isdigit()
+        is_tc_call = hsrc_s.startswith("time_condition:") or hsrc_s.startswith("after_hours_missed:") or hsrc_s.startswith("after_hours_ai_missed:")
+        is_ivr_ab = st_s == "ivr_abandoned" or hsrc_s.startswith("ivr:abandoned")
+
         if len(caller_l10) >= 10 and (len(caller_s) >= 7):
-            if not _is_answered_call(c):
+            if (not _is_answered_call(c)) or is_tc_call or is_ivr_ab:
+                # Exclude short IVR abandons explicitly marked :short:
+                if is_ivr_ab and ":short:" in hsrc_s:
+                    short_abandoned_excluded += 1
+                    continue
                 # Exclude queue short abandons when queue's Short Abandon policy excludes callback
                 q_ext_match = callee_s if callee_s in q_short_cb_thr_map else (
                     hsrc_s.split(":")[1].strip() if hsrc_s.startswith("queue:") and ":" in hsrc_s else ""
@@ -2059,12 +2066,35 @@ async def report_dialer_and_callback(
                 if q_ext_match in q_short_cb_thr_map and _call_wait_sec(c) < q_short_cb_thr_map[q_ext_match]:
                     short_abandoned_excluded += 1
                     continue
+
+                if is_tc_call:
+                    _m_cat = "after_hours"
+                    if ":holiday" in hsrc_s:
+                        _m_lbl = "Resmi Tatil"
+                    elif ":lunch" in hsrc_s:
+                        _m_lbl = "Öğle Arası"
+                    else:
+                        _m_lbl = "Mesai Dışı"
+                    if hsrc_s.endswith(":dtmf"):
+                        _m_lbl = f"{_m_lbl} (1'e Bastı)"
+                elif is_ivr_ab:
+                    _m_cat = "ivr_abandoned"
+                    _m_lbl = "Anons / IVR Terk"
+                elif hsrc_s.startswith("queue:"):
+                    _m_cat = "queue"
+                    _m_lbl = "Kuyruk Kayıp"
+                else:
+                    _m_cat = "direct"
+                    _m_lbl = "Direkt Cevapsız"
+
                 if caller_l10 not in missed_by_num:
                     missed_by_num[caller_l10] = {
                         "customer_number": caller_s,
                         "missed_at": c.start_time,
                         "missed_count": 1,
                         "queue_or_target": callee_s,
+                        "missed_category": _m_cat,
+                        "missed_reason_label": _m_lbl,
                         "recovered": False,
                         "recovered_at": None,
                         "recovered_by": None,
@@ -2073,6 +2103,8 @@ async def report_dialer_and_callback(
                 else:
                     if not missed_by_num[caller_l10]["recovered"]:
                         missed_by_num[caller_l10]["missed_count"] += 1
+                        missed_by_num[caller_l10]["missed_category"] = _m_cat
+                        missed_by_num[caller_l10]["missed_reason_label"] = _m_lbl
             else:
                 if caller_l10 in missed_by_num and not missed_by_num[caller_l10]["recovered"]:
                     m_inf = missed_by_num[caller_l10]
@@ -2107,6 +2139,8 @@ async def report_dialer_and_callback(
                 "missed_at": _to_tr_iso(minf["missed_at"]),
                 "missed_count": minf["missed_count"],
                 "target": minf["queue_or_target"],
+                "missed_category": minf.get("missed_category") or "queue",
+                "missed_reason_label": minf.get("missed_reason_label") or "Kuyruk Kayıp",
                 "recovered": minf["recovered"],
                 "recovered_at": _to_tr_iso(minf["recovered_at"]) if minf["recovered_at"] else "-",
                 "recovered_by": minf["recovered_by"] or "-",
@@ -2116,6 +2150,10 @@ async def report_dialer_and_callback(
 
     tot_missed_unique = len(missed_by_num)
     tot_recovered = sum(1 for v in missed_by_num.values() if v["recovered"])
+    ah_missed_unique = sum(1 for v in missed_by_num.values() if v.get("missed_category") == "after_hours")
+    ah_recovered = sum(1 for v in missed_by_num.values() if v.get("missed_category") == "after_hours" and v["recovered"])
+    ivr_missed_unique = sum(1 for v in missed_by_num.values() if v.get("missed_category") == "ivr_abandoned")
+    ivr_recovered = sum(1 for v in missed_by_num.values() if v.get("missed_category") == "ivr_abandoned" and v["recovered"])
 
     lead_details.sort(key=lambda x: (x["last_call"] != "-", x["last_call"]), reverse=True)
     pure_failed = max(0, tot_failed - tot_no_answer - tot_busy - tot_voicemail - tot_dnc)
@@ -2187,6 +2225,10 @@ async def report_dialer_and_callback(
             "unrecovered_customers": max(0, tot_missed_unique - tot_recovered),
             "recovery_rate_pct": round((tot_recovered / max(1, tot_missed_unique)) * 100.0, 1) if tot_missed_unique > 0 else 0.0,
             "avg_callback_minutes": round(sum(callback_delays_min) / len(callback_delays_min), 1) if callback_delays_min else 0.0,
+            "after_hours_missed": ah_missed_unique,
+            "after_hours_recovered": ah_recovered,
+            "ivr_abandoned_missed": ivr_missed_unique,
+            "ivr_abandoned_recovered": ivr_recovered,
         },
         "campaigns": campaign_rows,
         "all_campaigns": [{"id": str(c.get("id") or ""), "name": str(c.get("name") or "Kampanya")} for c in campaigns_raw],

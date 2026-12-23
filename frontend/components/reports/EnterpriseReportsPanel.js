@@ -480,6 +480,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
 
   const [dialerCampaignFilter, setDialerCampaignFilter] = useState("all");
   const [dialerStatusFilter, setDialerStatusFilter] = useState("all");
+  const [callbackCategoryFilter, setCallbackCategoryFilter] = useState("all");
   const [dialerAudioTarget, setDialerAudioTarget] = useState(null);
 
   useEffect(() => {
@@ -2439,7 +2440,17 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                 <KpiCard label="Kampanya Penetrasyonu" value={`%${summary.penetration_pct || 0}`} sub={`${summary.dialed_leads || 0} / ${summary.total_leads || 0} kişi arandı`} icon={PhoneOutgoing} theme={{ lightBg, lightText }} />
                 <KpiCard label="Kampanya İsabet (Hit)" value={`%${summary.hit_rate_pct || 0}`} sub={`${summary.connected_leads || 0} başarılı temas`} icon={CheckCircle2} theme={{ lightBg, lightText }} />
                 <KpiCard label="Ort. Kampanya Süresi" value={formatDuration(summary.avg_talk_sec || 0)} sub={`AMD: ${summary.voicemail_leads || 0} • DNC: ${summary.dnc_leads || 0}`} icon={Activity} theme={{ lightBg, lightText }} />
-                <KpiCard label="Kaçan Tekil Müşteri" value={summary.missed_customers || 0} sub={summary.short_abandoned_excluded > 0 ? `${summary.short_abandoned_excluded} kısa terk hariç tutuldu` : "Dış hattan cevapsız kalan"} icon={PhoneMissed} theme={{ lightBg, lightText }} />
+                <KpiCard
+                  label="Kaçan Tekil Müşteri"
+                  value={summary.missed_customers || 0}
+                  sub={
+                    (summary.after_hours_missed > 0 || summary.ivr_abandoned_missed > 0)
+                      ? `Mesai Dışı: ${summary.after_hours_missed || 0} • IVR Terk: ${summary.ivr_abandoned_missed || 0}`
+                      : (summary.short_abandoned_excluded > 0 ? `${summary.short_abandoned_excluded} kısa terk hariç tutuldu` : "Dış hattan cevapsız kalan")
+                  }
+                  icon={PhoneMissed}
+                  theme={{ lightBg, lightText }}
+                />
                 <KpiCard label="Geri Kazanım (Callback)" value={`%${summary.recovery_rate_pct || 0}`} sub={`${summary.recovered_customers || 0} geri kazanıldı / ${summary.unrecovered_customers || 0} bekliyor`} icon={ArrowUpRight} theme={{ lightBg, lightText }} />
                 <KpiCard label="Ort. Geri Dönüş Süresi" value={`${summary.avg_callback_minutes || 0} dk`} sub="Cevapsızdan ilk temasa" icon={Clock} theme={{ lightBg, lightText }} />
               </div>
@@ -2456,6 +2467,22 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                     Numara Bazlı Arama Dökümü ({filteredLeadDetails.length})
                   </SubTabButton>
                 </div>
+
+                {activeSubView === "primary" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={callbackCategoryFilter}
+                      onChange={(e) => setCallbackCategoryFilter(e.target.value)}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200"
+                    >
+                      <option value="all">Tüm Kaynaklar</option>
+                      <option value="queue">Kuyruk Kayıp</option>
+                      <option value="after_hours">Mesai Dışı / Tatil</option>
+                      <option value="ivr_abandoned">Anons / IVR Terk</option>
+                      <option value="direct">Direkt Cevapsız</option>
+                    </select>
+                  </div>
+                )}
 
                 {(activeSubView === "campaigns" || activeSubView === "leads") && (
                   <div className="flex flex-wrap items-center gap-2">
@@ -2560,11 +2587,31 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
               ) : (
                 <DataTable
                   ariaLabel="Cevapsız Çağrı Geri Kazanım Tablosu"
-                  headers={["Müşteri Numarası", "İlk Cevapsız Zamanı", "Kaçırma Adedi", "Hedef Hat/Kuyruk", "Durum", "Geri Dönüş Zamanı", "İlgilenen", "Gecikme (Dk)"]}
-                  rows={(data?.callbacks || []).filter((r) => matchSearch(r, ["customer_number", "target", "recovered_by"]))}
-                  renderRow={(r, idx) => (
+                  headers={["Müşteri Numarası", "Kaynak", "İlk Cevapsız Zamanı", "Kaçırma Adedi", "Hedef Hat/Kuyruk", "Durum", "Geri Dönüş Zamanı", "İlgilenen", "Gecikme (Dk)"]}
+                  rows={(data?.callbacks || []).filter((r) => {
+                    if (callbackCategoryFilter !== "all" && (r.missed_category || "queue") !== callbackCategoryFilter) {
+                      return false;
+                    }
+                    return matchSearch(r, ["customer_number", "target", "recovered_by", "missed_reason_label"]);
+                  })}
+                  renderRow={(r, idx) => {
+                    const mCat = r.missed_category || "queue";
+                    const srcBadgeCls =
+                      mCat === "after_hours"
+                        ? "bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300"
+                        : mCat === "ivr_abandoned"
+                        ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                        : mCat === "queue"
+                        ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                        : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
+                    return (
                     <tr key={`${r.customer_number}-${idx}`} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="px-4 py-3 font-bold text-slate-800 dark:text-white">{r.customer_number}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${srcBadgeCls}`}>
+                          {r.missed_reason_label || "Kuyruk Kayıp"}
+                        </span>
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap">{r.missed_at}</td>
                       <td className="px-4 py-3 text-center font-semibold">{r.missed_count}</td>
                       <td className="px-4 py-3">{r.target}</td>
@@ -2583,7 +2630,8 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                       <td className="px-4 py-3">{r.recovered_by}</td>
                       <td className="px-4 py-3 font-semibold">{r.delay_minutes !== null ? `${r.delay_minutes} dk` : "-"}</td>
                     </tr>
-                  )}
+                    );
+                  }}
                 />
               )}
               {dialerAudioTarget && (

@@ -40,6 +40,7 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
   const [loading, setLoading] = useState(true);
   const [searchInput, setSearchInput] = useState("");
   const [selectedQueue, setSelectedQueue] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all"); // "all" | "queue" | "after_hours" | "ivr_abandoned"
   const prevCallStatusRef = useRef("Idle");
 
   // Callback Create Modal State
@@ -293,6 +294,7 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
     const map = new Map();
     missedCalls.forEach((item) => {
       const qKey = String(item.queue_ext || item.queue_id || "2000");
+      if (qKey === "all") return;
       const qName = String(item.queue_name || `Kuyruk (${qKey})`);
       if (!map.has(qKey)) {
         map.set(qKey, { id: qKey, name: qName, ext: item.queue_ext || qKey });
@@ -315,24 +317,87 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
     });
   }, [missedCalls, contacts, directory, claimsMap]);
 
+  const categoryCounts = useMemo(() => {
+    const counts = { all: enrichedList.length, queue: 0, after_hours: 0, ivr_abandoned: 0 };
+    enrichedList.forEach((item) => {
+      const cat = item.missed_category || "queue";
+      if (cat === "after_hours") counts.after_hours += 1;
+      else if (cat === "ivr_abandoned") counts.ivr_abandoned += 1;
+      else counts.queue += 1;
+    });
+    return counts;
+  }, [enrichedList]);
+
   const filteredList = useMemo(() => {
     const q = searchInput.trim().toLocaleLowerCase("tr-TR");
     const qDigits = q.replace(/\D/g, "");
     return enrichedList.filter((item) => {
+      const itemCat = item.missed_category || "queue";
+      if (categoryFilter !== "all" && itemCat !== categoryFilter) {
+        return false;
+      }
       if (selectedQueue !== "all") {
         const qKey = String(item.queue_ext || item.queue_id || "");
-        if (qKey !== selectedQueue) return false;
+        if (qKey !== selectedQueue && qKey !== "all") return false;
       }
       if (!q) return true;
       const numLower = String(item.caller_number || "").toLocaleLowerCase("tr-TR");
       const numDigits = String(item.caller_number || "").replace(/\D/g, "");
       const nameLower = String(item.displayName || "").toLocaleLowerCase("tr-TR");
       const queueLower = String(item.queue_name || "").toLocaleLowerCase("tr-TR");
-      if (nameLower.includes(q) || numLower.includes(q) || queueLower.includes(q)) return true;
+      const reasonLower = String(item.missed_reason_label || "").toLocaleLowerCase("tr-TR");
+      const detailLower = String(item.source_detail || "").toLocaleLowerCase("tr-TR");
+      if (
+        nameLower.includes(q) ||
+        numLower.includes(q) ||
+        queueLower.includes(q) ||
+        reasonLower.includes(q) ||
+        detailLower.includes(q)
+      ) {
+        return true;
+      }
       if (qDigits && numDigits.includes(qDigits)) return true;
       return false;
     });
-  }, [enrichedList, searchInput, selectedQueue]);
+  }, [enrichedList, searchInput, selectedQueue, categoryFilter]);
+
+  const renderSourceBadge = (item) => {
+    const cat = item.missed_category || "queue";
+    if (cat === "after_hours") {
+      return (
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60">
+            {item.missed_reason_label || "Mesai Dışı"}
+          </span>
+          {item.dtmf_confirmed && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+              1&apos;e Bastı
+            </span>
+          )}
+        </div>
+      );
+    }
+    if (cat === "ivr_abandoned") {
+      return (
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+            Anons / IVR Terk
+            {Number(item.listen_duration_sec || 0) > 0 ? ` • ${item.listen_duration_sec} sn` : ""}
+          </span>
+          {item.source_detail && (
+            <span className="text-[10px] font-semibold text-slate-400 truncate max-w-[140px]" title={item.source_detail}>
+              {item.source_detail}
+            </span>
+          )}
+        </div>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
+        Kuyruk Kayıp
+      </span>
+    );
+  };
 
   const filteredCallbacks = useMemo(() => {
     const q = searchInput.trim().toLocaleLowerCase("tr-TR");
@@ -525,6 +590,40 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
         {/* SUB-VIEW 1: MISSED CALLS */}
         {subView === "missed" && (
           <>
+            {/* Kaynak Kategori Filtreleri (Tümü | Kuyruk | Mesai Dışı | Anons/IVR Terk) */}
+            {(categoryCounts.after_hours > 0 || categoryCounts.ivr_abandoned > 0 || categoryFilter !== "all") && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { key: "all", label: "Tümü", count: categoryCounts.all },
+                  { key: "queue", label: "Kuyruk Kayıp", count: categoryCounts.queue },
+                  { key: "after_hours", label: "Mesai Dışı", count: categoryCounts.after_hours },
+                  { key: "ivr_abandoned", label: "Anons / IVR Terk", count: categoryCounts.ivr_abandoned },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setCategoryFilter(tab.key)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-1.5 ${
+                      categoryFilter === tab.key
+                        ? `${bg} text-white ${border} shadow-sm`
+                        : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded-md text-[10px] font-extrabold ${
+                        categoryFilter === tab.key
+                          ? "bg-white/20 text-white"
+                          : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             {loading ? (
               <div className={`bg-white dark:bg-slate-900 border ${borderLight} rounded-2xl shadow-sm p-12 text-center`}>
                 <PhoneMissed size={32} className="mx-auto text-slate-400 mb-4 animate-bounce" />
@@ -587,6 +686,8 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
                             <span>{item.queue_name || "Kuyruk"}</span>
                           </span>
                         </div>
+
+                        <div>{renderSourceBadge(item)}</div>
 
                         <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800/70">
                           <span className="inline-flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-300">
@@ -661,7 +762,7 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
                     <thead>
                       <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         <th className="p-4 font-bold">Arayan Numara / Kişi</th>
-                        <th className="p-4 font-bold">Kuyruk</th>
+                        <th className="p-4 font-bold">Kuyruk / Kaynak</th>
                         <th className="p-4 font-bold">Son Kayıp Saati</th>
                         <th className="p-4 font-bold">Deneme</th>
                         <th className="p-4 font-bold text-right">İşlem</th>
@@ -708,12 +809,15 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
                             </td>
 
                             <td className="p-4">
-                              <span
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${lightBg} ${text} ${borderLight}`}
-                              >
-                                <Users size={12} />
-                                <span>{item.queue_name || "Temsilci Kuyruğu"}</span>
-                              </span>
+                              <div className="flex flex-col gap-1.5 items-start">
+                                <span
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${lightBg} ${text} ${borderLight}`}
+                                >
+                                  <Users size={12} />
+                                  <span>{item.queue_name || "Temsilci Kuyruğu"}</span>
+                                </span>
+                                {renderSourceBadge(item)}
+                              </div>
                             </td>
 
                             <td className="p-4">
