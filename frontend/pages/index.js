@@ -4690,8 +4690,8 @@ export default function Home() {
         <title>{activeTenantName ? `${activeTenantName} - Nornia` : "Nornia"}</title>
         <meta name="description" content="Nornia — Akıllı İletişim Platformu" />
         <meta name="color-scheme" content="light dark" />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <link rel="alternate icon" href="/favicon.ico" sizes="32x32" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+        <link rel="alternate icon" href="/favicon.ico?v=2" sizes="32x32" />
       </Head>
 
       {/* Live Emergency Call Alert Banner (112 / Acil Numara Anlık Alarmı) */}
@@ -4795,7 +4795,7 @@ export default function Home() {
             <div
               className="h-9 w-9 shrink-0 rounded-xl flex items-center justify-center overflow-hidden shadow-md group-hover:scale-105 transition-transform"
             >
-              <img src="/favicon.svg" alt="Nornia Logo" className="h-9 w-9 object-contain" />
+              <img src="/favicon.svg?v=2" alt="Nornia Logo" className="h-9 w-9 object-contain" />
             </div>
             <div
               className={`overflow-hidden transition-all duration-300 whitespace-nowrap ${
@@ -6563,7 +6563,7 @@ export default function Home() {
                 className="flex items-center gap-2.5 pr-2 cursor-pointer group"
               >
                 <div className="h-8 w-8 shrink-0 rounded-xl flex items-center justify-center overflow-hidden shadow-sm group-hover:scale-105 transition-transform">
-                  <img src={isDesktopMode ? "/runa-logo.png" : "/favicon.svg"} alt="Logo" className="h-8 w-8 object-contain" />
+                  <img src={isDesktopMode ? "/runa-logo.png?v=2" : "/favicon.svg?v=2"} alt="Logo" className="h-8 w-8 object-contain" />
                 </div>
                 <div>
                   <div className="font-extrabold text-sm tracking-tight text-slate-900 dark:text-white leading-none flex items-center gap-1.5">
@@ -6601,7 +6601,7 @@ export default function Home() {
                 className="flex items-center gap-2.5 pr-2 cursor-pointer group"
               >
                 <div className="h-8 w-8 shrink-0 rounded-xl flex items-center justify-center overflow-hidden shadow-sm group-hover:scale-105 transition-transform">
-                  <img src="/favicon.svg" alt="Logo" className="h-8 w-8 object-contain" />
+                  <img src="/favicon.svg?v=2" alt="Logo" className="h-8 w-8 object-contain" />
                 </div>
                 <div>
                   <div

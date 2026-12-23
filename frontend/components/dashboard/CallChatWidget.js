@@ -402,7 +402,7 @@ export default function CallChatWidget({
     }
     const existingIconEl = document.querySelector("link[rel*='icon']");
     if (existingIconEl && originalFaviconRef.current === null) {
-      originalFaviconRef.current = existingIconEl.getAttribute("href") || "/favicon.svg";
+      originalFaviconRef.current = existingIconEl.getAttribute("href") || "/favicon.svg?v=2";
     }
 
     const setFaviconHref = (href) => {

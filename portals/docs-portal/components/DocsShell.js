@@ -162,7 +162,7 @@ export default function DocsShell({ activeChapter = null, children }) {
           </button>
           <Link href="/" className="flex items-center gap-2.5 text-left group">
             <div className="h-9 w-9 shrink-0 rounded-xl flex items-center justify-center overflow-hidden shadow-md group-hover:scale-105 transition-transform">
-              <img src="/favicon.svg" alt="Nornia Logo" className="h-9 w-9 object-contain" />
+              <img src="/favicon.svg?v=2" alt="Nornia Logo" className="h-9 w-9 object-contain" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -521,7 +521,7 @@ export default function DocsShell({ activeChapter = null, children }) {
           {/* Footer */}
           <footer className="mt-12 pt-6 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-2">
-              <img src="/favicon.svg" alt="Nornia" className="h-4 w-4 object-contain" />
+              <img src="/favicon.svg?v=2" alt="Nornia" className="h-4 w-4 object-contain" />
               <span>
                 © {new Date().getFullYear()} {MANUAL_META.product}
               </span>

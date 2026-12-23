@@ -213,9 +213,9 @@ export default function ApiPortalPage() {
           content="Nornia Kurumsal REST API v1 ve entegrasyon rehberi: Tıkla-Ara, canlı çağrı kontrolü, CDR, Webhook, CTI ve gömülü CRM, Omnichannel, AI ve MCP entegrasyonu."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <link rel="alternate icon" href="/favicon.ico" sizes="32x32" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+        <link rel="alternate icon" href="/favicon.ico?v=2" sizes="32x32" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
       </Head>
 
       {/* TOP HEADER */}
@@ -235,7 +235,7 @@ export default function ApiPortalPage() {
             className="flex items-center gap-2.5 text-left cursor-pointer group"
           >
             <div className="h-9 w-9 shrink-0 rounded-xl flex items-center justify-center overflow-hidden shadow-md group-hover:scale-105 transition-transform">
-              <img src="/favicon.svg" alt="Nornia Logo" className="h-9 w-9 object-contain" />
+              <img src="/favicon.svg?v=2" alt="Nornia Logo" className="h-9 w-9 object-contain" />
             </div>
             <div>
               <div className="flex items-center gap-2">

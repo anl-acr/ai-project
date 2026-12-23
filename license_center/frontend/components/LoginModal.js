@@ -261,7 +261,7 @@ export default function LoginModal({ onLoginSuccess, idleLogoutMessage = "" }) {
         {/* Header Branding */}
         <div className="text-center space-y-2.5">
           <div className="mx-auto w-16 h-16 rounded-2xl bg-slate-900 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center shadow-xl shadow-indigo-500/15 p-2.5">
-            <img src="/favicon.svg" alt="Nornia Logo" className="w-full h-full object-contain" />
+            <img src="/favicon.svg?v=2" alt="Nornia Logo" className="w-full h-full object-contain" />
           </div>
           <div>
             <h2 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">

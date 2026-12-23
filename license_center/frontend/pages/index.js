@@ -1513,7 +1513,7 @@ export default function MasterDashboard() {
     <div className="min-h-screen bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100 transition-colors duration-200 flex flex-col font-sans">
       <Head>
         <title>Nornia Cloud Center — Merkezi Lisans &amp; Tünel Sunucusu</title>
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
       </Head>
 
       {/* Top Navbar */}
@@ -1521,7 +1521,7 @@ export default function MasterDashboard() {
         {/* Left: Brand */}
         <div className="flex-1 flex items-center gap-3.5 min-w-0">
           <div className="w-10 h-10 shrink-0 rounded-2xl bg-slate-900 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center p-1.5 shadow-md shadow-indigo-500/10">
-            <img src="/favicon.svg" alt="Nornia" className="w-full h-full object-contain" />
+            <img src="/favicon.svg?v=2" alt="Nornia" className="w-full h-full object-contain" />
           </div>
           <div className="min-w-0">
             <h1 className="text-base font-extrabold tracking-tight bg-gradient-to-r from-slate-900 via-indigo-900 to-slate-800 dark:from-white dark:via-indigo-200 dark:to-slate-300 bg-clip-text text-transparent truncate">

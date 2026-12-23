@@ -196,7 +196,7 @@ export default function ResetPasswordPage() {
           {/* Logo & Header */}
           <div className="flex flex-col items-center justify-center text-center mb-6">
             <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg mb-4 overflow-hidden">
-              <img src="/favicon.svg" alt="Logo" className="w-14 h-14 object-contain" />
+              <img src="/favicon.svg?v=2" alt="Logo" className="w-14 h-14 object-contain" />
             </div>
             <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
               Yeni Şifre Oluştur

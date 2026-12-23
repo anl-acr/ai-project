@@ -15,9 +15,9 @@ export default function DocsIndexPage() {
           content="Nornia kurulum, temsilci kullanım rehberi, santral ayarları ve rapor kılavuzları. Güncel ekran görüntüleri, ayar açıklamaları ve modül bazlı PDF dokümanları."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <link rel="alternate icon" href="/favicon.ico" sizes="32x32" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+        <link rel="alternate icon" href="/favicon.ico?v=2" sizes="32x32" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
       </Head>
 
       <div className="space-y-10">
@@ -25,7 +25,7 @@ export default function DocsIndexPage() {
         <section className="p-6 sm:p-9 rounded-3xl bg-gradient-to-br from-white via-indigo-50/75 to-sky-50/60 dark:from-slate-900 dark:via-indigo-950 dark:to-slate-900 text-slate-900 dark:text-white border border-indigo-200/80 dark:border-indigo-500/30 shadow-sm space-y-5 relative overflow-hidden">
           <div className="flex items-center gap-3">
             <div className="h-12 w-12 rounded-2xl bg-white dark:bg-white/10 p-1.5 border border-slate-200 dark:border-white/15 shadow-xs flex items-center justify-center shrink-0">
-              <img src="/favicon.svg" alt="Nornia Logo" className="h-9 w-9 object-contain" />
+              <img src="/favicon.svg?v=2" alt="Nornia Logo" className="h-9 w-9 object-contain" />
             </div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-100/80 dark:bg-white/10 border border-indigo-200/80 dark:border-white/15 text-[11px] font-bold text-indigo-700 dark:text-indigo-200">
               <Sparkles size={13} className="text-amber-500 dark:text-amber-300" />

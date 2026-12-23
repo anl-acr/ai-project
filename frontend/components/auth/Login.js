@@ -665,7 +665,7 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
             />
             {/* Large Commanding Nornia Logo Mark */}
             <div className="aida-logo-splash-mark relative w-56 h-56 sm:w-64 sm:h-64 rounded-[3.2rem] bg-white/95 dark:bg-slate-900/95 shadow-[0_32px_95px_-16px_rgba(79,70,229,0.38)] ring-[6px] ring-white/85 dark:ring-slate-800/90 flex items-center justify-center overflow-hidden p-6">
-              <img src="/favicon.svg" alt="Nornia" className="w-full h-full object-contain" />
+              <img src="/favicon.svg?v=2" alt="Nornia" className="w-full h-full object-contain" />
             </div>
           </div>
 
@@ -718,7 +718,7 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
           <div className="flex flex-col items-center justify-center text-center mb-6">
             <div className="relative mb-3.5">
               <div className="w-16 h-16 rounded-2xl flex items-center justify-center relative shadow-xl overflow-hidden ring-4 ring-slate-100 dark:ring-slate-800">
-                <img src="/favicon.svg" alt="Nornia Logo" className="w-16 h-16 object-contain" />
+                <img src="/favicon.svg?v=2" alt="Nornia Logo" className="w-16 h-16 object-contain" />
               </div>
             </div>
             
@@ -1380,7 +1380,7 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
             <span>Omnichannel</span>
           </span>
           <span className="px-3.5 py-1.5 rounded-xl bg-white/85 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 backdrop-blur-md">
-            <img src="/runa-logo.png" alt="Runa" className="w-4 h-4 object-contain shrink-0 rounded" />
+            <img src="/runa-logo.png?v=2" alt="Runa" className="w-4 h-4 object-contain shrink-0 rounded" />
             <span>Runa Mobil</span>
           </span>
         </div>

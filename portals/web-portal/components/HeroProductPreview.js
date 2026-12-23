@@ -21,7 +21,7 @@ export default function HeroProductPreview() {
         <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 px-4 py-2.5">
           <div className="flex items-center gap-2">
             <img
-              src="/favicon.svg"
+              src="/favicon.svg?v=2"
               alt=""
               aria-hidden="true"
               className="h-5 w-5 rounded-md shadow-2xs"

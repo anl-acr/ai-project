@@ -252,7 +252,7 @@ export default function NorniaSystemAssistantModal({
         <div className="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-center shrink-0">
-              <img src="/favicon.svg" alt="Nornia" className="h-7 w-7 object-contain" />
+              <img src="/favicon.svg?v=2" alt="Nornia" className="h-7 w-7 object-contain" />
             </div>
             <div>
               <div className="flex items-center gap-2">

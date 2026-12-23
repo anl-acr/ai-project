@@ -346,7 +346,7 @@ export default function NorniaHomePage() {
               className="flex items-center gap-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600 rounded-lg"
             >
               <img
-                src="/favicon.svg"
+                src="/favicon.svg?v=2"
                 alt="Nornia logosu"
                 className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl shadow-sm"
               />
@@ -1248,7 +1248,7 @@ export default function NorniaHomePage() {
               <div className="lg:col-span-4">
                 <a href="#" className="inline-flex items-center gap-2.5">
                   <img
-                    src="/favicon.svg"
+                    src="/favicon.svg?v=2"
                     alt="Nornia logosu"
                     className="h-9 w-9 rounded-xl shadow-sm"
                   />

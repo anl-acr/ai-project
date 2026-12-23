@@ -143,14 +143,14 @@ export default function PrintManualPage({ isAll, isComposite = false, compositeM
     <div className="min-h-screen bg-white text-slate-900">
       <Head>
         <title>{docTitle}</title>
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <link rel="alternate icon" href="/favicon.ico" sizes="32x32" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+        <link rel="alternate icon" href="/favicon.ico?v=2" sizes="32x32" />
       </Head>
 
       {/* Top Print Controls (Hidden in PDF) */}
       <div className="no-print sticky top-0 z-20 bg-slate-900 text-white px-6 py-3 flex items-center justify-between gap-3">
         <div className="text-xs font-bold flex items-center gap-2">
-          <img src="/favicon.svg" alt="Nornia" className="h-5 w-5 object-contain" />
+          <img src="/favicon.svg?v=2" alt="Nornia" className="h-5 w-5 object-contain" />
           <span>{docTitle}</span>
         </div>
         <div className="flex items-center gap-2">
@@ -176,7 +176,7 @@ export default function PrintManualPage({ isAll, isComposite = false, compositeM
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-white/10 p-1.5 border border-white/15 flex items-center justify-center">
-                <img src="/favicon.svg" alt="Nornia Logo" className="w-8 h-8 object-contain" />
+                <img src="/favicon.svg?v=2" alt="Nornia Logo" className="w-8 h-8 object-contain" />
               </div>
               <div>
                 <div
