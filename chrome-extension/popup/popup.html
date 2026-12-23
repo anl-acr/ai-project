@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nornia Click-to-Dial</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img src="../icons/icon-48.png" alt="Nornia" class="brand-logo" />
+        <div>
+          <div class="brand-title">NORNIA</div>
+          <div class="brand-sub">Click-to-Dial</div>
+        </div>
+      </div>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="dial" role="tab">Ara</button>
+        <button type="button" class="tab-btn" data-tab="settings" role="tab">Ayarlar</button>
+      </div>
+    </header>
+
+    <div id="statusBanner" class="banner hidden" role="status"></div>
+
+    <section id="tab-dial" class="panel active">
+      <form id="dialForm" class="dial-form">
+        <label for="phoneInput" class="label">Telefon Numarası veya Dahili</label>
+        <div class="dial-row">
+          <input
+            id="phoneInput"
+            type="text"
+            class="input"
+            placeholder="0532 123 45 67 veya 1005"
+            autocomplete="off"
+          />
+          <button type="submit" id="dialBtn" class="btn-primary">Ara</button>
+        </div>
+      </form>
+
+      <div class="quick-toggles">
+        <label class="toggle-row">
+          <span>
+            <strong>Sayfadaki numaraları algıla</strong>
+            <small>CRM, ERP ve web sitelerinde tek tıkla arama ikonu göster</small>
+          </span>
+          <input type="checkbox" id="autoHighlightToggle" />
+        </label>
+        <div class="site-row" id="currentSiteRow">
+          <span id="currentSiteLabel" class="site-label">Aktif site: -</span>
+          <button type="button" id="toggleSiteExcludeBtn" class="btn-ghost-sm">Bu sitede kapat</button>
+        </div>
+      </div>
+
+      <div class="history-wrap">
+        <div class="history-head">
+          <span>Son Aramalar</span>
+          <button type="button" id="clearHistoryBtn" class="link-btn">Temizle</button>
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </div>
+
+      <footer class="footer">
+        <span id="modeSummary" class="muted">Mod: -</span>
+        <button type="button" id="openPortalBtn" class="link-btn">Nornia Paneli Aç ↗</button>
+      </footer>
+    </section>
+
+    <section id="tab-settings" class="panel">
+      <form id="settingsForm" class="settings-form">
+        <div class="field">
+          <label for="serverUrlInput" class="label">Nornia Santral Adresi (URL)</label>
+          <input id="serverUrlInput" type="url" class="input" placeholder="https://app.nornia.com.tr" required />
+        </div>
+
+        <div class="field">
+          <label for="modeSelect" class="label">Arama Modu</label>
+          <select id="modeSelect" class="input">
+            <option value="api">Santral Originate (API Anahtarı — Masa/Web/Mobil Çaldırır)</option>
+            <option value="webphone">Hızlı Web Telefon (API Anahtarı Gerekmez)</option>
+          </select>
+        </div>
+
+        <div id="apiFieldsGroup" class="api-fields">
+          <div class="field">
+            <label for="extensionInput" class="label">Dahili Numaranız</label>
+            <input id="extensionInput" type="text" class="input" placeholder="Örn: 1000" />
+          </div>
+          <div class="field">
+            <label for="apiKeyInput" class="label">Nornia API Anahtarı (X-API-Key)</label>
+            <input id="apiKeyInput" type="password" class="input" placeholder="Sistem Ayarları → Dış API Yönetimi" />
+            <small class="hint">Gerekli izin: <code>calls:write</code> (isteğe bağlı test için <code>calls:read</code>)</small>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="prefixInput" class="label">Varsayılan 10 Hane Ön Eki (Opsiyonel)</label>
+          <input id="prefixInput" type="text" class="input" placeholder="Örn: 0 (532... → 0532...)" />
+        </div>
+
+        <div class="actions-row">
+          <button type="button" id="testConnBtn" class="btn-secondary">Bağlantıyı Test Et</button>
+          <button type="submit" id="saveSettingsBtn" class="btn-primary">Kaydet</button>
+        </div>
+      </form>
+    </section>
+  </div>
+  <script src="popup.js" type="module"></script>
+</body>
+</html>

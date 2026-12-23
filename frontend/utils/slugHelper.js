@@ -109,6 +109,7 @@ export const SUBTAB_TURKISH_SLUGS = {
   "server-control": "sunucu-servis-yonetimi",
   "ras-settings": "nornia-connect",
   "federation-multisite": "cok-subeli-santral",
+  "ha-cluster": "yuksek-erisilebilirlik-ha",
   "server-ssh": "sunucu-web-ssh-terminali",
   "trunks": "dis-hatlar",
   "channels": "kanal-ayarlari",

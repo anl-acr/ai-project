@@ -26,7 +26,16 @@ NODE_IP=""
 PUBLIC_IP=""
 VIP_IP=""
 VIP_IFACE="eth0"
+VIP_CIDR="24"
 VIP_PRIORITY="100"
+VRID="51"
+PAIR_ROLE="primary"
+PEER_IP=""
+UNICAST_PEER=""
+UNICAST_MODE=0
+SYNC_RECORDINGS=1
+RECORDINGS_DISK=""
+PG_PORT="5444"
 DOMAIN="pbx.firma.com"
 ETCD_ENDPOINTS=""
 PG_ROLE="primary"
@@ -53,9 +62,13 @@ usage() {
 Nornia Odin — Kurumsal Çoklu Sunucu & Coğrafi Yedeklilik Kurulum Aracı
 
 Kullanım:
-  sudo bash scripts/ha/install_nornia_odin.sh --role <witness|postgres|minio|media|app|edge> [SEÇENEKLER]
+  sudo bash scripts/ha/install_nornia_odin.sh --role <pair|witness|postgres|minio|media|app|edge> [SEÇENEKLER]
 
-Zorunlu Kurulum Sırası:
+Seçenek A — Odin 2-Sunucu Aktif-Pasif HA (KOBİ / Kurumsal, 3-5 sn VIP Failover + PG Streaming Replication):
+  Sunucu 1 (Primary): --role pair --pair-role primary --node-ip 10.10.10.11 --peer-ip 10.10.10.12 --vip-ip 10.10.10.10 --vip-iface eth0 --vip-priority 110 --pg-pass <PASS> --unicast
+  Sunucu 2 (Standby): --role pair --pair-role standby --node-ip 10.10.10.12 --peer-ip 10.10.10.11 --vip-ip 10.10.10.10 --vip-iface eth0 --vip-priority 100 --pg-pass <PASS> --unicast
+
+Seçenek B — Odin Tam Coğrafi Yedekli Çoklu Sunucu (Geo-DR, 7-13 Sunucu — Zorunlu Kurulum Sırası):
   Adım 1 (Lokasyon C): --role witness  --node-ip 10.99.0.10 --redis-host 10.10.20.11 --redis-pass <PASS>
   Adım 2 (Veritabanı): --role postgres --site loc-a --pg-role primary|sync-standby|geo-replica --node-ip 10.10.40.11 --etcd-endpoints 10.10.40.11:2379,10.10.40.12:2379,10.99.0.10:2379 --pg-pass <PASS>
   Adım 3 (File Srv)  : --role minio    --site loc-a --node-ip 10.10.50.11 --minio-pass <PASS> [--peer-minio http://10.20.50.11:9000]
@@ -74,8 +87,18 @@ while [[ $# -gt 0 ]]; do
     --node-ip)           NODE_IP="$2"; shift 2 ;;
     --public-ip)         PUBLIC_IP="$2"; shift 2 ;;
     --vip-ip)            VIP_IP="$2"; shift 2 ;;
+    --vip-cidr)          VIP_CIDR="$2"; shift 2 ;;
     --vip-iface)         VIP_IFACE="$2"; shift 2 ;;
     --vip-priority)      VIP_PRIORITY="$2"; shift 2 ;;
+    --vrid)              VRID="$2"; shift 2 ;;
+    --pair-role)         PAIR_ROLE="$2"; shift 2 ;;
+    --peer-ip)           PEER_IP="$2"; shift 2 ;;
+    --unicast-peer)      UNICAST_PEER="$2"; UNICAST_MODE=1; shift 2 ;;
+    --unicast)           UNICAST_MODE=1; shift ;;
+    --sync-recordings)   SYNC_RECORDINGS=1; shift ;;
+    --no-sync-recordings) SYNC_RECORDINGS=0; shift ;;
+    --recordings-disk)   RECORDINGS_DISK="$2"; shift 2 ;;
+    --pg-port)           PG_PORT="$2"; shift 2 ;;
     --domain)            DOMAIN="$2"; shift 2 ;;
     --etcd-endpoints)    ETCD_ENDPOINTS="$2"; shift 2 ;;
     --pg-role)           PG_ROLE="$2"; shift 2 ;;
@@ -110,6 +133,187 @@ PROJECT_ROOT="${NORNIA_PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 ODIN_DIR="/opt/nornia-odin/${ROLE}"
 mkdir -p "$ODIN_DIR"
 
+# ==============================================================================
+# ROL 0: PAIR (Odin 2-Sunucu Aktif-Pasif HA — Keepalived VIP + PG Streaming + Rsync)
+# ==============================================================================
+if [[ "$ROLE" == "pair" ]]; then
+  log "=== ODIN 2-SUNUCU AKTİF-PASİF HA CLUSTER (Rol: ${PAIR_ROLE} | VIP: ${VIP_IP}) ==="
+  [[ -n "$VIP_IP" ]]  || err "--vip-ip zorunludur (örn: 10.10.10.10)"
+  [[ -n "$PEER_IP" ]] || err "--peer-ip zorunludur (yedek/eş sunucu IP adresi)"
+  [[ -n "$PG_PASSWORD" ]] || err "--pg-pass zorunludur (PostgreSQL replikasyon şifresi)"
+
+  if [[ "$OFFLINE" -eq 0 ]]; then
+    apt-get update -qq
+    apt-get install -y -qq keepalived rsync curl jq || true
+  fi
+
+  mkdir -p /etc/nornia /usr/local/bin /var/log/nornia-ha
+
+  # 1. Keepalived Failover Notify Script (auto pg_promote + Asterisk reload + PM2)
+  cat > /usr/local/bin/nornia-odin-ha-notify.sh <<'NOTIFY_EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+STATE="${1:-BACKUP}"
+LOG_FILE="/var/log/nornia-ha/failover.log"
+mkdir -p "$(dirname "$LOG_FILE")"
+echo "[$(date -Is)] VRRP transition -> ${STATE}" >> "$LOG_FILE"
+echo "${STATE}" > /var/run/nornia-ha-state
+
+if [[ "$STATE" == "MASTER" ]]; then
+  # Promote standby PostgreSQL if still in recovery
+  if command -v sudo >/dev/null 2>&1 && command -v psql >/dev/null 2>&1; then
+    PG_PORT_ENV="${NORNIA_PG_PORT:-5444}"
+    IN_REC=$(sudo -u postgres psql -p "${PG_PORT_ENV}" -tAc "SELECT pg_is_in_recovery();" 2>/dev/null || echo "")
+    if [[ "$IN_REC" == "t" ]]; then
+      echo "[$(date -Is)] Promoting Standby PostgreSQL -> PRIMARY" >> "$LOG_FILE"
+      sudo -u postgres psql -p "${PG_PORT_ENV}" -c "SELECT pg_promote(true, 10);" >> "$LOG_FILE" 2>&1 || true
+    fi
+  fi
+  # Reload Asterisk & ensure Nornia PM2 processes are up
+  if command -v asterisk >/dev/null 2>&1; then
+    asterisk -rx "core reload" >> "$LOG_FILE" 2>&1 || true
+  fi
+  if command -v pm2 >/dev/null 2>&1; then
+    pm2 restart aida-backend --update-env >> "$LOG_FILE" 2>&1 || true
+    pm2 start /opt/ai-project/frontend --name aida-app >> "$LOG_FILE" 2>&1 || pm2 restart aida-app >> "$LOG_FILE" 2>&1 || true
+  fi
+fi
+NOTIFY_EOF
+  chmod +x /usr/local/bin/nornia-odin-ha-notify.sh
+
+  # 2. Keepalived Configuration (Unicast-safe for VMware/Proxmox/Cloud, ~4s failover)
+  UNICAST_BLOCK=""
+  if [[ "$UNICAST_MODE" -eq 1 ]]; then
+    UNICAST_BLOCK="    unicast_src_ip ${NODE_IP}
+    unicast_peer {
+        ${PEER_IP}
+    }"
+  fi
+
+  cat > /etc/keepalived/keepalived.conf <<EOF
+vrrp_script chk_nornia_odin_pair {
+    script "/usr/bin/curl -fsS --max-time 2 http://127.0.0.1:8000/api/system/ready"
+    interval 2
+    fall 2
+    rise 2
+}
+
+vrrp_instance VI_NORNIA_ODIN_PAIR {
+    state BACKUP
+    interface ${VIP_IFACE}
+    virtual_router_id ${VRID}
+    priority ${VIP_PRIORITY}
+    advert_int 1
+${UNICAST_BLOCK}
+    authentication {
+        auth_type PASS
+        auth_pass norniaha
+    }
+    virtual_ipaddress {
+        ${VIP_IP}/${VIP_CIDR}
+    }
+    track_script {
+        chk_nornia_odin_pair
+    }
+    notify_master "/usr/local/bin/nornia-odin-ha-notify.sh MASTER"
+    notify_backup "/usr/local/bin/nornia-odin-ha-notify.sh BACKUP"
+    notify_fault  "/usr/local/bin/nornia-odin-ha-notify.sh FAULT"
+}
+EOF
+  systemctl enable --now keepalived || systemctl restart keepalived || true
+  ok "Keepalived VRRP VIP aktif: ${VIP_IP}/${VIP_CIDR} (Arayüz: ${VIP_IFACE}, Priority: ${VIP_PRIORITY}, Unicast: ${UNICAST_MODE})"
+
+  # 3. PostgreSQL Streaming Replication Helper (Primary or Standby)
+  PG_CONF_DIR=$(find /etc/postgresql -name postgresql.conf -printf '%h\n' 2>/dev/null | sort -V | tail -n 1 || true)
+  if [[ -n "$PG_CONF_DIR" && -f "${PG_CONF_DIR}/postgresql.conf" ]]; then
+    if [[ "$PAIR_ROLE" == "primary" ]]; then
+      grep -q "^wal_level = replica" "${PG_CONF_DIR}/postgresql.conf" || cat >> "${PG_CONF_DIR}/postgresql.conf" <<'PG_EOF'
+# --- Nornia Odin 2-Node HA Streaming Replication ---
+wal_level = replica
+max_wal_senders = 10
+max_replication_slots = 10
+wal_keep_size = 1024MB
+hot_standby = on
+PG_EOF
+      grep -q "replicator ${PEER_IP}/32" "${PG_CONF_DIR}/pg_hba.conf" || \
+        echo "host replication replicator ${PEER_IP}/32 scram-sha-256" >> "${PG_CONF_DIR}/pg_hba.conf"
+      sudo -u postgres psql -p "${PG_PORT}" -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='replicator') THEN CREATE ROLE replicator WITH REPLICATION LOGIN PASSWORD '${PG_PASSWORD}'; ELSE ALTER ROLE replicator WITH PASSWORD '${PG_PASSWORD}'; END IF; END \$\$;" || true
+      systemctl reload postgresql || true
+      ok "PostgreSQL Primary Streaming Replication hazır (Peer izinli: ${PEER_IP})"
+    else
+      warn "Standby PostgreSQL ilk kopyası (pg_basebackup) için şu komutu çalıştırarak Primary'den senkronize edebilirsiniz:"
+      echo "  systemctl stop postgresql && rm -rf /var/lib/postgresql/*/main/*"
+      echo "  PGPASSWORD='${PG_PASSWORD}' sudo -u postgres pg_basebackup -h ${PEER_IP} -p ${PG_PORT} -U replicator -D /var/lib/postgresql/\$(ls /var/lib/postgresql | tail -n1)/main -Fp -Xs -P -R"
+      echo "  systemctl start postgresql"
+    fi
+  else
+    warn "Yerel /etc/postgresql bulunamadı (Docker PG kullanıyorsanız Patroni rolünü kullanın)."
+  fi
+
+  # 4. Real-Time Config & Recording Sync (Master -> Standby every 5s via systemd timer)
+  cat > /usr/local/bin/nornia-odin-ha-sync.sh <<SYNC_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+# Only push when this node holds the Floating VIP
+if ! ip -4 addr show | grep -q " ${VIP_IP}/"; then
+  exit 0
+fi
+SSH_OPTS="-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=3"
+rsync -az --delete -e "ssh \${SSH_OPTS}" /etc/asterisk/ "root@${PEER_IP}:/etc/asterisk/" 2>/dev/null || true
+rsync -az -e "ssh \${SSH_OPTS}" /opt/ai-project/backend/settings.json "root@${PEER_IP}:/opt/ai-project/backend/settings.json" 2>/dev/null || true
+if [[ "${SYNC_RECORDINGS}" -eq 1 && -d /var/spool/asterisk/monitor ]]; then
+  rsync -az -e "ssh \${SSH_OPTS}" /var/spool/asterisk/monitor/ "root@${PEER_IP}:/var/spool/asterisk/monitor/" 2>/dev/null || true
+fi
+SYNC_EOF
+  chmod +x /usr/local/bin/nornia-odin-ha-sync.sh
+
+  cat > /etc/systemd/system/nornia-ha-sync.service <<'UNIT_EOF'
+[Unit]
+Description=Nornia Odin HA Real-Time Config & Recording Sync
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nornia-odin-ha-sync.sh
+UNIT_EOF
+
+  cat > /etc/systemd/system/nornia-ha-sync.timer <<'TIMER_EOF'
+[Unit]
+Description=Run Nornia Odin HA Sync every 5 seconds
+
+[Timer]
+OnBootSec=10s
+OnUnitActiveSec=5s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+TIMER_EOF
+  systemctl daemon-reload || true
+  systemctl enable --now nornia-ha-sync.timer || true
+
+  # 5. Persist local HA metadata for Nornia Backend UI detection
+  cat > /etc/nornia/ha-cluster.json <<META_EOF
+{
+  "enabled": true,
+  "edition": "odin-pair",
+  "node_role": "${PAIR_ROLE}",
+  "node_name": "${NODE_NAME}",
+  "local_ip": "${NODE_IP}",
+  "peer_ip": "${PEER_IP}",
+  "virtual_ip": "${VIP_IP}",
+  "vip_cidr": ${VIP_CIDR},
+  "vip_interface": "${VIP_IFACE}",
+  "vrid": ${VRID},
+  "priority": ${VIP_PRIORITY},
+  "unicast_mode": $( [[ "$UNICAST_MODE" -eq 1 ]] && echo "true" || echo "false" ),
+  "sync_recordings": $( [[ "$SYNC_RECORDINGS" -eq 1 ]] && echo "true" || echo "false" )
+}
+META_EOF
+  ok "Odin 2-Sunucu Aktif-Pasif HA (${PAIR_ROLE}) kurulumu tamamlandı! Meta: /etc/nornia/ha-cluster.json"
+  exit 0
+fi
+
 ensure_docker() {
   if ! command -v docker >/dev/null 2>&1; then
     [[ "$OFFLINE" -eq 0 ]] || err "Offline kurulumda Docker önceden yüklü olmalıdır."
@@ -129,6 +333,187 @@ ensure_docker() {
     gunzip -c "$IMAGES_TAR" | docker load
   fi
 }
+
+# ==============================================================================
+# ROL 0: PAIR (Odin 2-Sunucu Aktif-Pasif HA — Keepalived VIP + PG Streaming + Rsync)
+# ==============================================================================
+if [[ "$ROLE" == "pair" ]]; then
+  log "=== ODIN 2-SUNUCU AKTİF-PASİF HA CLUSTER (Rol: ${PAIR_ROLE} | VIP: ${VIP_IP}) ==="
+  [[ -n "$VIP_IP" ]]  || err "--vip-ip zorunludur (örn: 10.10.10.10)"
+  [[ -n "$PEER_IP" ]] || err "--peer-ip zorunludur (yedek/eş sunucu IP adresi)"
+  [[ -n "$PG_PASSWORD" ]] || err "--pg-pass zorunludur (PostgreSQL replikasyon şifresi)"
+
+  if [[ "$OFFLINE" -eq 0 ]]; then
+    apt-get update -qq
+    apt-get install -y -qq keepalived rsync curl jq || true
+  fi
+
+  mkdir -p /etc/nornia /usr/local/bin /var/log/nornia-ha
+
+  # 1. Keepalived Failover Notify Script (auto pg_promote + Asterisk reload + PM2)
+  cat > /usr/local/bin/nornia-odin-ha-notify.sh <<'NOTIFY_EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+STATE="${1:-BACKUP}"
+LOG_FILE="/var/log/nornia-ha/failover.log"
+mkdir -p "$(dirname "$LOG_FILE")"
+echo "[$(date -Is)] VRRP transition -> ${STATE}" >> "$LOG_FILE"
+echo "${STATE}" > /var/run/nornia-ha-state
+
+if [[ "$STATE" == "MASTER" ]]; then
+  # Promote standby PostgreSQL if still in recovery
+  if command -v sudo >/dev/null 2>&1 && command -v psql >/dev/null 2>&1; then
+    PG_PORT_ENV="${NORNIA_PG_PORT:-5444}"
+    IN_REC=$(sudo -u postgres psql -p "${PG_PORT_ENV}" -tAc "SELECT pg_is_in_recovery();" 2>/dev/null || echo "")
+    if [[ "$IN_REC" == "t" ]]; then
+      echo "[$(date -Is)] Promoting Standby PostgreSQL -> PRIMARY" >> "$LOG_FILE"
+      sudo -u postgres psql -p "${PG_PORT_ENV}" -c "SELECT pg_promote(true, 10);" >> "$LOG_FILE" 2>&1 || true
+    fi
+  fi
+  # Reload Asterisk & ensure Nornia PM2 processes are up
+  if command -v asterisk >/dev/null 2>&1; then
+    asterisk -rx "core reload" >> "$LOG_FILE" 2>&1 || true
+  fi
+  if command -v pm2 >/dev/null 2>&1; then
+    pm2 restart aida-backend --update-env >> "$LOG_FILE" 2>&1 || true
+    pm2 start /opt/ai-project/frontend --name aida-app >> "$LOG_FILE" 2>&1 || pm2 restart aida-app >> "$LOG_FILE" 2>&1 || true
+  fi
+fi
+NOTIFY_EOF
+  chmod +x /usr/local/bin/nornia-odin-ha-notify.sh
+
+  # 2. Keepalived Configuration (Unicast-safe for VMware/Proxmox/Cloud, ~4s failover)
+  UNICAST_BLOCK=""
+  if [[ "$UNICAST_MODE" -eq 1 ]]; then
+    UNICAST_BLOCK="    unicast_src_ip ${NODE_IP}
+    unicast_peer {
+        ${PEER_IP}
+    }"
+  fi
+
+  cat > /etc/keepalived/keepalived.conf <<EOF
+vrrp_script chk_nornia_odin_pair {
+    script "/usr/bin/curl -fsS --max-time 2 http://127.0.0.1:8000/api/system/ready"
+    interval 2
+    fall 2
+    rise 2
+}
+
+vrrp_instance VI_NORNIA_ODIN_PAIR {
+    state BACKUP
+    interface ${VIP_IFACE}
+    virtual_router_id ${VRID}
+    priority ${VIP_PRIORITY}
+    advert_int 1
+${UNICAST_BLOCK}
+    authentication {
+        auth_type PASS
+        auth_pass norniaha
+    }
+    virtual_ipaddress {
+        ${VIP_IP}/${VIP_CIDR}
+    }
+    track_script {
+        chk_nornia_odin_pair
+    }
+    notify_master "/usr/local/bin/nornia-odin-ha-notify.sh MASTER"
+    notify_backup "/usr/local/bin/nornia-odin-ha-notify.sh BACKUP"
+    notify_fault  "/usr/local/bin/nornia-odin-ha-notify.sh FAULT"
+}
+EOF
+  systemctl enable --now keepalived || systemctl restart keepalived || true
+  ok "Keepalived VRRP VIP aktif: ${VIP_IP}/${VIP_CIDR} (Arayüz: ${VIP_IFACE}, Priority: ${VIP_PRIORITY}, Unicast: ${UNICAST_MODE})"
+
+  # 3. PostgreSQL Streaming Replication Helper (Primary or Standby)
+  PG_CONF_DIR=$(find /etc/postgresql -name postgresql.conf -printf '%h\n' 2>/dev/null | sort -V | tail -n 1 || true)
+  if [[ -n "$PG_CONF_DIR" && -f "${PG_CONF_DIR}/postgresql.conf" ]]; then
+    if [[ "$PAIR_ROLE" == "primary" ]]; then
+      grep -q "^wal_level = replica" "${PG_CONF_DIR}/postgresql.conf" || cat >> "${PG_CONF_DIR}/postgresql.conf" <<'PG_EOF'
+# --- Nornia Odin 2-Node HA Streaming Replication ---
+wal_level = replica
+max_wal_senders = 10
+max_replication_slots = 10
+wal_keep_size = 1024MB
+hot_standby = on
+PG_EOF
+      grep -q "replicator ${PEER_IP}/32" "${PG_CONF_DIR}/pg_hba.conf" || \
+        echo "host replication replicator ${PEER_IP}/32 scram-sha-256" >> "${PG_CONF_DIR}/pg_hba.conf"
+      sudo -u postgres psql -p "${PG_PORT}" -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='replicator') THEN CREATE ROLE replicator WITH REPLICATION LOGIN PASSWORD '${PG_PASSWORD}'; ELSE ALTER ROLE replicator WITH PASSWORD '${PG_PASSWORD}'; END IF; END \$\$;" || true
+      systemctl reload postgresql || true
+      ok "PostgreSQL Primary Streaming Replication hazır (Peer izinli: ${PEER_IP})"
+    else
+      warn "Standby PostgreSQL ilk kopyası (pg_basebackup) için şu komutu çalıştırarak Primary'den senkronize edebilirsiniz:"
+      echo "  systemctl stop postgresql && rm -rf /var/lib/postgresql/*/main/*"
+      echo "  PGPASSWORD='${PG_PASSWORD}' sudo -u postgres pg_basebackup -h ${PEER_IP} -p ${PG_PORT} -U replicator -D /var/lib/postgresql/\$(ls /var/lib/postgresql | tail -n1)/main -Fp -Xs -P -R"
+      echo "  systemctl start postgresql"
+    fi
+  else
+    warn "Yerel /etc/postgresql bulunamadı (Docker PG kullanıyorsanız Patroni rolünü kullanın)."
+  fi
+
+  # 4. Real-Time Config & Recording Sync (Master -> Standby every 5s via systemd timer)
+  cat > /usr/local/bin/nornia-odin-ha-sync.sh <<SYNC_EOF
+#!/usr/bin/env bash
+set -euo pipefail
+# Only push when this node holds the Floating VIP
+if ! ip -4 addr show | grep -q " ${VIP_IP}/"; then
+  exit 0
+fi
+SSH_OPTS="-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=3"
+rsync -az --delete -e "ssh \${SSH_OPTS}" /etc/asterisk/ "root@${PEER_IP}:/etc/asterisk/" 2>/dev/null || true
+rsync -az -e "ssh \${SSH_OPTS}" /opt/ai-project/backend/settings.json "root@${PEER_IP}:/opt/ai-project/backend/settings.json" 2>/dev/null || true
+if [[ "${SYNC_RECORDINGS}" -eq 1 && -d /var/spool/asterisk/monitor ]]; then
+  rsync -az -e "ssh \${SSH_OPTS}" /var/spool/asterisk/monitor/ "root@${PEER_IP}:/var/spool/asterisk/monitor/" 2>/dev/null || true
+fi
+SYNC_EOF
+  chmod +x /usr/local/bin/nornia-odin-ha-sync.sh
+
+  cat > /etc/systemd/system/nornia-ha-sync.service <<'UNIT_EOF'
+[Unit]
+Description=Nornia Odin HA Real-Time Config & Recording Sync
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nornia-odin-ha-sync.sh
+UNIT_EOF
+
+  cat > /etc/systemd/system/nornia-ha-sync.timer <<'TIMER_EOF'
+[Unit]
+Description=Run Nornia Odin HA Sync every 5 seconds
+
+[Timer]
+OnBootSec=10s
+OnUnitActiveSec=5s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+TIMER_EOF
+  systemctl daemon-reload || true
+  systemctl enable --now nornia-ha-sync.timer || true
+
+  # 5. Persist local HA metadata for Nornia Backend UI detection
+  cat > /etc/nornia/ha-cluster.json <<META_EOF
+{
+  "enabled": true,
+  "edition": "odin-pair",
+  "node_role": "${PAIR_ROLE}",
+  "node_name": "${NODE_NAME}",
+  "local_ip": "${NODE_IP}",
+  "peer_ip": "${PEER_IP}",
+  "virtual_ip": "${VIP_IP}",
+  "vip_cidr": ${VIP_CIDR},
+  "vip_interface": "${VIP_IFACE}",
+  "vrid": ${VRID},
+  "priority": ${VIP_PRIORITY},
+  "unicast_mode": $( [[ "$UNICAST_MODE" -eq 1 ]] && echo "true" || echo "false" ),
+  "sync_recordings": $( [[ "$SYNC_RECORDINGS" -eq 1 ]] && echo "true" || echo "false" )
+}
+META_EOF
+  ok "Odin 2-Sunucu Aktif-Pasif HA (${PAIR_ROLE}) kurulumu tamamlandı! Meta: /etc/nornia/ha-cluster.json"
+  exit 0
+fi
 
 ensure_docker
 
@@ -308,6 +693,21 @@ if [[ "$ROLE" == "minio" ]]; then
   log "=== ODIN ADIM 3: MINIO S3 FILE SERVER (Site: ${SITE}) ==="
   [[ -n "$MINIO_PASS" ]] || err "--minio-pass parametresi zorunludur."
 
+  MINIO_DATA_VOL="odin_minio_data:/data"
+  MINIO_VOL_DECL="volumes:\n  odin_minio_data:"
+  if [[ -n "$RECORDINGS_DISK" && -b "$RECORDINGS_DISK" ]]; then
+    log "Ses kayıt diski hazırlanıyor: ${RECORDINGS_DISK} -> /mnt/nornia-recordings"
+    if ! blkid "$RECORDINGS_DISK" >/dev/null 2>&1; then
+      mkfs.ext4 -F -L nornia_rec "$RECORDINGS_DISK"
+    fi
+    mkdir -p /mnt/nornia-recordings
+    DISK_UUID=$(blkid -s UUID -o value "$RECORDINGS_DISK")
+    grep -q "$DISK_UUID" /etc/fstab || echo "UUID=${DISK_UUID} /mnt/nornia-recordings ext4 defaults,noatime,nofail 0 2" >> /etc/fstab
+    mountpoint -q /mnt/nornia-recordings || mount /mnt/nornia-recordings
+    MINIO_DATA_VOL="/mnt/nornia-recordings:/data"
+    MINIO_VOL_DECL=""
+  fi
+
   cat > "${ODIN_DIR}/docker-compose.yml" <<EOF
 name: nornia-odin-minio
 services:
@@ -322,10 +722,8 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_PASS}
       MINIO_SITE_NAME: nornia-${SITE}
     volumes:
-      - odin_minio_data:/data
-
-volumes:
-  odin_minio_data:
+      - ${MINIO_DATA_VOL}
+$( [[ -n "$MINIO_VOL_DECL" ]] && printf "%b\n" "$MINIO_VOL_DECL" )
 EOF
   docker compose -f "${ODIN_DIR}/docker-compose.yml" up -d
   ok "Odin MinIO S3 File Server (:9000 API / :9001 Console) aktif!"
@@ -579,6 +977,13 @@ EOF
   # Optional Keepalived VRRP VIP
   if [[ -n "$VIP_IP" && "$OFFLINE" -eq 0 ]]; then
     apt-get install -y -qq keepalived || true
+    EDGE_UNICAST=""
+    if [[ -n "$UNICAST_PEER" ]]; then
+      EDGE_UNICAST="    unicast_src_ip ${NODE_IP}
+    unicast_peer {
+        ${UNICAST_PEER}
+    }"
+    fi
     cat > /etc/keepalived/keepalived.conf <<EOF
 vrrp_script chk_odin_edge {
     script "/usr/bin/curl -fsS http://127.0.0.1:8000/api/system/ready"
@@ -589,15 +994,16 @@ vrrp_script chk_odin_edge {
 vrrp_instance VI_NORNIA_ODIN {
     state BACKUP
     interface ${VIP_IFACE}
-    virtual_router_id 51
+    virtual_router_id ${VRID}
     priority ${VIP_PRIORITY}
     advert_int 1
+${EDGE_UNICAST}
     authentication {
         auth_type PASS
         auth_pass norniaha
     }
     virtual_ipaddress {
-        ${VIP_IP}/24
+        ${VIP_IP}/${VIP_CIDR}
     }
     track_script {
         chk_odin_edge
@@ -653,4 +1059,4 @@ EOF
   exit 0
 fi
 
-err "Geçersiz --role değeri: ${ROLE}. Kullanılabilir roller: witness, postgres, minio, media, app, edge"
+err "Geçersiz --role değeri: ${ROLE}. Kullanılabilir roller: pair, witness, postgres, minio, media, app, edge"

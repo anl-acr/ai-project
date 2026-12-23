@@ -2500,7 +2500,7 @@ export default function Home() {
             "email_notifications", "restore_points", "datetime_settings",
             "kvkk_consent", "crm_integrations", "active_directory",
             "hotel_pms", "omnichannel_csat", "server_control", "server_network",
-            "server_ssh", "ras_settings", "federation_multisite", "system_version"
+            "server_ssh", "ras_settings", "federation_multisite", "ha_cluster", "system_version"
           ),
       };
       const checkFn = tabPermMap[activeTab];
@@ -4349,7 +4349,7 @@ export default function Home() {
     if (featId === "event_logs") return af.includes("logs") || af.includes("event_logs");
     if (featId === "budget") return af.includes("api_budgets");
     if (featId === "system_settings") return true;
-    if (["locations", "ring_groups", "emergency_alerts", "realtime_calls", "pbx_board", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
+    if (["locations", "ring_groups", "emergency_alerts", "realtime_calls", "pbx_board", "server_control", "federation_multisite", "ha_cluster", "kvkk_consent", "datetime_settings"].includes(featId)) {
       if (af.includes(`-${featId}`)) return false;
       return af.includes(featId) || af.includes("users") || af.includes("pbx") || af.includes("inbound_rules") || af.includes("trunks");
     }

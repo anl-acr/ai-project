@@ -60,6 +60,7 @@ const ServerNetworkSettingsPanel = lazySub(() => import("./ServerNetworkSettings
 const ServerControlPanel = lazySub(() => import("./ServerControlPanel"));
 const RemoteAccessSettingsPanel = lazySub(() => import("./RemoteAccessSettingsPanel"));
 const FederationMultisitePanel = lazySub(() => import("./FederationMultisitePanel"));
+const HaClusterPanel = lazySub(() => import("./HaClusterPanel"));
 const ServerSshTerminalPanel = lazySub(() => import("./ServerSshTerminalPanel"));
 const NATSettings = lazySub(() => import("./NATSettings"));
 const NumberingPlanPanel = lazySub(() => import("./NumberingPlanPanel"));
@@ -435,6 +436,13 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             visible: hasFederationPermission
           },
           {
+            id: "ha-cluster",
+            label: "Yüksek Erişilebilirlik (Odin HA)",
+            subtitle: "Aktif-Pasif VIP Failover, PostgreSQL Streaming Replikasyon & Geo-DR izleme",
+            icon: Server,
+            visible: true
+          },
+          {
             id: "server-ssh",
             label: "Sunucu Web SSH Terminali",
             subtitle: "Geniş ekran Sıfır-Port Linux Bash & SSH Konsolu",
@@ -760,6 +768,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       "server-control": "server_control",
       "ras-settings": "ras_settings",
       "federation-multisite": "federation_multisite",
+      "ha-cluster": "ha_cluster",
       "server-ssh": "server_ssh",
       nat: "nat",
       "numbering-plan": "numbering_plan",
@@ -814,6 +823,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       "pbx",
       "datetime-settings",
       "federation-multisite",
+      "ha-cluster",
       "recording-retention",
       "api-rate-limit",
       "version"
@@ -835,7 +845,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
       const mappedFeat = subTabToFeatureMap[subId] || subId;
       if (licensedFeatures.includes(`-${mappedFeat}`)) return false;
-      if (["locations", "kvkk_consent", "federation_multisite", "datetime_settings", "server_control", "api_rate_limit", "error_center", "uat_qa_center", "screen_monitoring"].includes(mappedFeat)) {
+      if (["locations", "kvkk_consent", "federation_multisite", "ha_cluster", "datetime_settings", "server_control", "api_rate_limit", "error_center", "uat_qa_center", "screen_monitoring"].includes(mappedFeat)) {
         return (
           licensedFeatures.includes(mappedFeat) ||
           licensedFeatures.includes("users") ||
@@ -1135,6 +1145,9 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             )}
             {activeSubTab === "federation-multisite" && (
               <FederationMultisitePanel backendHost={backendHost} userPermissions={resolvedUserPerms} />
+            )}
+            {activeSubTab === "ha-cluster" && (
+              <HaClusterPanel backendHost={backendHost} userPermissions={resolvedUserPerms} />
             )}
             {activeSubTab === "server-ssh" && (
               <ServerSshTerminalPanel backendHost={backendHost} userPermissions={resolvedUserPerms} />

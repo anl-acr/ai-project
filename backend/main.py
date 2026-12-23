@@ -2251,6 +2251,7 @@ DEFAULT_SETTINGS = {
                 "crisis_alerts:access",
                 "kvkk_consent:read", "kvkk_consent:write",
                 "federation_multisite:read", "federation_multisite:write", "federation_multisite:delete",
+                "ha_cluster:read", "ha_cluster:write",
                 "datetime_settings:read", "datetime_settings:write",
                 "setup_wizard:access",
                 "profile_settings:access",
@@ -3558,6 +3559,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     "system_version:read", "system_version:write",
                     "kvkk_consent:read", "kvkk_consent:write",
                     "federation_multisite:read", "federation_multisite:write", "federation_multisite:delete",
+                    "ha_cluster:read", "ha_cluster:write",
                     "datetime_settings:read", "datetime_settings:write",
                     "live_translator_settings:read", "live_translator_settings:write",
                     "setup_wizard:access",
@@ -34462,7 +34464,7 @@ async def get_license_status(request: Request):
     if allowed_features and "*" not in allowed_features:
         has_core_pbx = any(k in allowed_features for k in ("users", "trunks", "inbound_rules", "pbx", "subscriber_groups"))
         if has_core_pbx:
-            for compat_feat in ("locations", "ring_groups", "emergency_alerts", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"):
+            for compat_feat in ("locations", "ring_groups", "emergency_alerts", "realtime_calls", "server_control", "federation_multisite", "ha_cluster", "kvkk_consent", "datetime_settings"):
                 if compat_feat not in allowed_features and f"-{compat_feat}" not in allowed_features:
                     allowed_features.append(compat_feat)
         has_core_reports = any(k in allowed_features for k in ("reports_audio", "reports_cdr", "reports_pano", "reports_missed", "reports_all", "reports"))
@@ -73853,6 +73855,80 @@ async def get_system_readiness():
             content={"status": "not_ready", "checks": checks, "errors": errors},
         )
     return {"status": "ready", "checks": checks}
+
+
+# ==============================================================================
+# NORNIA ODIN ENTERPRISE HIGH AVAILABILITY (HA CLUSTER) API
+# ==============================================================================
+def _check_ha_cluster_perm(user_info: dict, perm_code: str) -> bool:
+    if not isinstance(user_info, dict):
+        return False
+    role_code = str(user_info.get("role") or "").strip().lower()
+    if role_code in ("admin", "superadmin") or user_info.get("is_root"):
+        return True
+    for r in (settings_db.get("roles") or []):
+        if str(r.get("code") or r.get("id") or "").strip().lower() == role_code:
+            perms = r.get("permissions") or []
+            if "*" in perms or perm_code in perms:
+                return True
+    return False
+
+
+@app.get("/api/settings/ha-cluster/status")
+async def get_ha_cluster_status_endpoint(
+    request: Request,
+    user_info: dict = Depends(get_user_info),
+):
+    """Odin Enterprise HA Cluster canlı düğüm durumu, VIP, PG replikasyonu ve kurulum komutları."""
+    if not _check_ha_cluster_perm(user_info, "ha_cluster:read"):
+        raise HTTPException(status_code=403, detail="Yüksek Erişilebilirlik (HA) durumunu görüntüleme yetkiniz yok.")
+    from backend.services.ha_cluster_service import get_ha_cluster_status
+
+    return await get_ha_cluster_status(settings_db)
+
+
+@app.post("/api/settings/ha-cluster/config")
+async def save_ha_cluster_config_endpoint(
+    payload: dict,
+    request: Request,
+    user_info: dict = Depends(get_user_info),
+):
+    """Odin Enterprise HA Cluster yapılandırmasını kaydeder ve güncel kurulum komutlarını döner."""
+    if not _check_ha_cluster_perm(user_info, "ha_cluster:write"):
+        raise HTTPException(status_code=403, detail="Yüksek Erişilebilirlik (HA) ayarlarını düzenleme yetkiniz yok.")
+    from backend.services.ha_cluster_service import (
+        build_odin_deploy_commands,
+        save_ha_cluster_config,
+    )
+
+    try:
+        updated = save_ha_cluster_config(settings_db, save_settings, payload or {})
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    return {
+        "status": "success",
+        "config": updated,
+        "deploy_commands": build_odin_deploy_commands(updated),
+    }
+
+
+@app.post("/api/settings/ha-cluster/peer-check")
+async def check_ha_cluster_peer_endpoint(
+    payload: dict,
+    request: Request,
+    user_info: dict = Depends(get_user_info),
+):
+    """Yedek (Peer) düğümün /api/system/ready erişilebilirliğini ve gecikmesini canlı test eder."""
+    if not _check_ha_cluster_perm(user_info, "ha_cluster:read"):
+        raise HTTPException(status_code=403, detail="Yüksek Erişilebilirlik (HA) eş düğüm testi yetkiniz yok.")
+    from backend.services.ha_cluster_service import check_ha_peer_health, get_ha_cluster_config
+
+    cfg = get_ha_cluster_config(settings_db)
+    peer_ip = str((payload or {}).get("peer_ip") or cfg.get("peer_ip") or "").strip()
+    peer_port = int((payload or {}).get("peer_port") or cfg.get("peer_port") or 8000)
+    use_https = bool((payload or {}).get("peer_use_https", cfg.get("peer_use_https", False)))
+    return await check_ha_peer_health(peer_ip=peer_ip, peer_port=peer_port, use_https=use_https)
+
 
 # ==============================================================================
 # EXTERNAL POSTGRESQL SERVER & OFF-SITE DATABASE BACKUP / RESTORE ENGINE

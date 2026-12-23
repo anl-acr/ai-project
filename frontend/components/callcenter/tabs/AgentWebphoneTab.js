@@ -806,6 +806,22 @@ export default function AgentWebphoneTab({
     }
   };
 
+  // Chrome Click-to-Dial (?dial=0532...) support: populate dialpad & clear query param
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const incomingDial = (params.get("dial") || "").trim();
+      if (incomingDial) {
+        webphoneManager.setDialNumber(incomingDial);
+        params.delete("dial");
+        const nextSearch = params.toString();
+        const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}`;
+        window.history.replaceState(null, "", nextUrl);
+      }
+    } catch (_) {}
+  }, []);
+
   const setCallNotification = (notif) => {
     webphoneManager.setCallNotification(notif);
   };

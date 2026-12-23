@@ -444,7 +444,7 @@ sudo bash scripts/ha/build_nornia_ha_iso.sh --edition midgard --version 3.12.0`
     badge: "Edition 3 • Enterprise Geo-HA",
     readMinutes: 25,
     summary:
-      "Nornia Odin, bir fiziksel sunucunun değil tüm bir veri merkezinin (Datacenter) çökmesine karşı bile tam koruma sağlayan en üst düzey kurumsal bulut ve coğrafi yedeklilik mimarisidir. 5 katmana ayrıştırılmıştır: Edge Proxy (HAProxy + Kamailio + RTPEngine + Keepalived VIP), Stateless Nornia App Havuzu, Ayrıştırılmış Harici Asterisk Medya Havuzu, Lokasyon İçi Çift PostgreSQL Patroni (RPO=0) + Coğrafi Replikasyon, MinIO Geo-S3 File Server, 3. Lokasyon Witness Quorum ve Multi-HQ Taşra Şube Yedekliliği.",
+      "Nornia Odin, kurumsal ölçekte kesintisiz iletişim sağlayan Yüksek Erişilebilirlik (HA) ve Coğrafi Yedeklilik (Geo-DR) mimarisidir. İki esnek profilde kurulabilir: (1) **Odin 2-Sunucu Aktif-Pasif HA (`--role pair`)** — Keepalived Floating VIP (~4 sn otomatik failover, Unicast destekli), PostgreSQL Streaming Replication + otomatik `pg_promote`, 5 saniyelik gerçek zamanlı Asterisk/ayar/ses kaydı replikasyonu ve Web Panel canlı izleme; (2) **Odin Tam Coğrafi Yedekli Geo-DR (7–13 Sunucu)** — Edge Proxy (HAProxy + Kamailio + RTPEngine + VIP), Stateless App Havuzu, Ayrıştırılmış Asterisk Medya Havuzu, Lokasyon İçi Çift PostgreSQL Patroni (RPO=0) + Coğrafi Replikasyon, MinIO Geo-S3 File Server ve 3. Lokasyon Witness Quorum.",
     prerequisites: [
       "En az 2 bağımsız Veri Merkezi (Lokasyon A Birincil + Lokasyon B Coğrafi DR) ve Split-Brain önleme için 3. bir lokasyonda (Lokasyon C) 1 vCPU / 1 GB RAM Witness sunucusu.",
       "Lokasyon A, B ve C arasında düşük gecikmeli özel L3 omurga (WireGuard VPN, MPLS veya Fiber P2P; önerilen RTT < 30 ms).",
@@ -452,6 +452,14 @@ sudo bash scripts/ha/build_nornia_ha_iso.sh --edition midgard --version 3.12.0`
       "Lokasyon A içindeki veritabanı kesintisinin tüm lokasyonu kilitlememesi için Lokasyon A'da mutlaka 2× PostgreSQL (PG-A1 Primary + PG-A2 Sync Standby) + PgBouncer kullanılır."
     ],
     fieldTable: [
+      {
+        field: "Rol 0: pair (2-Sunucu Aktif-Pasif Odin HA — Hızlı Kurumsal Profil)",
+        type: "Keepalived VRRP VIP (~4 sn Failover) + PostgreSQL Streaming + 5 sn Rsync",
+        defaultVal: "--role pair --pair-role primary|standby",
+        required: false,
+        description:
+          "7–13 sunuculuk tam Geo-DR yerine 2 sunucu ile tam aktif-pasif yedeklilik isteyen kurumlar için tasarlanmıştır. Primary sunucu düştüğünde Keepalived VRRP Unicast/Multicast Floating VIP 4 saniye içinde Standby sunucuya geçer; `nornia-odin-ha-notify.sh` otomatik olarak `pg_promote()` çalıştırıp Asterisk ve PM2 servislerini devralır. **Sistem Ayarları → Yüksek Erişilebilirlik (Odin HA)** ekranından canlı VIP, replikasyon gecikmesi ve eş düğüm testi yapılabilir."
+      },
       {
         field: "Rol 1: witness (Lokasyon C)",
         type: "etcd + Redis Sentinel Quorum • 1 vCPU / 1 GB RAM",
@@ -567,18 +575,38 @@ sudo bash scripts/ha/build_nornia_ha_iso.sh --edition midgard --version 3.12.0`
       {
         heading: "2. Sunucu Envanteri & Kaynak Gereksinimleri (Nornia Odin)",
         body:
-          "Nornia Odin, bütçe ve yedeklilik hedefine göre Minimal Kurumsal (7 sunucu) veya Tam Coğrafi Yedekli Enterprise (13 sunucu) profillerinde kurulabilir.",
+          "Nornia Odin, bütçe ve yedeklilik hedefine göre **2-Sunucu Aktif-Pasif Pair (Odin Pair)**, **Minimal Kurumsal (7 sunucu)** veya **Tam Coğrafi Yedekli Enterprise (13 sunucu)** profillerinde kurulabilir.",
         table: {
-          headers: ["Katman / Sunucu Rolü", "Adet (Minimal / Tam Geo)", "Sunucu Başına vCPU / RAM", "Disk Mimarisi (OS/Log + Veri)", "Görev Özeti"],
+          headers: ["Katman / Sunucu Rolü", "Adet (Pair / Min / Geo)", "Sunucu Başına vCPU / RAM", "Disk Mimarisi (OS/Log + Veri)", "Görev Özeti"],
           rows: [
-            ["Witness-C (Lokasyon C)", "1 / 1", "1 vCPU / 1–2 GB RAM", "20 GB SSD (Tek Disk)", "etcd + Redis Sentinel 3. hakem oyu"],
-            ["PostgreSQL Patroni (PG-A1, A2, B1)", "2 / 3", "4–8 vCPU / 8–16 GB RAM", "60 GB OS/Log + 200 GB NVMe Data", "Intra-DC Sync (RPO=0) + Geo-Replica + PgBouncer"],
-            ["MinIO S3 File Server (A & B)", "1 / 2", "2–4 vCPU / 4–8 GB RAM", "Disk 1: 40 GB OS/Log + Disk 2: 1–4+ TB Sadece Ses", "Çift diskli ses kayıt kasası (/mnt/nornia-recordings) + Geo Sync"],
-            ["Harici Asterisk Media Pool", "2 / 3", "4–8 vCPU / 8 GB RAM", "60 GB NVMe (Yalnızca OS/Log + Anlık Spool)", "SIP/RTP medya + nornia_media_agent.py (bitince S3'e taşır)"],
-            ["Stateless Nornia App Pool", "2 / 3", "4–8 vCPU / 8–16 GB RAM", "60 GB SSD (Yalnızca OS/Log • Stateless)", "FastAPI + Next.js + AudioSocket AI + Redis"],
-            ["Edge Proxy (HAProxy+Kamailio+RTP)", "2 / 4", "4 vCPU / 4–8 GB RAM", "40 GB SSD (Yalnızca OS/Log)", "Keepalived VIP, HTTPS, WSS :8089, SIP :5060"],
-            ["TOPLAM (Minimal Tek DC -> Tam Geo-DR)", "7 -> 13 Sunucu", "24–40 vCPU (Min) / 56–96 vCPU (Geo)", "Küçük NVMe (OS/DB/Log) + 1–8+ TB İzole Ses", "1.000 – 5.000+ Eşzamanlı Çağrı Kapasitesi"]
+            ["Odin 2-Sunucu Aktif-Pasif (--role pair)", "2 / — / —", "8–16 vCPU / 16–32 GB RAM", "NVMe OS/DB + İzole Ses Diski (5 sn Rsync)", "Keepalived Floating VIP (~4 sn) + PG Streaming + Otomatik pg_promote"],
+            ["Witness-C (Lokasyon C)", "— / 1 / 1", "1 vCPU / 1–2 GB RAM", "20 GB SSD (Tek Disk)", "etcd + Redis Sentinel 3. hakem oyu"],
+            ["PostgreSQL Patroni (PG-A1, A2, B1)", "— / 2 / 3", "4–8 vCPU / 8–16 GB RAM", "60 GB OS/Log + 200 GB NVMe Data", "Intra-DC Sync (RPO=0) + Geo-Replica + PgBouncer"],
+            ["MinIO S3 File Server (A & B)", "— / 1 / 2", "2–4 vCPU / 4–8 GB RAM", "Disk 1: 40 GB OS/Log + Disk 2: 1–4+ TB Sadece Ses", "Çift diskli ses kayıt kasası (/mnt/nornia-recordings) + Geo Sync"],
+            ["Harici Asterisk Media Pool", "— / 2 / 3", "4–8 vCPU / 8 GB RAM", "60 GB NVMe (Yalnızca OS/Log + Anlık Spool)", "SIP/RTP medya + nornia_media_agent.py (bitince S3'e taşır)"],
+            ["Stateless Nornia App Pool", "— / 2 / 3", "4–8 vCPU / 8–16 GB RAM", "60 GB SSD (Yalnızca OS/Log • Stateless)", "FastAPI + Next.js + AudioSocket AI + Redis"],
+            ["Edge Proxy (HAProxy+Kamailio+RTP)", "— / 2 / 4", "4 vCPU / 4–8 GB RAM", "40 GB SSD (Yalnızca OS/Log)", "Keepalived VIP, HTTPS, WSS :8089, SIP :5060"],
+            ["TOPLAM (Pair -> Minimal -> Tam Geo-DR)", "2 -> 7 -> 13 Sunucu", "16–32 / 24–40 / 56–96 vCPU", "Küçük NVMe (OS/DB/Log) + 1–8+ TB İzole Ses", "300 – 5.000+ Eşzamanlı Çağrı Kapasitesi"]
           ]
+        }
+      },
+      {
+        heading: "2b. Odin 2-Sunucu Aktif-Pasif HA Kurulumu (--role pair) & Web Panel İzleme",
+        body:
+          "İki sunuculuk hızlı aktif-pasif HA kurulumu için aşağıdaki komutları önce Primary, ardından Standby sunucuda çalıştırın. Kurulum tamamlandığında **Sistem Ayarları → Yüksek Erişilebilirlik (Odin HA)** (`?tab=ayarlar&subtab=yuksek-erisilebilirlik-ha`) ekranı düğüm rolünü (MASTER/BACKUP), Keepalived VIP sahipliğini, PostgreSQL Streaming Standby listesini ve gecikme süresini canlı olarak gösterir.",
+        codeBlock: {
+          title: "Odin 2-Sunucu Aktif-Pasif HA (--role pair) — 4 sn VIP Failover + PG Streaming",
+          code: `# 1. SUNUCU (PRIMARY / MASTER — Priority 110)
+sudo bash /opt/ai-project/scripts/ha/install_nornia_odin.sh --role pair \\
+  --pair-role primary --node-ip 10.10.10.11 --peer-ip 10.10.10.12 \\
+  --vip-ip 10.10.10.10 --vip-cidr 24 --vip-iface eth0 --vrid 51 \\
+  --vip-priority 110 --pg-pass "STRONG_PG_REPL" --unicast --sync-recordings
+
+# 2. SUNUCU (STANDBY / BACKUP — Priority 100)
+sudo bash /opt/ai-project/scripts/ha/install_nornia_odin.sh --role pair \\
+  --pair-role standby --node-ip 10.10.10.12 --peer-ip 10.10.10.11 \\
+  --vip-ip 10.10.10.10 --vip-cidr 24 --vip-iface eth0 --vrid 51 \\
+  --vip-priority 100 --pg-pass "STRONG_PG_REPL" --unicast --sync-recordings`
         }
       },
       {
@@ -674,16 +702,16 @@ sudo bash /opt/ai-project/scripts/ha/install_nornia_odin.sh \\
         table: {
           headers: ["Özellik / Kriter", "Nornia Spark", "Nornia Midgard", "Nornia Odin"],
           rows: [
-            ["Kurulum Topolojisi", "Tek Sunucu (8 Konteyner)", "Tek Sunucu (11 Konteyner)", "Çoklu Sunucu & 2+1 Veri Merkezi"],
-            ["Uygulama (Backend / UI)", "2× Aktif-Aktif + HAProxy", "2× Aktif-Aktif + HAProxy", "Sınırsız Stateless Havuz"],
-            ["SIP & WebRTC Edge", "HAProxy WSS + 1× Asterisk", "Kamailio + RTPEngine + 2× Asterisk", "Çift VIP Edge + Harici Asterisk Havuzu"],
-            ["Veritabanı (PostgreSQL)", "Tek PG 16 + pgvector (Disk 1 NVMe)", "Tek PG 16 + pgvector (Disk 1 NVMe)", "Çift İçi-DC Patroni (RPO=0) + Geo-DR"],
-            ["Disk Mimarisi & Ses İzolasyonu", "Çift Disk: Disk 1 (80–160 GB OS/DB/Log) + Disk 2 (Sadece Ses)", "Çift Disk: Disk 1 (100–200 GB OS/DB/Log) + Disk 2 (Sadece Ses)", "Küçük NVMe (App/Media/Edge) + Çift Diskli MinIO Geo-S3 Sunucuları"],
-            ["Ses Kayıtları (File Server)", "İzole MinIO S3 (Disk 2 • /mnt/nornia-recordings)", "İzole MinIO S3 (Disk 2 • /mnt/nornia-recordings)", "Ayrıştırılmış MinIO Geo-S3 Active-Active Replikasyon"],
+            ["Kurulum Topolojisi", "Tek Sunucu (8 Konteyner)", "Tek Sunucu (11 Konteyner)", "2-Sunucu Aktif-Pasif HA veya 7–13 Sunucu Geo-DR"],
+            ["Uygulama (Backend / UI)", "2× Aktif-Aktif + HAProxy", "2× Aktif-Aktif + HAProxy", "Aktif-Pasif VIP (4 sn) veya Sınırsız Stateless Havuz"],
+            ["SIP & WebRTC Edge", "HAProxy WSS + 1× Asterisk", "Kamailio + RTPEngine + 2× Asterisk", "Keepalived VIP (Unicast/Multicast) + Harici Asterisk Havuzu"],
+            ["Veritabanı (PostgreSQL)", "Tek PG 16 + pgvector (Disk 1 NVMe)", "Tek PG 16 + pgvector (Disk 1 NVMe)", "PG Streaming Replication + Otomatik Promote veya Patroni (RPO=0)"],
+            ["Disk Mimarisi & Ses İzolasyonu", "Çift Disk: Disk 1 (80–160 GB OS/DB/Log) + Disk 2 (Sadece Ses)", "Çift Disk: Disk 1 (100–200 GB OS/DB/Log) + Disk 2 (Sadece Ses)", "5 sn Rsync Senkronizasyon veya Çift Diskli MinIO Geo-S3"],
+            ["Ses Kayıtları (File Server)", "İzole MinIO S3 (Disk 2 • /mnt/nornia-recordings)", "İzole MinIO S3 (Disk 2 • /mnt/nornia-recordings)", "Gerçek Zamanlı Rsync veya MinIO Geo-S3 Active-Active"],
             ["Zero-Downtime Güncelleme", "Evet (Uygulama + UI)", "Evet (Uygulama + UI + Asterisk)", "Evet (Tüm Katmanlar + DC Bakımı)"],
-            ["Coğrafi Yedeklilik (Geo-DR)", "Hayır (Tek Sunucu)", "Hayır (Tek Sunucu)", "Evet (Tam Veri Merkezi Yedekliliği)"],
+            ["Coğrafi Yedeklilik (Geo-DR)", "Hayır (Tek Sunucu)", "Hayır (Tek Sunucu)", "Evet (2-Node HA + Tam Veri Merkezi Geo-DR)"],
             ["Air-Gapped Bootable ISO", "Evet (nornia-spark-ha.iso)", "Evet (nornia-midgard-ha.iso)", "Evet (nornia-odin-ha.iso)"],
-            ["Minimum Kaynak", "4 vCPU / 8 GB RAM", "6 vCPU / 12 GB RAM", "7–13 Sunucu (24–96 vCPU)"]
+            ["Minimum Kaynak", "4 vCPU / 8 GB RAM", "6 vCPU / 12 GB RAM", "2 Sunucu (Pair) veya 7–13 Sunucu (Geo-DR)"]
           ]
         }
       }
@@ -706,6 +734,6 @@ sudo bash /opt/ai-project/scripts/ha/install_nornia_odin.sh \\
       }
     ],
     relatedPages: ["nornia-spark", "nornia-midgard", "cok-subeli-santral-federation"],
-    relatedApis: ["GET /api/system/ready", "POST /api/federation/heartbeat", "GET /api/recordings/{filename}"]
+    relatedApis: ["GET /api/system/ready", "GET /api/settings/ha-cluster/status", "POST /api/settings/ha-cluster/config", "POST /api/settings/ha-cluster/peer-check", "POST /api/federation/heartbeat", "GET /api/recordings/{filename}"]
   }
 ];

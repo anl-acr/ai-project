@@ -31,7 +31,7 @@ export const DEPLOYMENT_EDITIONS = [
       "VMware, Proxmox veya fiziksel sunucunuza ISO ya da tek komut Ubuntu 24.04 ile 15 dakikada kurulur. Yerel Ollama + Whisper LLM ile verileriniz kurum dışına çıkmaz.",
     highlights: [
       "Donanıma bağlı kriptografik lisans & çevrimdışı çalışma",
-      "Ses kayıtları ve veritabanı %100 kendi sunucunuzda",
+      "Nornia Odin HA Cluster: 2-Sunucu Aktif-Pasif (4 sn VIP Failover) & Tam Geo-DR",
       "Nornia Connect ile port açmadan güvenli uzak erişim",
     ],
     cta: "On-Premise Teklifi Al",
@@ -356,9 +356,9 @@ export const ARCHITECTURE_CARDS = [
   },
   {
     icon: "code",
-    title: "Açık REST API & Hazır CRM Marketi",
+    title: "Açık REST API, CRM Marketi & Chrome Click-to-Dial",
     description:
-      "OpenAPI 3.1 uyumlu REST API, Zoho/HubSpot/Salesforce/Bitrix24 entegrasyonları, Active Directory/Entra ID SSO ve çift yönlü CRM/ERP webhook desteği.",
+      "OpenAPI 3.1 uyumlu REST API, Zoho/HubSpot/Salesforce/Bitrix24/Logo/Paraşüt entegrasyonları, Active Directory/Entra ID SSO ve herhangi bir web sayfasından tek tıkla arama yapan Chrome Eklentisi.",
   },
 ];
 

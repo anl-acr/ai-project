@@ -43,6 +43,16 @@ Webhook Fields: messages`
       {
         heading: "2. Otomatik Sesli Bildirim, Dinamik TTS & DTMF Onay Webhook Olayları",
         body: "Kurumsal Dış API anahtarına `emergency_alerts:read` ve `emergency_alerts:write` yetkileri tanımlandığında harici CRM/ERP sisteminiz Acil Durum Bildirim Merkezi üzerinden otomatik dış arama başlatabilir, istek anında dinamik Türkçe TTS metni (`tts_text`) gönderebilir ve oturum durumunu sorgulayabilir. Anahtardaki `Webhook URL` kutusuna harici adresinizi girdiğinizde çağrı sonuçları (`emergency_alert.attempt_result`) ve DTMF tuş onayları (`emergency_alert.dtmf_ack`) `X-AIDA-Signature: sha256=...` HMAC-SHA256 imzasıyla anlık POST edilir."
+      },
+      {
+        heading: "3. Nornia Chrome Click-to-Dial Tarayıcı Eklentisi (Manifest V3)",
+        body: "Temsilcileriniz HubSpot, Salesforce, Zoho CRM, Logo, Mikro, Paraşüt, ElektraWeb veya herhangi bir web sayfasındaki telefon numaralarını kopyalamadan tek tıkla arayabilir. Eklenti **Santral Originate Modu** (`POST /api/v1/calls/originate` — önce dahilinizi çaldırır, açınca müşteriyi arar) ve API anahtarı gerektirmeyen **Hızlı Web Telefon Modu** (`?tab=cagri-merkezi&dial=...`) olmak üzere iki modda çalışır.",
+        steps: [
+          "Eklenti paketini santralinizden (`https://<sunucunuz>/downloads/nornia-click-to-dial.zip`) indirin ve klasöre çıkarın (veya Chrome Web Store üzerinden ekleyin).",
+          "Google Chrome adres çubuğuna `chrome://extensions` yazın, sağ üstten **Geliştirici Modu (Developer Mode)** anahtarını açın ve **Paketlenmemiş Öğe Yükle (Load Unpacked)** ile klasörü seçin.",
+          "Eklenti penceresindeki **Ayarlar** sekmesine Nornia sunucu adresinizi, dahili numaranızı ve (Santral Originate modu için `calls:write` yetkili) API anahtarınızı girip **Bağlantıyı Test Et → Kaydet** butonuna basın.",
+          "Artık herhangi bir web sayfasındaki telefon numarasının yanındaki Nornia arama simgesine tıklayarak veya numarayı seçip sağ tık → **Nornia ile Ara** diyerek anında çağrı başlatabilirsiniz."
+        ]
       }
     ],
     troubleshooting: [

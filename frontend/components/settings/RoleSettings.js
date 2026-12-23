@@ -281,6 +281,7 @@ const SYSTEM_FEATURES = [
   { id: "server_control", name: "Sunucu & Servis Yönetimi (Servisler / Reboot / Kapat)", icon: Server, type: "server_control", color: "rose" },
   { id: "ras_settings", name: "Nornia Connect (Sıfır-Port Bulut Köprüsü)", icon: Network, type: "crud_partial", color: "indigo" },
   { id: "federation_multisite", name: "Çok-Şubeli Dağıtık Santral (Multi-Site Edge & Failover)", icon: Network, type: "crud", color: "indigo" },
+  { id: "ha_cluster", name: "Yüksek Erişilebilirlik (Nornia Odin HA Cluster & Geo-DR)", icon: Server, type: "crud_partial", color: "cyan" },
   { id: "server_ssh", name: "Sunucu Web SSH Terminali (SSH Konsol Erişimi)", icon: Terminal, type: "access", color: "emerald" },
   { id: "nat", name: "NAT ve Dış IP Ayarları", icon: Network, type: "crud", color: "blue" },
   { id: "qa", name: "Çağrı Kalite Kontrol", icon: Shield, type: "crud", color: "indigo" },
@@ -454,7 +455,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       if (licensedFeatures.includes("-tenant_switcher") || licensedFeatures.includes("-tenants")) return false;
       return licensedFeatures.includes("tenant_switcher") || licensedFeatures.includes("tenants");
     }
-    if (["ring_groups", "emergency_alerts", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
+    if (["ring_groups", "emergency_alerts", "realtime_calls", "server_control", "federation_multisite", "ha_cluster", "kvkk_consent", "datetime_settings"].includes(featId)) {
       if (licensedFeatures.includes(`-${featId}`)) return false;
       return (
         licensedFeatures.includes(featId) ||
@@ -740,6 +741,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         "server_control",
         "ras_settings",
         "federation_multisite",
+        "ha_cluster",
         "server_ssh",
         "nat",
         "ssl",
