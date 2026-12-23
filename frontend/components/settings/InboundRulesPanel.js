@@ -2878,7 +2878,7 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
         title="Kuralı Sil"
         message="Bu gelen arama kuralını silmek istediğinize emin misiniz? Bu işlem geri alınamaz."
         onConfirm={handleDelete}
-        onCancel={() => setDeleteConfirm({ show: false, id: null })}
+        onClose={() => setDeleteConfirm({ show: false, id: null })}
       />
       <LicenseQuotaModal {...quotaModalProps} />
     </div>

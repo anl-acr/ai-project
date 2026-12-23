@@ -1225,14 +1225,17 @@ export default function FederationMultisitePanel({
       )}
 
       {/* Custom Delete Confirmation Modal */}
-      {deleteTargetSite && (
-        <ConfirmDeleteModal
-          title="Şube Kaydını Sil"
-          message={`'${deleteTargetSite.site_name}' (${deleteTargetSite.site_code}) şubesini merkez filodan kaldırmak istediğinize emin misiniz? Şube yerel çalışmaya devam eder ancak merkeze senkronizasyonu durur.`}
-          onConfirm={handleDeleteSite}
-          onCancel={() => setDeleteTargetSite(null)}
-        />
-      )}
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteTargetSite)}
+        title="Şube Kaydını Sil"
+        message={
+          deleteTargetSite
+            ? `'${deleteTargetSite.site_name}' (${deleteTargetSite.site_code}) şubesini merkez filodan kaldırmak istediğinize emin misiniz? Şube yerel çalışmaya devam eder ancak merkeze senkronizasyonu durur.`
+            : ""
+        }
+        onConfirm={handleDeleteSite}
+        onClose={() => setDeleteTargetSite(null)}
+      />
     </div>
   );
 }
