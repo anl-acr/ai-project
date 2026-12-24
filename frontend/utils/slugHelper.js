@@ -7,6 +7,7 @@ export const TAB_TURKISH_SLUGS = {
   "omnichannel": "coklu-kanal",
   "api-budgets": "api-butce-ve-tuketim",
   "ai-agents": "yapay-zeka-temsilcileri",
+  "cx-voc-suite": "musteri-deneyimi-cx-voc",
   "rag-kb": "bilgi-bankasi",
   "rule-editor": "kural-editoru",
   "users": "kullanicilar",

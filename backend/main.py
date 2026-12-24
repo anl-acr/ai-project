@@ -495,7 +495,7 @@ async def observability_rate_limit_and_error_middleware(request: Request, call_n
     return response
 
 
-from backend.routers import sip_debugger, workspace_enhancements, hotel_pms, observability, qa_triage, supervisor_tools
+from backend.routers import sip_debugger, workspace_enhancements, hotel_pms, observability, qa_triage, supervisor_tools, cx_voc
 from backend.services.federation_service import federation_router, start_federation_sync_worker
 app.include_router(sip_debugger.router)
 app.include_router(workspace_enhancements.router)
@@ -503,6 +503,7 @@ app.include_router(hotel_pms.router)
 app.include_router(observability.router)
 app.include_router(qa_triage.router)
 app.include_router(supervisor_tools.router)
+app.include_router(cx_voc.router)
 app.include_router(federation_router)
 
 @app.on_event("startup")
@@ -2262,6 +2263,7 @@ DEFAULT_SETTINGS = {
                 "kvkk_consent:read", "kvkk_consent:write",
                 "federation_multisite:read", "federation_multisite:write", "federation_multisite:delete",
                 "ha_cluster:read", "ha_cluster:write",
+                "cx_voc:read", "cx_voc:write", "cx_voc:delete",
                 "datetime_settings:read", "datetime_settings:write",
                 "setup_wizard:access",
                 "profile_settings:access",
@@ -3570,6 +3572,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     "kvkk_consent:read", "kvkk_consent:write",
                     "federation_multisite:read", "federation_multisite:write", "federation_multisite:delete",
                     "ha_cluster:read", "ha_cluster:write",
+                    "cx_voc:read", "cx_voc:write", "cx_voc:delete",
                     "datetime_settings:read", "datetime_settings:write",
                     "live_translator_settings:read", "live_translator_settings:write",
                     "setup_wizard:access",
@@ -34490,6 +34493,7 @@ async def get_license_status(request: Request):
         "pbx": True,
         "call_center": _af_is_all or any(k in allowed_features for k in _cc_keys),
         "ai": _af_is_all or any(k in allowed_features for k in _ai_keys),
+        "cx_voc": _af_is_all or ("cx_voc" in allowed_features and "-cx_voc" not in allowed_features),
         "omnichannel": _af_is_all or ("omnichannel" in allowed_features),
     }
 

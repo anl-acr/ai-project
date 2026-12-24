@@ -189,6 +189,23 @@ export const PLATFORM_TABS = [
     ],
   },
   {
+    id: "cx-voc",
+    label: "CX / VoC Suite",
+    badge: "Eklenti Modül • NPS/CSAT • Closed-Loop • EX • İtibar",
+    title: "Ayrı VoC Yazılımına Gerek Kalmadan Uçtan Uca Müşteri & Çalışan Deneyimi",
+    description:
+      "Çok sorulu dallanan Web/WhatsApp/SMS anketleri, düşük puanlarda otomatik açılan SLA'lı kapalı döngü geri kazanım vakaları, anonim çalışan nabzı (eNPS), resmi itibar merkezi ve AI rakip kıyaslama tek santral çekirdeğinde.",
+    screenshot: "/screenshots/qa-triage.jpg",
+    screenshotAlt: "Nornia CX / VoC Suite — Anket Stüdyosu, Kapalı Döngü Vakalar, Anonim EX ve İtibar Merkezi",
+    docUrl: "https://dokuman.nornia.com.tr/musteri-deneyimi-cx-voc/",
+    bullets: [
+      "Dallanan Anket Stüdyosu (/s/{token}): NPS (-100/+100), CSAT, CES ölçümleri ve çağrı/sohbet sonu otomatik gönderim",
+      "Kapalı Döngü (Closed-Loop) Vaka & SLA: Düşük puanda departmana otomatik ticket açar, geri arama + çözüm teyit anketiyle döngüyü kapatır",
+      "Çalışan Deneyimi (EX / eNPS): Min. 5 katılımcı gizlilik kalkanıyla tam anonim departman nabız anketleri",
+      "İtibar & Rakip Kıyaslama: Google Haritalar, Meta yorumları, App/Play Store ve Evrensel Webhook yorumlarında AI yanıt önerisi ve özellik matrisi",
+    ],
+  },
+  {
     id: "callflow",
     label: "Görsel IVR & Dialer",
     badge: "Kodsuz Çağrı Akışı",
@@ -887,6 +904,13 @@ export const PLAN_COMPARISON_CATEGORIES = [
         starter: false,
         professional: false,
         enterprise: true,
+      },
+      {
+        feature: "Nornia CX / VoC Suite (Anket Stüdyosu, Kapalı Döngü Ticket/SLA, Anonim EX/eNPS, İtibar & Rakip Kıyaslama)",
+        note: "Ayrı lisanslanabilir kurumsal VoC eklentisi — yanıt kotasız sabit abonelik",
+        starter: false,
+        professional: "Eklenti",
+        enterprise: "Eklenti / Dahil",
       },
     ],
   },

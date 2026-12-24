@@ -1095,6 +1095,153 @@ class CallTechnicalTrace(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
 
 
+# ==============================================================================
+# NORNIA CX / VoC SUITE (ADD-ON LICENSABLE MODULE — ALL 3 PHASES)
+# ==============================================================================
+class CxSurvey(Base):
+    """Multi-question branching Web/SMS/WhatsApp/Email & Anonymous EX survey definition."""
+    __tablename__ = "cx_surveys"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    title = Column(String, nullable=False)
+    description = Column(Text, default="")
+    survey_type = Column(String, default="cx_nps", index=True)  # cx_nps | cx_csat | cx_ces | ex_pulse | ex_enps
+    is_anonymous = Column(Boolean, default=False)
+    min_anon_group_size = Column(Integer, default=5)
+    channels = Column(JSON, default=lambda: ["web", "whatsapp", "email"])
+    auto_trigger = Column(String, default="manual", index=True)  # manual | call_end | chat_end | scheduled
+    questions = Column(JSON, default=list)
+    low_score_auto_case = Column(Boolean, default=True)
+    default_case_department = Column(String, default="Müşteri İlişkileri")
+    default_sla_hours = Column(Integer, default=4)
+    thank_you_message = Column(Text, default="Değerli geri bildiriminiz için teşekkür ederiz.")
+    active = Column(Boolean, default=True, index=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+
+class CxSurveyInvite(Base):
+    """Unique one-time survey invitation token (/s/{token}) with channel & call linkage."""
+    __tablename__ = "cx_survey_invites"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    survey_id = Column(Integer, index=True, nullable=False)
+    token = Column(String, unique=True, index=True, nullable=False)
+    recipient_name = Column(String, default="")
+    recipient_contact = Column(String, default="")
+    department = Column(String, default="")
+    agent_ext = Column(String, default="", index=True)
+    call_id = Column(String, default="", index=True)
+    channel = Column(String, default="web")
+    status = Column(String, default="pending", index=True)  # pending | completed | expired
+    sent_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+    completed_at = Column(DateTime, nullable=True)
+
+
+class CxSurveyResponse(Base):
+    """Submitted survey answers with computed NPS/CSAT/CES and AI topic/sentiment tags."""
+    __tablename__ = "cx_survey_responses"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    survey_id = Column(Integer, index=True, nullable=False)
+    invite_id = Column(Integer, nullable=True, index=True)
+    respondent_hash = Column(String, default="", index=True)  # For EX anonymous deduplication
+    respondent_name = Column(String, default="")  # Empty when is_anonymous=True
+    respondent_contact = Column(String, default="")
+    department = Column(String, default="", index=True)
+    agent_ext = Column(String, default="", index=True)
+    call_id = Column(String, default="", index=True)
+    nps_score = Column(Integer, nullable=True)   # 0..10
+    csat_score = Column(Integer, nullable=True)  # 1..5
+    ces_score = Column(Integer, nullable=True)   # 1..7
+    answers = Column(JSON, default=dict)
+    comment_text = Column(Text, default="")
+    ai_sentiment = Column(String, default="neutral", index=True)  # positive | neutral | negative
+    ai_topics = Column(JSON, default=list)
+    ai_summary = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+
+
+class CxCase(Base):
+    """Closed-Loop Customer Recovery Case / Ticket with SLA countdown & resolution verification."""
+    __tablename__ = "cx_cases"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    case_no = Column(String, unique=True, index=True, nullable=False)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    source = Column(String, default="manual", index=True)  # survey_low_score | ai_call_negative | reputation_review | manual
+    source_ref_id = Column(String, default="", index=True)
+    customer_name = Column(String, default="")
+    customer_phone = Column(String, default="")
+    customer_email = Column(String, default="")
+    title = Column(String, nullable=False)
+    description = Column(Text, default="")
+    topic_tag = Column(String, default="Genel", index=True)
+    priority = Column(String, default="normal", index=True)  # low | normal | high | critical
+    status = Column(String, default="open", index=True)  # open | in_progress | contacted | verification_sent | closed
+    assigned_department = Column(String, default="Müşteri İlişkileri", index=True)
+    assigned_user_id = Column(String, default="")
+    assigned_user_name = Column(String, default="")
+    sla_hours = Column(Integer, default=4)
+    sla_due_at = Column(DateTime, nullable=True, index=True)
+    resolution_note = Column(Text, default="")
+    verification_token = Column(String, default="")
+    verification_score = Column(Integer, nullable=True)
+    comments = Column(JSON, default=list)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+    closed_at = Column(DateTime, nullable=True)
+
+
+class CxReputationSource(Base):
+    """Official API & Universal Webhook sources for Brand Reputation & Competitor Intelligence."""
+    __tablename__ = "cx_reputation_sources"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    name = Column(String, nullable=False)
+    platform = Column(String, default="google_business", index=True)
+    # google_business | instagram_comments | facebook_comments | app_store | google_play | webhook_custom
+    brand_name = Column(String, default="")
+    is_competitor = Column(Boolean, default=False, index=True)
+    external_id = Column(String, default="")
+    api_token_masked = Column(String, default="")
+    webhook_secret = Column(String, default="")
+    active = Column(Boolean, default=True)
+    last_sync_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+
+
+class CxReputationReview(Base):
+    """Unified public reviews & competitor reviews with AI attribute-level scoring."""
+    __tablename__ = "cx_reputation_reviews"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    source_id = Column(Integer, nullable=True, index=True)
+    platform = Column(String, default="google_business", index=True)
+    brand_name = Column(String, default="", index=True)
+    is_competitor = Column(Boolean, default=False, index=True)
+    external_review_id = Column(String, default="", index=True)
+    author_name = Column(String, default="Anonim")
+    rating = Column(Integer, default=5, index=True)  # 1..5
+    review_text = Column(Text, default="")
+    review_date = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+    ai_sentiment = Column(String, default="neutral", index=True)
+    ai_topics = Column(JSON, default=list)
+    ai_attributes = Column(JSON, default=dict)  # {"Fiyat": 80, "Kargo": 40, "Müşteri Hizmetleri": 90, ...}
+    ai_suggested_reply = Column(Text, default="")
+    reply_text = Column(Text, default="")
+    replied_at = Column(DateTime, nullable=True)
+    replied_by = Column(String, default="")
+    linked_case_id = Column(Integer, nullable=True, index=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+
+
+
 
 
 

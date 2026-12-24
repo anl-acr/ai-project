@@ -285,6 +285,7 @@ const CustomReportBuilderPanel = dynamicPanel(() => import("../components/report
 const ScheduledReportsPanel = dynamicPanel(() => import("../components/settings/ScheduledReportsPanel"));
 const AIConfigAssistantPanel = dynamicPanel(() => import("../components/settings/AIConfigAssistantPanel"));
 const QATriageCenterPanel = dynamicPanel(() => import("../components/callcenter/QATriageCenterPanel"));
+const CxVocSuitePanel = dynamicPanel(() => import("../components/cx/CxVocSuitePanel"));
 
 const SUPER_ADMIN = {
   id: 9999,
@@ -552,7 +553,7 @@ export default function Home() {
     if (["call-center", "omnichannel"].includes(tabId)) return "operations";
     if (["pbx-board", "wallboard", "realtime-calls", "dashboard", "system-status"].includes(tabId)) return "panolar";
     if (["acd-queues", "dialer", "calendar"].includes(tabId)) return "callCenterGroup";
-    if (["ai-config-assistant", "ai-agents", "qa-triage", "omnichannel-chatbot", "rag-kb", "rule-editor", "api-budgets"].includes(tabId)) return "ai";
+    if (["ai-config-assistant", "ai-agents", "qa-triage", "cx-voc-suite", "omnichannel-chatbot", "rag-kb", "rule-editor", "api-budgets"].includes(tabId)) return "ai";
     if (tabId === "scheduled-reports" || tabId === "reports" || String(tabId).startsWith("reports-")) return "reportsGroup";
     if (["settings", "event-logs", "troubleshooting", "sip-debugger", "security"].includes(tabId)) return "system";
     return "pbxGroup";
@@ -3884,6 +3885,7 @@ export default function Home() {
       "announcements": "Anons Yönetimi",
       "acd-queues": "ACD Kuyruk Yönetimi",
       "qa-triage": "AI Kalite Triyaj & Anomali Merkezi",
+      "cx-voc-suite": "Nornia CX / VoC Suite (Müşteri & Çalışan Deneyimi)",
       "ring-groups": "Çalma Grupları",
       "auto-provision": "Oto Provizyon",
       "outbound-rules": "Giden Arama Kuralları",
@@ -4361,6 +4363,10 @@ export default function Home() {
       if (af.includes("-qa_triage")) return false;
       return af.includes("qa_triage") || af.includes("qa") || af.includes("ai_agents") || af.includes("acd_queues") || af.includes("supervisor");
     }
+    if (featId === "cx_voc") {
+      if (af.includes("-cx_voc")) return false;
+      return af.includes("cx_voc");
+    }
     if (["reports_ring_group", "reports_emergency_alerts", "reports_subscriber_summary", "reports_direct_missed", "reports_recording_access"].includes(featId)) {
       if (af.includes(`-${featId}`)) return false;
       return af.includes(featId) || af.includes("reports_audio") || af.includes("reports_cdr") || af.includes("reports_pano") || af.includes("reports_all") || af.includes("reports");
@@ -4415,6 +4421,7 @@ export default function Home() {
     announcements: "announcements",
     "acd-queues": "acd_queues",
     "qa-triage": "qa_triage",
+    "cx-voc-suite": "cx_voc",
     "ring-groups": "ring_groups",
     "auto-provision": "autoprovision",
     "outbound-rules": "outbound_rules",
@@ -4523,6 +4530,7 @@ export default function Home() {
     { id: "ring-groups", group: "Santral & Yönlendirme", label: "Çalma Grupları", shortLabel: "Çalma Grubu", icon: PhoneCall, allowed: hasRingGroupsPermission },
     { id: "acd-queues", group: "Santral & Yönlendirme", label: "ACD Kuyruk Yönetimi", shortLabel: "Kuyruklar", icon: Users, allowed: hasQueuesPermission },
     { id: "qa-triage", group: "Operasyon & Canlı Ekranlar", label: "AI Kalite Triyaj Merkezi", shortLabel: "QA Triyaj", icon: ShieldAlert, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "qa_triage" || p.startsWith("qa_triage:")))) },
+    { id: "cx-voc-suite", group: "Yapay Zeka & Analiz", label: "Müşteri Deneyimi (CX / VoC)", shortLabel: "CX / VoC", icon: Sparkles, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "cx_voc" || p.startsWith("cx_voc:")))) },
     { id: "call-flow", group: "Santral & Yönlendirme", label: "Arama Akış Yönetimi", shortLabel: "Akış Yönetimi", icon: GitBranch, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && isFeatureVisibleInMenu("call_flow") },
     { id: "inbound-rules", group: "Santral & Yönlendirme", label: "Gelen Arama Kuralı", shortLabel: "Gelen Kural", icon: Phone, allowed: hasInboundRulesPermission },
     { id: "outbound-rules", group: "Santral & Yönlendirme", label: "Giden Arama Kuralı", shortLabel: "Giden Kural", icon: PhoneOutgoing, allowed: hasOutboundRulesPermission },
@@ -5121,7 +5129,7 @@ export default function Home() {
           })()}
 
           {/* Group 4: Yapay Zeka (Enterprise / AI Suite) */}
-          {["ai_config_assistant", "ai_agents", "qa_triage", "omnichannel_chatbot", "rag_kb", "rule_editor", "api_budgets"].some((fid) => isFeatureVisibleInMenu(fid)) && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("ai_agents:") || p.startsWith("qa_triage:") || p === "qa_triage" || p.startsWith("omnichannel_chatbot:") || p.startsWith("ai_config_assistant:") || p.startsWith("rag:") || p.startsWith("rag_kb:") || p.startsWith("knowledge_base:") || p.startsWith("rules:") || p.startsWith("rule_editor:") || p === "api_budgets" || p.startsWith("api_budgets:") || p.startsWith("budget:")))) && (
+          {["ai_config_assistant", "ai_agents", "qa_triage", "cx_voc", "omnichannel_chatbot", "rag_kb", "rule_editor", "api_budgets"].some((fid) => isFeatureVisibleInMenu(fid)) && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("ai_agents:") || p.startsWith("qa_triage:") || p === "qa_triage" || p.startsWith("cx_voc:") || p === "cx_voc" || p.startsWith("omnichannel_chatbot:") || p.startsWith("ai_config_assistant:") || p.startsWith("rag:") || p.startsWith("rag_kb:") || p.startsWith("knowledge_base:") || p.startsWith("rules:") || p.startsWith("rule_editor:") || p === "api_budgets" || p.startsWith("api_budgets:") || p.startsWith("budget:")))) && (
           <div className={`aida-sidebar-group flex flex-col gap-1 ${sidebarGroupDividerCls}`}>
             {!isSidebarCollapsed ? (
               <button
@@ -5206,6 +5214,23 @@ export default function Home() {
                     </span>
                   )}
                   {renderTierLockBadge("qa_triage")}
+                </button>
+              )}
+
+              {isFeatureVisibleInMenu("cx_voc") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "cx_voc" || p.startsWith("cx_voc:")))) && (
+                <button
+                  onClick={() => setActiveTab("cx-voc-suite")}
+                  aria-current={activeTab === "cx-voc-suite" ? "page" : undefined}
+                  title="Nornia CX / VoC Suite (Anket, Kapalı Döngü Vaka, EX & İtibar)"
+                  className={`w-full flex items-center ${
+                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                    activeTab === "cx-voc-suite" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                  }`}
+                >
+                  <Sparkles size={16} className={`shrink-0 ${activeTab === "cx-voc-suite" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[155px] opacity-100"}`}>CX / VoC Suite</span>
+                  {renderTierLockBadge("cx_voc")}
                 </button>
               )}
 
@@ -6729,7 +6754,7 @@ export default function Home() {
           key={activeTenantId}
           ref={mainStageRef}
           tabIndex={-1}
-          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["pbx-board", "wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "qa-triage", "call-flow", "work-hours", "ai-agents", "omnichannel-chatbot", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-emergency-alerts", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "reports-recording-access", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "bulk-config", "conferences", "emergency-alerts", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
+          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["pbx-board", "wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "qa-triage", "cx-voc-suite", "call-flow", "work-hours", "ai-agents", "omnichannel-chatbot", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-emergency-alerts", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "reports-recording-access", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "bulk-config", "conferences", "emergency-alerts", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
         >
           <div className={activeTab === "call-center" && isTabLicensed("call-center") ? "w-full h-full flex aida-panel-enter" : "hidden"}>
             <AgentPanel 
@@ -7141,6 +7166,22 @@ export default function Home() {
               }
               initialCaseId={qaTriageInitialCaseId}
               onPendingCountChange={setQaTriagePendingCount}
+            />
+          )}
+
+          {activeTab === "cx-voc-suite" && (
+            <CxVocSuitePanel
+              backendHost={backendHost}
+              canWrite={
+                currentUser?.role === "admin" ||
+                !Array.isArray(currentRolePermissions) ||
+                currentRolePermissions.includes("cx_voc:write")
+              }
+              canDelete={
+                currentUser?.role === "admin" ||
+                !Array.isArray(currentRolePermissions) ||
+                currentRolePermissions.includes("cx_voc:delete")
+              }
             />
           )}
 

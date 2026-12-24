@@ -717,6 +717,8 @@ _PUBLIC_PREFIXES = (
     "/api/downloads/desktop/",
     "/api/downloads/mobile/",
     "/api/downloads/teams-app",
+    "/api/public/survey/",
+    "/api/public/cx/reputation-webhook/",
     "/api/prov/",
     "/api/phonebook/",
     "/tftp-root/",

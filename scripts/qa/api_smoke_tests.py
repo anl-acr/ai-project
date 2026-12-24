@@ -161,6 +161,26 @@ def run_offline_service_tests() -> None:
     except Exception as exc:
         fail(f"teams_addon_service testi başarısız: {exc}")
 
+    # Test 7: Nornia CX / VoC Suite core analytics & NLP engine
+    try:
+        from backend.services.cx_voc_service import (
+            SURVEY_TEMPLATES,
+            analyze_feedback_text,
+            compute_nps,
+            generate_review_reply_suggestion,
+        )
+
+        assert len(SURVEY_TEMPLATES) >= 3
+        assert compute_nps([10, 9, 8, 5]) == 25  # 2 promoters - 1 detractor / 4 = +25
+        ai = analyze_feedback_text("Kargo çok gecikti ama temsilci çok nazikti", rating=2)
+        assert ai["sentiment"] == "negative"
+        assert "Kargo & Teslimat" in ai["topics"]
+        rep = generate_review_reply_suggestion("Ayşe", 2, "Kargo gecikti", ai["topics"], "Nornia")
+        assert "Ayşe" in rep and len(rep) > 30
+        ok("cx_voc_service: NPS hesabı, AI konu/duygu analizi, şablonlar ve yanıt önerisi doğrulandı.")
+    except Exception as exc:
+        fail(f"cx_voc_service testi başarısız: {exc}")
+
 
 def _http_req(url: str, method: str = "GET", headers: dict | None = None, body: dict | None = None) -> tuple[int, str]:
     data = json.dumps(body).encode("utf-8") if body is not None else None

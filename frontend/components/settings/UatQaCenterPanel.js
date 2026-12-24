@@ -251,6 +251,17 @@ const UAT_MODULES = [
       { id: "UAT-17.5", title: "Microsoft Teams Add-On — Teams Yükleme, /teams Oturum & Tema Uyumu", steps: "Teams Admin Center (veya Teams → Uygulamalar → Özel Uygulama Yükle) üzerinden nornia-teams-app.zip paketini yükleyin ve sol menüden Nornia Telefon sekmesini açıp giriş yapın.", expected: "iframe/CSP engeli olmadan /teams ekranı açılır; Teams Açık/Koyu temasına otomatik uyum sağlar ve giriş sonrası Web Telefon, Kayıp Çağrı, Geçmiş ve Rehber sekmeleri çalışır." },
       { id: "UAT-17.6", title: "Microsoft Teams Add-On — Teams İçi Mikrofon & WebRTC Çağrı Testi", steps: "Microsoft Teams içindeki Nornia Telefon sekmesinden mikrofon iznini onaylayıp bir dahili veya dış numara arayın; görüşme sırasında Kayıp Çağrı / Rehber sekmelerine geçip geri dönün.", expected: "Teams içi WebRTC sesi çift yönlü net kurulur; sekme değiştirirken aktif çağrı kesilmez." }
     ]
+  },
+  {
+    id: "m18",
+    title: "18. Nornia CX / VoC Suite (Anket, Kapalı Döngü Vaka, EX & İtibar)",
+    tests: [
+      { id: "UAT-18.1", title: "Anket Stüdyosu — Hazır Şablon, Dallanan /s/{token} & NPS Hesabı", steps: "CX / VoC Suite → Anket Stüdyosu'nda 'Hazır Şablon Yükle'ye basın, NPS anketi için Link Üret → Önizle açın; NPS 5 seçip dallanan 'Neden' sorusunun açıldığını görerek gönderin.", expected: "Anket giriş istemeden mobilde/webde açılır, dallanan soru dinamik belirir, yanıt kaydedilir ve VoC Pano NPS skoru güncellenir." },
+      { id: "UAT-18.2", title: "Kapalı Döngü (Closed-Loop) Otomatik Vaka & SLA Geri Sayımı", steps: "UAT-18.1'de düşük puan (NPS ≤ 6) gönderdikten sonra 'Kapalı Döngü Vakalar' sekmesini açın, vakayı seçip çözüm notu girerek 'Teyit Anketi Gönder & Döngüyü Kapat' butonuna basın.", expected: "Düşük puanda ilgili departmana SLA geri sayımlı vaka otomatik açılır; çözüm sonrası durum 'Teyit Anketi Gönderildi' / 'Döngü Kapandı' olur." },
+      { id: "UAT-18.3", title: "Çalışan Deneyimi (EX / eNPS) & Min. 5 Kişi Anonimlik Kalkanı", steps: "Çalışan Deneyimi sekmesinden bir departman için toplu anonim link üretin ve 1–2 test yanıtı gönderin.", expected: "Yanıtlarda çalışan kimliği görünmez; 5 kişiden az yanıt veren departmanın skoru 'Gizlilik Maskeli' olarak gizlenir." },
+      { id: "UAT-18.4", title: "İtibar Merkezi — Webhook, AI Yanıt Önerisi & Vaka Dönüşümü", steps: "İtibar & Yorum Merkezi'nden 2 yıldızlı bir test yorumu ekleyin; otomatik AI yanıt önerisini düzenleyip yayınlayın ve 'Vaka (Ticket) Aç' butonunu test edin.", expected: "AI duygu ve konu etiketlerini otomatik çıkarır, nazik Türkçe yanıt önerir ve tek tıkla SLA'lı vaka oluşturur." },
+      { id: "UAT-18.5", title: "Rakip Kıyaslama (Competitive Intelligence) Özellik Matrisi", steps: "Rakip Kıyaslama sekmesinden kendi markanız ve 1 rakip marka için yorumlar ekleyip tabloyu inceleyin.", expected: "Fiyat, Kargo, Müşteri Hizmetleri, Kalite gibi özelliklerde 0–100 skorları ve rakiplerin AI zayıf noktaları karşılaştırmalı listelenir." }
+    ]
   }
 ];
 

@@ -375,5 +375,81 @@ export const CHAPTERS_YAPAY_ZEKA = [
     ],
     relatedPages: ["ai-temsilcileri", "omnichannel-chatbot", "rapor-duygu-analizi", "canli-cagri-izleme"],
     relatedApis: ["GET /api/v1/ai-agents", "GET /api/workspace/crisis-alerts"]
+  },
+  {
+    id: "musteri-deneyimi-cx-voc",
+    number: "13",
+    groupId: "yapay-zeka",
+    category: "Yapay Zeka & Bilgi",
+    title: "Nornia CX / VoC Suite — Anket Stüdyosu, Kapalı Döngü Vaka (SLA), EX & İtibar Merkezi",
+    shortTitle: "CX / VoC Suite",
+    menuPath: "Yapay Zeka & Bilgi → CX / VoC Suite (6 Alt Sekme • Eklenti Lisans Modülü)",
+    pbxRoute: "/?tab=musteri-deneyimi-cx-voc",
+    permissions: ["cx_voc:read", "cx_voc:write", "cx_voc:delete"],
+    badge: "Eklenti Lisans • NPS/CSAT/CES • Closed-Loop • EX • İtibar",
+    readMinutes: 16,
+    summary:
+      "Nornia CX / VoC Suite, ayrı lisanslanabilir bir kurumsal eklenti modülü olarak santralinizin üzerine harici 3. parti VoC yazılımı kurma ihtiyacını ortadan kaldırır. Çok sorulu dallanan Web/SMS/WhatsApp anketleri (NPS/CSAT/CES), düşük puanlarda otomatik açılan SLA'lı Kapalı Döngü Vaka/Ticket yönetimi, 5 kişi gizlilik kalkanlı anonim Çalışan Deneyimi (EX/eNPS), Google/Meta/App Store/Webhook İtibar Merkezi ve AI Rakip Kıyaslama panosunu tek çatı altında sunar.",
+    prerequisites: [
+      "Lisans anahtarında `cx_voc` eklenti modülü (veya tam `*` kurumsal lisans) aktif olmalıdır.",
+      "Rol ayarlarında ilgili yöneticilere `cx_voc:read`, `cx_voc:write` ve isteğe bağlı `cx_voc:delete` yetkileri tanımlanır.",
+      "WhatsApp veya E-Posta üzerinden otomatik anket dağıtımı için ilgili kanal (WhatsApp Cloud API / SMTP) yapılandırılmış olmalıdır; kanal yoksa tek kullanımlık `/s/{token}` web bağlantısı her zaman üretilir."
+    ],
+    fieldTable: [
+      { field: "VoC Genel Bakış Panosu", type: "NPS (-100/+100), CSAT, CES, eNPS, SLA", defaultVal: "Gerçek Zamanlı", required: false, description: "Tüm anket, vaka ve itibar yorumlarını tek ekranda birleştirerek gerçek NPS, CSAT, CES, eNPS, Kapalı Döngü Kapanma Oranı ve AI konu/duygu dağılımını gösterir." },
+      { field: "Anket Stüdyosu & Dallanan Mantık", type: "NPS / CSAT / CES / Çoktan Seçmeli / Metin", defaultVal: "/s/{token} Kamu Sayfası", required: true, description: "Giriş gerektirmeyen mobil uyumlu `/s/{token}` sayfası. Örn. NPS ≤ 6 seçildiğinde 'Deneyiminizi olumsuz etkileyen ana konu hangisiydi?' sorusunu dinamik açar." },
+      { field: "Düşük Puanda Otomatik Kapalı Döngü Vaka", type: "Ticket + Departman + SLA (saat)", defaultVal: "Aktif (4 saat SLA)", required: false, description: "NPS ≤ 6, CSAT ≤ 2 veya CES ≤ 2 yanıtı geldiğinde AI konu etiketine göre (Lojistik, Finans, Çağrı Merkezi, BT) ilgili departmana SLA geri sayımlı vaka otomatik açar." },
+      { field: "Çalışan Deneyimi (EX / Anonim eNPS)", type: "Anonim Hash + Min. 5 Kişi Kalkanı", defaultVal: "Min. 5 Katılımcı", required: false, description: "Çalışan yanıtları kimliksiz saklanır; 5 kişiden az yanıt veren departmanların skorları gizlilik gereği otomatik maskelenir." },
+      { field: "İtibar & Yorum Merkezi", type: "Google Maps / IG / FB / App & Play Store / Webhook", defaultVal: "AI Yanıt Önerisi + Vaka", required: false, description: "Resmi API veya Evrensel Webhook (`POST /api/public/cx/reputation-webhook/{source_id}`) üzerinden gelen tüm yorumları AI ile puanlar, nazik Türkçe yanıt önerir ve tek tıkla Ticket açar." },
+      { field: "Rakip Kıyaslama (Competitive Intel)", type: "Özellik Bazlı 0–100 Matrisi", defaultVal: "6 İş Özelliği", required: false, description: "Kendi markanız ile rakiplerin Fiyat, Kargo, Müşteri Hizmetleri, Hız, Kalite ve Dijital alanlarındaki AI puanlarını ve rakiplerin zayıf noktalarını yan yana kıyaslar." }
+    ],
+    sections: [
+      {
+        heading: "1. Faz 1 — Dallanan Anket Stüdyosu ve Kapalı Döngü (Closed-Loop) Akışı",
+        body: "Anket Stüdyosu'nda tek tıkla 3 hazır kurumsal şablon (Çağrı Sonu NPS+CSAT, Destek CES, Anonim Çalışan eNPS) yüklenebilir. Bir müşteri düşük puan verdiğinde sistem otomatik olarak departmana SLA'lı vaka açar; yetkili kişi vaka içinden tek tıkla müşteriyi geri arar, çözüm notunu girer ve müşteriye teyit anketi göndererek döngüyü kapatır.",
+        steps: [
+          "Sol menüden **Yapay Zeka & Bilgi → CX / VoC Suite** ekranını açın ve **Anket Stüdyosu** sekmesinden **Hazır Şablon Yükle** butonuna basın.",
+          "İlgili anket kartında **Link / Gönder** butonuna tıklayarak tek kullanımlık `/s/{token}` bağlantısı üretin (isteğe bağlı olarak WhatsApp veya E-Posta ile anında gönderin).",
+          "Düşük puanlı yanıtlar (NPS ≤ 6 veya CSAT ≤ 2) anında **Kapalı Döngü Vakalar** sekmesinde SLA geri sayımıyla listelenir.",
+          "Vakayı açıp müşteriyi geri arayın, çözüm notunu girin ve **Çözümü Kaydet & Döngüyü Kapat** diyerek çözüm sonrası teyit anketini tetikleyin."
+        ]
+      },
+      {
+        heading: "2. Faz 2 — Anonim Çalışan Deneyimi (EX / eNPS) ve Gizlilik Kalkanı",
+        body: "**Çalışan Deneyimi (EX)** sekmesi, aynı anket motorunu İK ve ekip liderleri için tam anonim modda çalıştırır. Departman seçip **Anonim Link Üret** dediğinizde her çalışan için tek kullanımlık benzersiz bağlantı oluşur; yanıtlar kullanıcı adından bağımsız tek yönlü hash ile kaydedilir ve minimum katılımcı eşiği (varsayılan 5 kişi) altındaki departmanlar otomatik maskelenir."
+      },
+      {
+        heading: "3. Faz 3 — İtibar Merkezi, Evrensel Webhook ve Rakip Kıyaslama",
+        body: "**İtibar & Yorum Merkezi** sekmesinden Google Haritalar, Instagram/Facebook Yorumlar, App Store/Google Play veya Şikayetvar/Pazar Yeri sağlayıcıları için **Evrensel Webhook** kaynağı oluşturabilirsiniz. Oluşan benzersiz URL ve `X-CX-Secret` anahtarıyla dış yorumlar anlık akar; AI her yoruma duygu, özellik puanı (0–100) ve hazır yanıt önerisi üretir. Rakip markalar için açılan kaynaklar **Rakip Kıyaslama** sekmesinde özellik bazlı matris olarak gösterilir.",
+        codeBlock: {
+          title: "Evrensel İtibar Webhook Örneği (POST /api/public/cx/reputation-webhook/{source_id})",
+          code: `curl -X POST "https://app.nornia.com.tr/api/public/cx/reputation-webhook/1" \\
+  -H "Content-Type: application/json" \\
+  -H "X-CX-Secret: <KAYNAK_WEBHOOK_SECRET>" \\
+  -d '{
+    "author_name": "Ahmet Y.",
+    "rating": 2,
+    "review_text": "Kargo teslimatı çok gecikti ama müşteri hizmetleri temsilcisi ilgiliydi."
+  }'`
+        }
+      }
+    ],
+    troubleshooting: [
+      { problem: "Departman eNPS skoru 'Gizlilik Maskeli' görünüyor", cause: "Anonimlik kalkanı gereği ilgili departmandan minimum eşik (varsayılan 5 kişi) altında yanıt toplanmıştır.", solution: "En az 5 çalışan yanıt verdiğinde departman kırılımı otomatik olarak açılır; genel şirket eNPS skoru toplam yanıt üzerinden görünür." },
+      { problem: "Sol menüde 'CX / VoC Suite' sekmesini göremiyorum", cause: "Lisans paketinde `cx_voc` eklentisi kapalıdır veya kullanıcının rolünde `cx_voc:read` yetkisi işaretli değildir.", solution: "Sistem Ayarları → Roller ekranından `cx_voc` izinlerini verin ve lisansınızda `cx_voc` modülünün aktif olduğunu doğrulayın." }
+    ],
+    relatedPages: ["ai-kalite-triyaj", "rapor-anket-csat", "rapor-duygu-analizi", "rapor-musteri-cile-noktalari"],
+    relatedApis: [
+      "GET /api/cx/overview",
+      "GET /api/cx/surveys",
+      "POST /api/cx/surveys/{survey_id}/send-invite",
+      "GET /api/public/survey/{token}",
+      "POST /api/public/survey/{token}/submit",
+      "GET /api/cx/cases",
+      "POST /api/cx/cases/{case_id}/close-loop",
+      "GET /api/cx/ex/analytics",
+      "POST /api/public/cx/reputation-webhook/{source_id}",
+      "GET /api/cx/competitive/dashboard"
+    ]
   }
 ];
