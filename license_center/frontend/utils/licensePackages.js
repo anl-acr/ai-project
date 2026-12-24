@@ -195,10 +195,24 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "server_ssh", label: "Sunucu Web SSH Terminali" },
       { id: "tenants", label: "Çoklu Müşteri (Multi-Tenant)" }
     ]
+  },
+  {
+    id: "addons",
+    title: "7. Opsiyonel Kurumsal Eklentiler (Ayrı Lisanslanabilir Add-On)",
+    items: [
+      { id: "cx_voc", label: "Nornia CX / VoC Suite (Anket Stüdyosu, Kapalı Döngü Vaka/SLA, EX/eNPS & İtibar)" },
+      { id: "ha_cluster", label: "Nornia Odin HA Cluster (2-Node Aktif-Pasif VIP & Geo-DR)" }
+    ]
   }
 ];
 
+// Ayrı fiyatlandırılan / varsayılan Enterprise paketine otomatik eklenmeyen add-on modüller
+export const SEPARATE_ADDON_MODULE_IDS = ["cx_voc"];
+
 export const ALL_SANTRAL_MODULE_IDS = SANTRAL_MODULE_CATEGORIES.flatMap((c) => c.items.map((i) => i.id));
+export const ENTERPRISE_BASE_MODULE_IDS = ALL_SANTRAL_MODULE_IDS.filter(
+  (id) => !SEPARATE_ADDON_MODULE_IDS.includes(id)
+);
 
 // Core PBX/report modules that PBX auto-enables on legacy licenses unless explicitly opted out via "-<id>".
 // When unchecked in License Center, emitting "-<id>" ensures the PBX disables them immediately.
@@ -347,7 +361,7 @@ export const DEFAULT_PACKAGE_TEMPLATES = {
     shortName: "Enterprise",
     tagline: "Tüm Yapay Zeka (AI) Suite, Acil Durum Bildirim, Otel PMS, Tüm Kanallar, CRM/AD/API, Çoklu Kiracı & 48 Rapor",
     badgeClass: "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30",
-    allowed_features: [...ALL_SANTRAL_MODULE_IDS],
+    allowed_features: [...ENTERPRISE_BASE_MODULE_IDS],
     allowed_sub_features: [...ALL_SUB_FEATURE_IDS],
     allowed_stt_providers: [...ALL_STT_IDS],
     allowed_tts_providers: [...ALL_TTS_IDS],

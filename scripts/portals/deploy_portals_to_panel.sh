@@ -75,6 +75,9 @@ rsync -a --delete "${WEB_SRC}/" /var/www/nornia-web/
 rsync -a --delete "${API_SRC}/" /var/www/nornia-api/
 rsync -a --delete --exclude='downloads/' --exclude='downloads/**' --exclude='videos/' --exclude='videos/**' "${DOCS_SRC}/" /var/www/nornia-docs/
 mkdir -p /var/www/nornia-docs/downloads /var/www/nornia-docs/videos/tr /var/www/nornia-docs/videos/en
+if [[ -d "${REPO_ROOT}/portals/docs-portal/public/downloads" ]]; then
+  rsync -a "${REPO_ROOT}/portals/docs-portal/public/downloads/" /var/www/nornia-docs/downloads/
+fi
 rsync -a "${REPO_ROOT}/portals/docs-portal/public/screenshots/" /var/www/nornia-docs/screenshots/
 rsync -a "${REPO_ROOT}/portals/docs-portal/public/pdfs/" /var/www/nornia-docs/pdfs/
 if [[ -f "${REPO_ROOT}/scripts/installer/install_nornia_online.sh" ]]; then
