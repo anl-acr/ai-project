@@ -35,6 +35,7 @@ import {
   HeroIsometricShowcase,
 } from "../components/HeroYeastarVisuals";
 import LiveTranslateShowcase from "../components/LiveTranslateShowcase";
+import CxVocShowcase from "../components/CxVocShowcase";
 import { RunaMobileVisual, RunaDesktopVisual } from "../components/RunaAppVisuals";
 import PlanComparisonSection from "../components/PlanComparisonSection";
 import ServerSizingModal from "../components/ServerSizingModal";
@@ -55,6 +56,7 @@ import {
 
 const NAV_LINKS = [
   { label: "Platform", href: "#platform" },
+  { label: "CX / VoC", href: "#cx-voc" },
   { label: "Uygulamalar", href: "#uygulamalar" },
   { label: "Tünel", href: "#tunel" },
   { label: "Çözümler", href: "#cozumler" },
@@ -774,6 +776,15 @@ export default function NorniaHomePage() {
           <LiveTranslateShowcase />
 
           {/* ============================================================
+              SECTION 4B — NORNIA CX / VoC SUITE (MÜŞTERİ & ÇALIŞAN DENEYİMİ)
+             ============================================================ */}
+          <CxVocShowcase
+            onRequestCxDemo={() => {
+              setSelectedPlanLabel("Nornia CX / VoC Suite (Eklenti Modülü)");
+            }}
+          />
+
+          {/* ============================================================
               SECTION 5 — RUNA MOBİL & MASAÜSTÜ (Linkus UC Clients Equivalent)
              ============================================================ */}
           <section
@@ -1343,6 +1354,11 @@ export default function NorniaHomePage() {
                   <li>
                     <a href="#platform" className="hover:text-indigo-700">
                       AI Sesli Asistan &amp; Canlı Çeviri
+                    </a>
+                  </li>
+                  <li>
+                    <a href="#cx-voc" className="hover:text-indigo-700">
+                      Nornia CX / VoC Suite (Anket, Vaka/SLA &amp; İtibar)
                     </a>
                   </li>
                   <li>
