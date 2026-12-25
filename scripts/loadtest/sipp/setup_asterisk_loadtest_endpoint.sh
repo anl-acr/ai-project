@@ -43,6 +43,8 @@ if [[ "$CLEANUP" -eq 1 ]]; then
   sed -i '/#include pjsip_nornia_loadtest.conf/d' /etc/asterisk/pjsip.conf 2>/dev/null || true
   sed -i '/#include extensions_nornia_loadtest.conf/d' /etc/asterisk/extensions.conf 2>/dev/null || true
   asterisk -rx "module reload res_pjsip.so" >/dev/null 2>&1 || true
+  asterisk -rx "module reload res_pjsip_endpoint_identifier_ip.so" >/dev/null 2>&1 || true
+  asterisk -rx "pjsip reload" >/dev/null 2>&1 || true
   asterisk -rx "dialplan reload" >/dev/null 2>&1 || true
   systemctl reload fail2ban >/dev/null 2>&1 || true
 
@@ -182,9 +184,11 @@ print(f"  [OK] API Rate Limiter (api_rate_limit_config) geçici beyaz listesine 
 PY
 fi
 
-# 4. Raise Asterisk maxcalls/maxload safety limits for benchmark
+# 4. Raise Asterisk maxcalls/maxload safety limits & reload ALL PJSIP modules (incl. IP identify)
 asterisk -rx "core set maxcalls 5000" >/dev/null 2>&1 || true
 asterisk -rx "module reload res_pjsip.so"
+asterisk -rx "module reload res_pjsip_endpoint_identifier_ip.so" >/dev/null 2>&1 || true
+asterisk -rx "pjsip reload" >/dev/null 2>&1 || true
 asterisk -rx "dialplan reload"
 
 echo "[OK] İzole Yük Testi hazır!"
