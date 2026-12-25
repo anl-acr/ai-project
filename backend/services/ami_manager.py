@@ -2005,6 +2005,8 @@ async def get_ami_manager() -> Manager:
 _last_pjsip_contacts_sync_ts = 0.0
 _last_active_channels_sync_ts = 0.0
 _last_active_channels_sync_authoritative = False
+_pjsip_contacts_sync_lock: Optional[asyncio.Lock] = None
+_active_channels_sync_lock: Optional[asyncio.Lock] = None
 
 
 async def sync_active_channels_from_asterisk(mgr=None, max_age_sec: float = 3.0) -> Tuple[int, bool]:
@@ -2015,12 +2017,26 @@ async def sync_active_channels_from_asterisk(mgr=None, max_age_sec: float = 3.0)
     - Prunes ghost/ended channels that missed an AMI Hangup event.
     Returns `(live_channel_count, synced_authoritatively)`.
     """
-    global _last_active_channels_sync_ts, _last_active_channels_sync_authoritative
+    global _last_active_channels_sync_ts, _last_active_channels_sync_authoritative, _active_channels_sync_lock
     import time as _t
     now_m = _t.monotonic()
     if max_age_sec > 0 and (now_m - _last_active_channels_sync_ts) < max_age_sec:
         return len(active_channels), _last_active_channels_sync_authoritative
-    _last_active_channels_sync_ts = now_m
+    if _active_channels_sync_lock is None:
+        _active_channels_sync_lock = asyncio.Lock()
+    if _active_channels_sync_lock.locked() and _last_active_channels_sync_ts > 0:
+        # Another coroutine is already syncing AMI; return current live snapshot immediately
+        return len(active_channels), _last_active_channels_sync_authoritative
+    async with _active_channels_sync_lock:
+        now_m = _t.monotonic()
+        if max_age_sec > 0 and (now_m - _last_active_channels_sync_ts) < max_age_sec:
+            return len(active_channels), _last_active_channels_sync_authoritative
+        _last_active_channels_sync_ts = now_m
+        return await _sync_active_channels_from_asterisk_locked(mgr=mgr)
+
+
+async def _sync_active_channels_from_asterisk_locked(mgr=None) -> Tuple[int, bool]:
+    global _last_active_channels_sync_authoritative
 
     manager = mgr or manager_instance
     if not manager:
@@ -2256,12 +2272,24 @@ def _sync_asterisk_cli_contacts_sync():
 
 
 async def sync_pjsip_contacts_live(max_age_sec: float = 4.0):
-    global _last_pjsip_contacts_sync_ts
+    global _last_pjsip_contacts_sync_ts, _pjsip_contacts_sync_lock
     import time
     now_m = time.monotonic()
     if (now_m - _last_pjsip_contacts_sync_ts) < max_age_sec:
         return
-    _last_pjsip_contacts_sync_ts = now_m
+    if _pjsip_contacts_sync_lock is None:
+        _pjsip_contacts_sync_lock = asyncio.Lock()
+    if _pjsip_contacts_sync_lock.locked() and _last_pjsip_contacts_sync_ts > 0:
+        return
+    async with _pjsip_contacts_sync_lock:
+        now_m = time.monotonic()
+        if (now_m - _last_pjsip_contacts_sync_ts) < max_age_sec:
+            return
+        _last_pjsip_contacts_sync_ts = now_m
+        await _sync_pjsip_contacts_live_locked()
+
+
+async def _sync_pjsip_contacts_live_locked():
     mgr = manager_instance
     if not mgr:
         try:

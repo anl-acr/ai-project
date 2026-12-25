@@ -169,7 +169,7 @@ cat > "$REPORT_FILE" <<EOF
 - **k6 Çıkış Kodu:** ${K6_RC}
 
 \`\`\`
-$(grep -E "checks_total|checks_succeeded|checks_failed|http_reqs|http_req_failed|http_req_duration|nornia_web_ms|nornia_agent_api_ms|nornia_wallboard_ms|nornia_cdr_ms|nornia_whatsapp_write_ms|nornia_ws_events_received|nornia_ws_error_rate|nornia_fullstack_error_rate|data_received|✓ |✗ " "$K6_LOG" || true)
+$(grep -E "checks_total|checks_succeeded|checks_failed|http_reqs|http_req_failed|http_req_duration|nornia_web_ms|nornia_agent_api_ms|nornia_wallboard_ms|nornia_cdr_ms|nornia_whatsapp_write_ms|nornia_ws_events_received|nornia_ws_error_rate|nornia_fullstack_error_rate|data_received|    ✓ |    ✗ " "$K6_LOG" | grep -vE "\[[= ]+[0-9]+%\]|VUs[ ]+[0-9]+m" || true)
 \`\`\`
 EOF
 

@@ -49,12 +49,13 @@ if [[ "$CLEANUP" -eq 1 ]]; then
   # Remove test audio recordings (loadtest-*.wav)
   find /var/spool/asterisk/monitor -maxdepth 1 -name "loadtest-*.wav" -delete 2>/dev/null || true
 
-  # Purge test CDR rows (caller_number LIKE '990001%') from PostgreSQL
+  # Purge test CDR rows (caller_number LIKE '990001%') from PostgreSQL and remove temporary Rate-Limit IP whitelist
   PY_BIN="/opt/ai-project/venv/bin/python3"
   [[ -x "/opt/ai-project/backend/venv/bin/python3" ]] && PY_BIN="/opt/ai-project/backend/venv/bin/python3"
   if [[ -x "$PY_BIN" ]]; then
     cd /opt/ai-project
     "$PY_BIN" - <<'PY' || true
+import json, os
 from sqlalchemy import text
 from backend.database.config import SyncSessionLocal
 with SyncSessionLocal() as db:
@@ -64,6 +65,21 @@ with SyncSessionLocal() as db:
     db.commit()
     print(f"  [OK] PostgreSQL test CDR kayıtları temizlendi: {res.rowcount} satır")
     print(f"  [OK] PostgreSQL test WhatsApp/Omnichannel temizlendi: {res_cs.rowcount} oturum, {res_cm.rowcount} mesaj")
+marker_path = "/tmp/.nornia_loadtest_rl_ip"
+settings_path = "/opt/ai-project/backend/settings.json"
+if os.path.exists(marker_path) and os.path.exists(settings_path):
+    lt_ip = open(marker_path).read().strip()
+    data = json.load(open(settings_path, "r", encoding="utf-8"))
+    rl = data.get("rate_limit")
+    if isinstance(rl, dict) and isinstance(rl.get("whitelist_ips"), list) and lt_ip in rl["whitelist_ips"]:
+        rl["whitelist_ips"] = [x for x in rl["whitelist_ips"] if x != lt_ip]
+        with open(settings_path, "w", encoding="utf-8") as wf:
+            json.dump(data, wf, ensure_ascii=False, indent=2)
+        print(f"  [OK] Rate-Limit geçici LoadGen IP beyaz listesi kaldırıldı: {lt_ip}")
+    try:
+        os.remove(marker_path)
+    except Exception:
+        pass
 PY
   fi
   echo "[OK] Hedef santraldeki tüm yük testi izleri, sahte CDR'lar ve test kayıtları temizlendi!"
@@ -133,6 +149,27 @@ if [[ -d /etc/fail2ban/jail.d ]]; then
 ignoreip = 127.0.0.1/8 ::1 ${LOADGEN_IP}
 EOF
   systemctl reload fail2ban >/dev/null 2>&1 || true
+fi
+
+# 3b. Temporarily whitelist LoadGen IP in Nornia API Rate Limiter (single-IP multi-VU k6 stress test)
+PY_BIN="/opt/ai-project/venv/bin/python3"
+[[ -x "/opt/ai-project/backend/venv/bin/python3" ]] && PY_BIN="/opt/ai-project/backend/venv/bin/python3"
+if [[ -x "$PY_BIN" && -f /opt/ai-project/backend/settings.json ]]; then
+  "$PY_BIN" - "$LOADGEN_IP" <<'PY' || true
+import json, sys
+lt_ip = sys.argv[1].strip()
+settings_path = "/opt/ai-project/backend/settings.json"
+data = json.load(open(settings_path, "r", encoding="utf-8"))
+rl = data.setdefault("rate_limit", {})
+wl = rl.setdefault("whitelist_ips", ["127.0.0.1", "::1"])
+if lt_ip and lt_ip not in wl:
+    wl.append(lt_ip)
+    with open(settings_path, "w", encoding="utf-8") as wf:
+        json.dump(data, wf, ensure_ascii=False, indent=2)
+    with open("/tmp/.nornia_loadtest_rl_ip", "w", encoding="utf-8") as mf:
+        mf.write(lt_ip)
+    print(f"  [OK] API Rate Limiter geçici beyaz listesine eklendi: {lt_ip}")
+PY
 fi
 
 # 4. Raise Asterisk maxcalls/maxload safety limits for benchmark

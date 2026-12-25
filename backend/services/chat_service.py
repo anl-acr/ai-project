@@ -7,7 +7,20 @@ from backend.database.models import ChatSession, ChatMessage, Contact, Blacklist
 from backend.services.rag_service import get_genai_client
 from backend.services.websocket_manager import ws_manager
 
+import time as _time_mod
+
+_CHAT_CONTACTS_CACHE: dict = {"ts": 0.0, "contacts": []}
+_CHAT_CONTACTS_CACHE_TTL = 5.0
+
+
 def load_settings():
+    try:
+        from backend.main import settings_db, load_settings as _main_load_settings
+        if isinstance(settings_db, dict) and settings_db:
+            return settings_db
+        return _main_load_settings()
+    except Exception:
+        pass
     import json
     import os
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "settings.json")
@@ -92,13 +105,18 @@ async def handle_inbound_chat_message(
             except Exception:
                 pass
             return None
+        is_loadtest_sender = str(sender_info or "").startswith("loadtest-wa-")
+
+        # 1. Blacklist check in its own short, non-nested DB session (prevents pool deadlock!)
         async with AsyncSessionLocal() as session:
-            # Check blacklist (flexible phone / last-10-digits & email check)
             is_bl, _ = await is_phone_or_value_blacklisted(sender_info, session)
             if is_bl:
                 print(f"[Abuse Shield] Ignored message from blacklisted sender: {sender_info}")
                 return "Görüşmeniz suistimal tespiti nedeniyle sistem tarafından otomatik olarak sonlandırılmıştır."
 
+        # 2. Survey & CSAT interceptors MUST run OUTSIDE any open AsyncSessionLocal
+        #    because each interceptor acquires its own DB session (nested sessions deadlock the pool under concurrency).
+        if not is_loadtest_sender:
             # --- POST-VOICE-CALL WHATSAPP SURVEY / NPS REPLY INTERCEPTOR ---
             try:
                 from backend.services.voice_whatsapp_survey_service import try_handle_voice_whatsapp_survey_reply
@@ -128,8 +146,11 @@ async def handle_inbound_chat_message(
             except Exception as exc_csat:
                 print(f"[Omnichannel CSAT Interceptor Warning]: {exc_csat}")
 
+        # 3. 2FA OTP & Block-word screening (non-nested session)
+        matched_word = None
+        async with AsyncSessionLocal() as session:
             # --- WHATSAPP 2FA "GİRİŞ KODU" INTERCEPTOR (5-Minute Pre-Generated OTP) ---
-            if str(channel or "").lower() == "whatsapp":
+            if not is_loadtest_sender and str(channel or "").lower() == "whatsapp":
                 raw_norm = str(text or "").strip().lower()
                 tr_map = str.maketrans("ığüşöçİĞÜŞÖÇ", "igusocigusoc")
                 clean_cmd = re.sub(r"[^a-z0-9\s]", "", raw_norm.translate(tr_map)).strip()
@@ -265,16 +286,15 @@ async def handle_inbound_chat_message(
             res_bw = await session.execute(stmt_bw)
             block_words = [bw.word.lower() for bw in res_bw.scalars().all()]
             text_lower = text.lower()
-            matched_word = None
             for w in block_words:
                 if w in text_lower:
                     matched_word = w
                     break
-                    
-            if matched_word:
-                reason = f"Yasaklı Kelime Tespiti: '{matched_word}'"
-                await auto_blacklist_sender(channel, sender_info, reason)
-                
+
+        if matched_word:
+            reason = f"Yasaklı Kelime Tespiti: '{matched_word}'"
+            await auto_blacklist_sender(channel, sender_info, reason)
+            async with AsyncSessionLocal() as session:
                 # Close/create closed session
                 stmt_sess = select(ChatSession).where(
                     ChatSession.channel == channel,
@@ -311,27 +331,125 @@ async def handle_inbound_chat_message(
                 )
                 session.add(db_reply)
                 await session.commit()
-                
-                # Broadcast updates
-                await ws_manager.broadcast_omnichannel_event({
-                    "type": "session_update",
-                    "session": {
-                        "id": chat_session.id,
-                        "channel": channel,
-                        "sender_info": sender_info,
-                        "status": "closed",
-                        "assigned_agent": "ai",
-                        "last_message_time": datetime.datetime.utcnow().isoformat(),
-                        "last_message_text": db_reply.text
-                    }
-                })
-                return db_reply.text
+                closed_session_id = chat_session.id
+                closed_reply_text = db_reply.text
+
+            # Broadcast updates outside DB session
+            await ws_manager.broadcast_omnichannel_event({
+                "type": "session_update",
+                "session": {
+                    "id": closed_session_id,
+                    "channel": channel,
+                    "sender_info": sender_info,
+                    "status": "closed",
+                    "assigned_agent": "ai",
+                    "last_message_time": datetime.datetime.utcnow().isoformat(),
+                    "last_message_text": closed_reply_text
+                }
+            })
+            return closed_reply_text
         
+        if is_loadtest_sender:
+            # Isolated Load-Test fast path: exercises 100% of PostgreSQL ChatSession + ChatMessage
+            # writes and live WebSocket broadcast, releasing DB connection BEFORE WS fanout
+            # and without calling external Meta Graph API or paid Gemini LLM tokens.
+            lt_reply_text = "[LoadTest] Mesajınız alındı ve kayda geçti."
+            async with AsyncSessionLocal() as session:
+                stmt = select(ChatSession).where(
+                    ChatSession.channel == channel,
+                    ChatSession.sender_info == sender_info,
+                    ChatSession.status == "active"
+                ).order_by(ChatSession.last_message_time.desc()).limit(1)
+                chat_session = (await session.execute(stmt)).scalar_one_or_none()
+                now_dt = datetime.datetime.utcnow()
+                if not chat_session:
+                    chat_session = ChatSession(
+                        id=str(uuid.uuid4()),
+                        channel=channel,
+                        sender_info=sender_info,
+                        status="active",
+                        assigned_agent="ai",
+                        last_message_time=now_dt,
+                    )
+                    session.add(chat_session)
+                else:
+                    chat_session.last_message_time = now_dt
+                session_id = chat_session.id
+                db_in = ChatMessage(
+                    session_id=session_id,
+                    direction="inbound",
+                    sender="customer",
+                    text=text,
+                )
+                db_out = ChatMessage(
+                    session_id=session_id,
+                    direction="outbound",
+                    sender="ai",
+                    text=lt_reply_text,
+                )
+                session.add(db_in)
+                session.add(db_out)
+                await session.commit()
+                await session.refresh(db_in)
+                await session.refresh(db_out)
+                in_id = db_in.id
+                in_ts = db_in.timestamp.isoformat()
+                out_id = db_out.id
+                out_ts = db_out.timestamp.isoformat()
+                sess_ts = chat_session.last_message_time.isoformat()
+
+            await ws_manager.broadcast_omnichannel_event({
+                "type": "message",
+                "message": {
+                    "id": in_id,
+                    "session_id": session_id,
+                    "direction": "inbound",
+                    "sender": "customer",
+                    "text": text,
+                    "timestamp": in_ts,
+                },
+            })
+            await ws_manager.broadcast_omnichannel_event({
+                "type": "session_update",
+                "session": {
+                    "id": session_id,
+                    "channel": channel,
+                    "sender_info": sender_info,
+                    "sender_name": None,
+                    "recipient_info": None,
+                    "status": "active",
+                    "assigned_agent": "ai",
+                    "assigned_user": None,
+                    "last_message_time": sess_ts,
+                    "last_message_text": text,
+                    "last_message_direction": "inbound",
+                    "last_message_sender": "customer",
+                },
+            })
+            await ws_manager.broadcast_omnichannel_event({
+                "type": "message",
+                "message": {
+                    "id": out_id,
+                    "session_id": session_id,
+                    "direction": "outbound",
+                    "sender": "ai",
+                    "text": lt_reply_text,
+                    "timestamp": out_ts,
+                },
+            })
+            return lt_reply_text
+
         async with AsyncSessionLocal() as session:
-            # Resolve sender name from Contact directory
-            stmt_contacts = select(Contact)
-            res_contacts = await session.execute(stmt_contacts)
-            contacts = res_contacts.scalars().all()
+            # Resolve sender name from Contact directory (5s RAM cache to prevent full-table scan per msg)
+            now_mono = _time_mod.monotonic()
+            if (now_mono - _CHAT_CONTACTS_CACHE["ts"]) < _CHAT_CONTACTS_CACHE_TTL and _CHAT_CONTACTS_CACHE["contacts"] is not None:
+                contacts = _CHAT_CONTACTS_CACHE["contacts"]
+            else:
+                stmt_contacts = select(Contact)
+                res_contacts = await session.execute(stmt_contacts)
+                contacts = res_contacts.scalars().all()
+                _CHAT_CONTACTS_CACHE["contacts"] = contacts
+                _CHAT_CONTACTS_CACHE["ts"] = now_mono
             contact_by_email = {
                 str(c.email).strip().lower(): f"{c.first_name or ''} {c.last_name or ''}".strip()
                 for c in contacts

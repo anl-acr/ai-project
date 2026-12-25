@@ -69,16 +69,23 @@ class ConnectionManager:
             or (event.get("tenant_id") if isinstance(event, dict) else None)
             or ((event.get("session") or {}).get("tenant_id") if isinstance(event, dict) and isinstance(event.get("session"), dict) else None)
         )
-        to_remove = []
-        for connection, sock_tid in list(self.omnichannel_connections.items()):
-            if sock_tid not in ("all", "global") and sock_tid != ev_tid:
-                continue
-            try:
-                await connection.send_json(event)
-            except Exception:
-                to_remove.append(connection)
-        for dead in to_remove:
-            self.omnichannel_connections.pop(dead, None)
+        targets = [
+            connection
+            for connection, sock_tid in list(self.omnichannel_connections.items())
+            if sock_tid in ("all", "global") or sock_tid == ev_tid
+        ]
+        if targets:
+            async def _safe_send(conn: WebSocket):
+                try:
+                    await asyncio.wait_for(conn.send_json(event), timeout=1.5)
+                    return None
+                except Exception:
+                    return conn
+
+            results = await asyncio.gather(*(_safe_send(c) for c in targets), return_exceptions=False)
+            for dead in results:
+                if dead is not None:
+                    self.omnichannel_connections.pop(dead, None)
         if publish_remote:
             try:
                 from backend.services.cluster_bus import CHANNEL_WS_OMNICHANNEL, is_cluster_enabled, publish_event

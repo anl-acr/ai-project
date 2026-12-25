@@ -175,7 +175,7 @@ export function liveWebsocketScenario() {
     sleep(5);
     return;
   }
-  const url = `${WS_BASE}/ws/omnichannel?token=${encodeURIComponent(AUTH_TOKEN)}&tenant_id=tenant-default`;
+  const url = `${WS_BASE}/api/ws/omnichannel?token=${encodeURIComponent(AUTH_TOKEN)}&tenant_id=tenant-default`;
   const res = ws.connect(url, {}, function (socket) {
     socket.on("message", function () {
       wsEventsReceived.add(1);

@@ -231,6 +231,11 @@ def get_user_info(request: Request):
         "is_provider_root": is_prov_root,
     }
 
+
+async def get_user_info_dep(request: Request):
+    """Async FastAPI dependency wrapper for get_user_info to avoid AnyIO sync thread-pool contention."""
+    return get_user_info(request)
+
 _ENABLE_OPENAPI_DOCS = os.getenv("NORNIA_ENABLE_DOCS", "0") == "1"
 app = FastAPI(
     title="AI PBX & Omnichannel Backend API",
@@ -41357,7 +41362,7 @@ async def list_calls(
     call_id: str = None,
     extension: str = None,
     limit: Optional[int] = None,
-    user_info: dict = Depends(get_user_info),
+    user_info: dict = Depends(get_user_info_dep),
     db: AsyncSession = Depends(get_db)
 ):
     from datetime import datetime, time, timedelta
@@ -42125,8 +42130,45 @@ async def list_calls(
 
     return calls_list
 
+_HOT_POLL_CACHE: dict = {}
+_HOT_POLL_LOCKS: dict = {}
+
+
+async def _cached_hot_poll(cache_key: str, ttl_sec: float, loader):
+    """Single-flight short TTL cache for high-frequency agent/supervisor polling endpoints."""
+    import time as _t_mod
+    now_m = _t_mod.monotonic()
+    entry = _HOT_POLL_CACHE.get(cache_key)
+    if entry is not None and (now_m - entry[0]) < ttl_sec:
+        return entry[1]
+    lock = _HOT_POLL_LOCKS.get(cache_key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _HOT_POLL_LOCKS[cache_key] = lock
+    async with lock:
+        now_m = _t_mod.monotonic()
+        entry = _HOT_POLL_CACHE.get(cache_key)
+        if entry is not None and (now_m - entry[0]) < ttl_sec:
+            return entry[1]
+        data = await loader()
+        _HOT_POLL_CACHE[cache_key] = (_t_mod.monotonic(), data)
+        if len(_HOT_POLL_CACHE) > 256:
+            oldest_k = min(_HOT_POLL_CACHE.keys(), key=lambda k: _HOT_POLL_CACHE[k][0])
+            _HOT_POLL_CACHE.pop(oldest_k, None)
+        return data
+
+
 @app.get("/api/calls/active")
-async def get_active_calls(user_info: dict = Depends(get_user_info)):
+async def get_active_calls(user_info: dict = Depends(get_user_info_dep)):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    return await _cached_hot_poll(
+        f"active_calls:{target_tenant}",
+        1.0,
+        lambda: _compute_active_calls_for_tenant(target_tenant),
+    )
+
+
+async def _compute_active_calls_for_tenant(target_tenant: str):
     from backend.services.ami_manager import (
         active_channels,
         call_id_to_asterisk_id,
@@ -42135,7 +42177,6 @@ async def get_active_calls(user_info: dict = Depends(get_user_info)):
         _extract_ext_from_channel,
     )
     from backend.database.models import Call
-    target_tenant = user_info.get("tenant_id") or "tenant-default"
     now_utc = datetime.datetime.utcnow()
 
     ami_authoritative = False
@@ -47072,17 +47113,24 @@ async def get_system_stats():
 @app.get("/api/reports/wallboard")
 async def get_wallboard_stats(
     sl_seconds: Optional[int] = 20,
-    user_info: dict = Depends(get_user_info)
+    user_info: dict = Depends(get_user_info_dep)
 ):
-    from backend.database.models import Call
-    from backend.services.ami_manager import active_channels
-    import datetime
-
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     try:
         sl_target_sec = min(300, max(5, int(sl_seconds if sl_seconds is not None else 20)))
     except (ValueError, TypeError):
         sl_target_sec = 20
+    return await _cached_hot_poll(
+        f"wallboard:{target_tenant}:{sl_target_sec}",
+        2.0,
+        lambda: _compute_wallboard_stats_for_tenant(target_tenant, sl_target_sec),
+    )
+
+
+async def _compute_wallboard_stats_for_tenant(target_tenant: str, sl_target_sec: int):
+    from backend.database.models import Call
+    from backend.services.ami_manager import active_channels
+    import datetime
 
     def _with_call_tenant(stmt):
         if is_global_tenant(target_tenant):
@@ -49733,8 +49781,16 @@ def resolve_contact_name_by_phone(contacts: list, phone_info: str) -> Optional[s
     return None
 
 @app.get("/api/omnichannel/chats")
-async def list_chat_sessions(user_info: dict = Depends(get_user_info)):
+async def list_chat_sessions(user_info: dict = Depends(get_user_info_dep)):
     target_tenant = user_info.get("tenant_id") or "tenant-default"
+    return await _cached_hot_poll(
+        f"omnichannel_chats:{target_tenant}",
+        1.0,
+        lambda: _compute_chat_sessions_for_tenant(target_tenant),
+    )
+
+
+async def _compute_chat_sessions_for_tenant(target_tenant: str):
     async with AsyncSessionLocal() as session:
         stmt = select(ChatSession)
         if is_global_tenant(target_tenant):
@@ -49749,7 +49805,7 @@ async def list_chat_sessions(user_info: dict = Depends(get_user_info)):
             )
         else:
             stmt = stmt.where(ChatSession.tenant_id == target_tenant)
-        stmt = stmt.order_by(ChatSession.last_message_time.desc())
+        stmt = stmt.order_by(ChatSession.last_message_time.desc()).limit(300)
         result = await session.execute(stmt)
         sessions = result.scalars().all()
         
@@ -51158,6 +51214,7 @@ async def send_whatsapp_template_endpoint(payload: WhatsAppTemplateSendSchema, u
     add_system_log("WHATSAPP_TEMPLATE", "INFO", f"Şablon Mesajı Gönderildi ({clean_phone} - {payload.template_name})")
     return {"status": "success", "message": "Şablon mesajı başarıyla gönderildi.", "data": res}
 
+@app.websocket("/api/ws/omnichannel")
 @app.websocket("/ws/omnichannel")
 async def websocket_omnichannel(websocket: WebSocket):
     auth_u = _authenticate_websocket_session(websocket)
@@ -60916,7 +60973,7 @@ async def get_next_available_extension_endpoint(user_info: dict = Depends(get_us
 
 @app.get("/api/settings/users")
 @app.get("/settings/users")
-async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
+async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get_user_info_dep), db: AsyncSession = Depends(get_db)):
     explicit_q_tenant = request.query_params.get("tenant_id")
     if explicit_q_tenant in ("all", "global") and user_info.get("is_provider_root"):
         target_tenant = explicit_q_tenant
