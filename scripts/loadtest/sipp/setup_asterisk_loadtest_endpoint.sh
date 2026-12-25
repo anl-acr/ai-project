@@ -40,13 +40,13 @@ F2B_FILE="/etc/fail2ban/jail.d/99-nornia-loadtest-whitelist.conf"
 if [[ "$CLEANUP" -eq 1 ]]; then
   echo "=== Nornia Yük Testi Temizliği Başlatılıyor ==="
   rm -f "$PJSIP_FILE" "$EXTEN_FILE" "$F2B_FILE"
-  sed -i '/#include pjsip_nornia_loadtest.conf/d' /etc/asterisk/pjsip.conf 2>/dev/null || true
-  sed -i '/#include extensions_nornia_loadtest.conf/d' /etc/asterisk/extensions.conf 2>/dev/null || true
-  asterisk -rx "module reload res_pjsip.so" >/dev/null 2>&1 || true
-  asterisk -rx "module reload res_pjsip_endpoint_identifier_ip.so" >/dev/null 2>&1 || true
-  asterisk -rx "pjsip reload" >/dev/null 2>&1 || true
-  asterisk -rx "dialplan reload" >/dev/null 2>&1 || true
-  systemctl reload fail2ban >/dev/null 2>&1 || true
+  sed -i '/pjsip_nornia_loadtest\.conf/d' /etc/asterisk/pjsip.conf 2>/dev/null || true
+  sed -i '/extensions_nornia_loadtest\.conf/d' /etc/asterisk/extensions.conf 2>/dev/null || true
+  timeout 8 asterisk -rx "module reload res_pjsip.so" >/dev/null 2>&1 || true
+  timeout 8 asterisk -rx "module reload res_pjsip_endpoint_identifier_ip.so" >/dev/null 2>&1 || true
+  timeout 8 asterisk -rx "pjsip reload" >/dev/null 2>&1 || true
+  timeout 8 asterisk -rx "dialplan reload" >/dev/null 2>&1 || true
+  timeout 8 systemctl reload fail2ban >/dev/null 2>&1 || true
 
   # Remove test audio recordings (loadtest-*.wav)
   find /var/spool/asterisk/monitor -maxdepth 1 -name "loadtest-*.wav" -delete 2>/dev/null || true
