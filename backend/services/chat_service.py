@@ -471,6 +471,33 @@ async def handle_inbound_chat_message(
                 }
             })
 
+            # Isolated Load-Test shortcut: exercises 100% of DB + WebSocket pipeline
+            # without calling external Meta Graph API or consuming paid Gemini LLM tokens.
+            if str(sender_info or "").startswith("loadtest-wa-"):
+                lt_reply_text = "[LoadTest] Mesajınız alındı ve kayda geçti."
+                lt_out = ChatMessage(
+                    session_id=session_id,
+                    direction="outbound",
+                    sender="ai",
+                    text=lt_reply_text,
+                )
+                session.add(lt_out)
+                chat_session.last_message_time = datetime.datetime.utcnow()
+                await session.commit()
+                await session.refresh(lt_out)
+                await ws_manager.broadcast_omnichannel_event({
+                    "type": "message",
+                    "message": {
+                        "id": lt_out.id,
+                        "session_id": session_id,
+                        "direction": "outbound",
+                        "sender": "ai",
+                        "text": lt_reply_text,
+                        "timestamp": lt_out.timestamp.isoformat(),
+                    },
+                })
+                return lt_reply_text
+
             # If this session is assigned to a human representative, mark them busy on omnichannel
             if str(assigned_agent or "").lower() == "human" and getattr(chat_session, "assigned_user", None):
                 try:

@@ -14,14 +14,24 @@ set -euo pipefail
 
 LOADGEN_IP=""
 CLEANUP=0
+PRINT_TOKEN=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --loadgen-ip) LOADGEN_IP="$2"; shift 2 ;;
-    --cleanup)    CLEANUP=1; shift ;;
+    --loadgen-ip)  LOADGEN_IP="$2"; shift 2 ;;
+    --cleanup)     CLEANUP=1; shift ;;
+    --print-token) PRINT_TOKEN=1; shift ;;
     *) echo "[HATA] Bilinmeyen parametre: $1"; exit 1 ;;
   esac
 done
+
+if [[ "$PRINT_TOKEN" -eq 1 ]]; then
+  PY_BIN="/opt/ai-project/venv/bin/python3"
+  [[ -x "/opt/ai-project/backend/venv/bin/python3" ]] && PY_BIN="/opt/ai-project/backend/venv/bin/python3"
+  cd /opt/ai-project
+  "$PY_BIN" -c 'from backend.services.auth_service import create_session_token; print(create_session_token("1", role="admin", tenant_id="tenant-default", is_root=True))'
+  exit 0
+fi
 
 PJSIP_FILE="/etc/asterisk/pjsip_nornia_loadtest.conf"
 EXTEN_FILE="/etc/asterisk/extensions_nornia_loadtest.conf"
@@ -49,8 +59,11 @@ from sqlalchemy import text
 from backend.database.config import SyncSessionLocal
 with SyncSessionLocal() as db:
     res = db.execute(text("DELETE FROM calls WHERE caller_number LIKE '990001%' OR id LIKE 'loadtest-%'"))
+    res_cm = db.execute(text("DELETE FROM chat_messages WHERE session_id IN (SELECT id FROM chat_sessions WHERE sender_info LIKE 'loadtest-wa-%')"))
+    res_cs = db.execute(text("DELETE FROM chat_sessions WHERE sender_info LIKE 'loadtest-wa-%'"))
     db.commit()
     print(f"  [OK] PostgreSQL test CDR kayıtları temizlendi: {res.rowcount} satır")
+    print(f"  [OK] PostgreSQL test WhatsApp/Omnichannel temizlendi: {res_cs.rowcount} oturum, {res_cm.rowcount} mesaj")
 PY
   fi
   echo "[OK] Hedef santraldeki tüm yük testi izleri, sahte CDR'lar ve test kayıtları temizlendi!"
