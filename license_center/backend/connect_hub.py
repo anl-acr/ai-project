@@ -2059,7 +2059,7 @@ async def forward_http_request_to_pbx(request: Request, full_path: str) -> Respo
   <meta name="color-scheme" content="dark light" />
   <title>{target_label} — Nornia Connect</title>
   <noscript><meta http-equiv="refresh" content="5" /></noscript>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Crect width='1024' height='1024' rx='220' fill='%23F8FAFD'/%3E%3Crect x='248' y='350' width='58' height='324' rx='29' fill='%23F43F5E'/%3E%3Crect x='330' y='266' width='58' height='492' rx='29' fill='%2310B981'/%3E%3Cpath d='M454 714V310l258 404V310' fill='none' stroke='%231E1B4B' stroke-width='88' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='12%25' y1='4%25' x2='88%25' y2='96%25'%3E%3Cstop offset='0%25' stop-color='%235D7791'/%3E%3Cstop offset='52%25' stop-color='%23445D76'/%3E%3Cstop offset='100%25' stop-color='%232D4257'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1024' height='1024' rx='228' fill='url(%23g)'/%3E%3Cpath d='M164 574C282 460 392 488 512 528C632 568 742 560 860 442' fill='none' stroke='%23C7D9E8' stroke-opacity='0.55' stroke-width='94' stroke-linecap='round'/%3E%3Cpath d='M164 520C276 332 396 326 512 508C628 690 748 692 860 510' fill='none' stroke='%23FFFFFF' stroke-opacity='0.94' stroke-width='104' stroke-linecap='round'/%3E%3C/svg%3E" />
   <style>
     :root {{
       --bg: #070b14;

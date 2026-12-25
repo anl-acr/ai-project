@@ -218,6 +218,15 @@ _PUBLIC_V1_PREFIXES = (
 @app.middleware("http")
 async def enforce_master_panel_auth(request: Request, call_next):
     path = request.url.path or ""
+    # Requests targeting a customer PBX tunnel subdomain (e.g. app.nornia.com.tr/api/v1/calls or /api/v1/sdk/*)
+    # must be proxied directly to that customer's PBX instead of hitting Central Master Panel auth/routes.
+    host_hdr = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+    from license_center.backend.connect_hub import (
+        extract_customer_subdomain_from_host,
+        forward_http_request_to_pbx,
+    )
+    if extract_customer_subdomain_from_host(host_hdr):
+        return await forward_http_request_to_pbx(request, path.lstrip("/"))
     if request.method == "OPTIONS":
         return await call_next(request)
     if path.startswith("/api/v1/"):
