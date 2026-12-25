@@ -123,7 +123,7 @@ EOF
 fi
 
 # 4. Raise Asterisk maxcalls/maxload safety limits for benchmark
-asterisk -rx "core set maxcalls 2000" >/dev/null 2>&1 || true
+asterisk -rx "core set maxcalls 5000" >/dev/null 2>&1 || true
 asterisk -rx "module reload res_pjsip.so"
 asterisk -rx "dialplan reload"
 

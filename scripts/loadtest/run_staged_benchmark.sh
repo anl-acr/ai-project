@@ -22,7 +22,7 @@ TARGET_PORT="5060"
 MODE="full" # "pure" (999901) | "full" (999902 MixMonitor+CDR)
 STAGES="20,40,60,80,100,120"
 CALL_SEC=25
-CPS=10
+CPS="auto"
 MAX_FAIL_PCT=5
 REPORT_DIR="${ROOT_DIR}/scripts/loadtest/reports"
 
@@ -66,8 +66,8 @@ cat > "$REPORT_FILE" <<EOF
 - **Yük Üretici (LoadGen):** \`${LOCAL_IP}\` ($(nproc) vCPU / $(free -h | awk '/Mem:/{print $2}') RAM)
 - **Çağrı Süresi:** ${CALL_SEC} sn | **Hız (CPS):** ${CPS} çağrı/sn
 
-| Aşama (Eşzamanlı Çağrı) | Toplam Çağrı | Başarılı | Başarısız | Hata Oranı (%) | Durum |
-|---:|---:|---:|---:|---:|---|
+| Aşama (Hedef) | Gerçek Zirve Eşzamanlı | CPS | Toplam Çağrı | Başarılı | Başarısız | Hata (%) | Durum |
+|---:|---:|---:|---:|---:|---:|---:|---|
 EOF
 
 echo "========================================================================"
@@ -80,13 +80,22 @@ echo "========================================================================"
 IFS=',' read -ra STAGE_ARR <<< "$STAGES"
 for CONC in "${STAGE_ARR[@]}"; do
   CONC="$(echo "$CONC" | tr -d ' ')"
-  TOTAL=$(( CONC * 2 ))
+  # Little's Law: To truly reach and hold CONC simultaneous calls during CALL_SEC,
+  # effective CPS must be >= ceil(CONC / (CALL_SEC * 0.65)).
+  if [[ "$CPS" == "auto" ]]; then
+    EFF_CPS="$(python3 -c "import math; print(max(10, int(math.ceil(${CONC} / max(5.0, ${CALL_SEC} * 0.65)))))")"
+  else
+    EFF_CPS="$CPS"
+  fi
+  TOTAL=$(( CONC + (EFF_CPS * 10) ))
+  [[ "$TOTAL" -lt $(( CONC * 2 )) ]] && TOTAL=$(( CONC * 2 ))
   [[ "$TOTAL" -lt 40 ]] && TOTAL=40
+  STAGE_TIMEOUT="$(python3 -c "print(int((${TOTAL} / max(1, ${EFF_CPS})) + ${CALL_SEC} + 90))")"
   CSV_STAT="/tmp/sipp_stat_${TS}_${CONC}.csv"
   rm -f "$CSV_STAT"
 
   echo ""
-  echo ">>> Aşama: ${CONC} Eşzamanlı Çağrı (Toplam: ${TOTAL}, CPS: ${CPS}, Süre: ${CALL_SEC}s)..."
+  echo ">>> Aşama: ${CONC} Eşzamanlı Çağrı (Toplam: ${TOTAL}, CPS: ${EFF_CPS}, Süre: ${CALL_SEC}s, Timeout: ${STAGE_TIMEOUT}s)..."
 
   set +e
   sipp "${TARGET_IP}:${TARGET_PORT}" \
@@ -94,15 +103,15 @@ for CONC in "${STAGE_ARR[@]}"; do
     -s "$SERVICE" \
     -i "$LOCAL_IP" \
     -mi "$LOCAL_IP" \
-    -r "$CPS" \
+    -r "$EFF_CPS" \
     -l "$CONC" \
     -m "$TOTAL" \
     -d "$((CALL_SEC * 1000))" \
     -recv_timeout 15000 \
-    -timeout 180s \
+    -timeout "${STAGE_TIMEOUT}s" \
     -trace_stat \
     -stf "$CSV_STAT" \
-    -fd 2 \
+    -fd 1 \
     -bg >/dev/null 2>&1
 
   # Wait for background sipp to finish
@@ -118,27 +127,35 @@ import csv, sys
 with open(sys.argv[1], "r", encoding="utf-8", errors="ignore") as f:
     rows = list(csv.DictReader(f, delimiter=";"))
 if not rows:
-    print("0 0 0 100.0")
+    print("0 0 0 100.0 0")
     raise SystemExit(0)
+peak = 0
+for r in rows:
+    try:
+        cur = int(r.get("CurrentCall") or 0)
+        if cur > peak:
+            peak = cur
+    except Exception:
+        pass
 last = rows[-1]
 succ = int(last.get("SuccessfulCall(C)") or 0)
 fail = int(last.get("FailedCall(C)") or 0)
 tot = succ + fail
 pct = round((fail / tot) * 100.0, 2) if tot > 0 else 100.0
-print(f"{tot} {succ} {fail} {pct}")
+print(f"{tot} {succ} {fail} {pct} {peak}")
 PY
 )"
   else
-    SUMMARY="0 0 ${TOTAL} 100.0"
+    SUMMARY="0 0 ${TOTAL} 100.0 0"
   fi
 
-  read -r R_TOT R_SUCC R_FAIL R_PCT <<< "$SUMMARY"
+  read -r R_TOT R_SUCC R_FAIL R_PCT R_PEAK <<< "$SUMMARY"
   OVER_LIMIT="$(python3 -c "print(1 if float('${R_PCT}') > float('${MAX_FAIL_PCT}') else 0)")"
   STATUS_TXT="BAŞARILI"
   [[ "$OVER_LIMIT" -eq 1 ]] && STATUS_TXT="EŞİK AŞILDI (>%${MAX_FAIL_PCT})"
 
-  echo "    Sonuç: Toplam=${R_TOT}, Başarılı=${R_SUCC}, Başarısız=${R_FAIL}, Hata=%${R_PCT} -> ${STATUS_TXT}"
-  echo "| ${CONC} | ${R_TOT} | ${R_SUCC} | ${R_FAIL} | %${R_PCT} | ${STATUS_TXT} |" >> "$REPORT_FILE"
+  echo "    Sonuç: GerçekZirve=${R_PEAK}/${CONC}, Toplam=${R_TOT}, Başarılı=${R_SUCC}, Başarısız=${R_FAIL}, Hata=%${R_PCT} -> ${STATUS_TXT}"
+  echo "| ${CONC} | ${R_PEAK} | ${EFF_CPS} | ${R_TOT} | ${R_SUCC} | ${R_FAIL} | %${R_PCT} | ${STATUS_TXT} |" >> "$REPORT_FILE"
 
   if [[ "$OVER_LIMIT" -eq 1 ]]; then
     echo "[DURDURULDU] Hata oranı (%${R_PCT}) güvenlik eşiğini (%${MAX_FAIL_PCT}) aştı; hedef santrali korumak için rampa durduruldu."
