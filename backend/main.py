@@ -66849,6 +66849,9 @@ async def pbx_system_update_rollback(user_info: dict = Depends(get_user_info)):
     }
 
 
+_CACHED_VERSION_RESPONSE_BYTES = None
+
+
 @app.get("/api/settings/version")
 @app.get("/api/version")
 @app.get("/version")
@@ -66856,7 +66859,14 @@ async def get_system_version_info():
     """
     Returns full system version history, git commit hash, release timestamps, and build status.
     Used by local and production servers to verify deployment synchronization.
+    Pre-serializes the static payload once per process to avoid blocking subprocess/JSON overhead.
     """
+    global _CACHED_VERSION_RESPONSE_BYTES
+    from fastapi import Response as _FastAPIResponse
+
+    if _CACHED_VERSION_RESPONSE_BYTES is not None:
+        return _FastAPIResponse(content=_CACHED_VERSION_RESPONSE_BYTES, media_type="application/json")
+
     live_commit = "auto"
     try:
         import subprocess
@@ -66866,7 +66876,7 @@ async def get_system_version_info():
     except Exception:
         pass
 
-    return {
+    payload = {
         "version": CURRENT_SYSTEM_VERSION,
         "commit_hash": live_commit,
         "release_date": "18 Aralık 2026",
@@ -73204,7 +73214,8 @@ async def get_system_version_info():
             }
         ]
     }
-    return {"status": "success"}
+    _CACHED_VERSION_RESPONSE_BYTES = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    return _FastAPIResponse(content=_CACHED_VERSION_RESPONSE_BYTES, media_type="application/json")
 
 @app.post("/api/settings/apply")
 async def apply_settings_endpoint(background_tasks: BackgroundTasks, user_info: dict = Depends(get_user_info)):
