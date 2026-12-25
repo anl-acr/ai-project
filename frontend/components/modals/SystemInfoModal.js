@@ -139,6 +139,7 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
   const [selectedIface, setSelectedIface] = useState("all");
   const [burstTesting, setBurstTesting] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState("");
   const [copiedField, setCopiedField] = useState("");
   const [lanOpen, setLanOpen] = useState(true);
   const [wanOpen, setWanOpen] = useState(false);
@@ -149,6 +150,7 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
 
   const fetchOverview = async () => {
     setLoading(true);
+    setFetchError("");
     try {
       const res = await fetch(`${API_BASE}/api/system/overview`);
       if (res.ok) {
@@ -156,9 +158,12 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
         setData(json);
         if (json?.network_quality) setNqData(json.network_quality);
         setLiveTickSec(0);
+      } else {
+        setFetchError(`Sunucu yanıt vermedi (HTTP ${res.status}).`);
       }
     } catch (e) {
       console.error("Failed to fetch system overview:", e);
+      setFetchError("Sistem bilgileri alınamadı. Bağlantınızı kontrol edip yeniden deneyin.");
     } finally {
       setLoading(false);
     }
@@ -345,6 +350,22 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
             <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-400">
               <RefreshCw size={22} className="animate-spin" />
               <span className="text-xs font-bold">Sistem ve ağ bilgileri yükleniyor...</span>
+            </div>
+          ) : !data && fetchError ? (
+            <div className="p-5 rounded-2xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 flex flex-col items-center text-center gap-3">
+              <AlertTriangle size={24} className="text-rose-500" />
+              <div className="space-y-1">
+                <p className="text-xs font-extrabold text-rose-700 dark:text-rose-300">Sistem Bilgileri Yüklenemedi</p>
+                <p className="text-[11px] font-medium text-rose-600/90 dark:text-rose-300/80">{fetchError}</p>
+              </div>
+              <button
+                type="button"
+                onClick={fetchOverview}
+                className={`px-3.5 py-2 rounded-xl ${bg} ${hover} text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer`}
+              >
+                <RefreshCw size={13} />
+                <span>Yeniden Dene</span>
+              </button>
             </div>
           ) : (
             <>

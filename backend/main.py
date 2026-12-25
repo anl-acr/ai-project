@@ -4407,7 +4407,7 @@ async def get_system_overview(request: Request):
     sys_time_str = f"{now_tr.strftime('%d/%m/%Y %H:%M:%S')} {tr_weekdays[now_tr.weekday()]}"
 
     # Software / Firmware Version
-    ver_info = await get_system_version_info()
+    ver_info = _get_system_version_dict()
     fw_ver = ver_info.get("version") or "v3.3.5"
     fw_commit = ver_info.get("commit_hash") or ""
 
@@ -4553,6 +4553,20 @@ async def get_system_overview(request: Request):
     except Exception:
         _nq_snapshot = None
 
+    req_host = (
+        request.headers.get("x-forwarded-host")
+        or request.headers.get("host")
+        or ""
+    ).split(",")[0].strip().split(":")[0].strip()
+    ssl_probe_host = req_host if _is_public_probe_hostname(req_host) else (
+        nornia_fqdn if _is_public_probe_hostname(nornia_fqdn) else ""
+    )
+    ssl_info = await asyncio.to_thread(
+        _inspect_system_ssl_certificates,
+        ssl_probe_host,
+        ras_connected,
+    )
+
     return {
         "device": {
             "device_name": _resolved_dev_name,
@@ -4629,7 +4643,7 @@ async def get_system_overview(request: Request):
             "allowed_features_is_all": "*" in allowed_features,
             "allowed_features_count": len(allowed_features),
         },
-        "ssl": _inspect_system_ssl_certificates(),
+        "ssl": ssl_info,
     }
 
 
@@ -4809,8 +4823,76 @@ def _check_certbot_auto_renew() -> bool:
     return False
 
 
-def _inspect_system_ssl_certificates() -> dict:
-    """Inspects all active SSL certificates across Asterisk WSS/TLS, Let's Encrypt, Nginx, and custom uploads."""
+_LIVE_HTTPS_CERT_CACHE: dict = {}
+
+
+def _is_public_probe_hostname(host: str) -> bool:
+    import ipaddress as _ip_mod
+    h = str(host or "").strip().lower()
+    if not h or "." not in h or h in ("localhost", "localhost.localdomain"):
+        return False
+    if any(c in h for c in (" ", "/", "@", "\\", ";", "$", "`")):
+        return False
+    try:
+        ip_obj = _ip_mod.ip_address(h)
+        return bool(ip_obj.is_global)
+    except ValueError:
+        return True
+
+
+def _probe_live_https_cert(hostname: str, ttl_sec: float = 600.0) -> Optional[dict]:
+    """Probes the live TLS certificate actually presented on hostname:443 (cached in RAM for 10 min)."""
+    import socket as _sock_mod
+    import ssl as _ssl_mod
+    import tempfile as _tmp_mod
+
+    host = str(hostname or "").strip().lower()
+    if not _is_public_probe_hostname(host):
+        return None
+
+    now_ts = time.time()
+    cached = _LIVE_HTTPS_CERT_CACHE.get(host)
+    if cached and (now_ts - float(cached.get("ts") or 0.0)) < ttl_sec:
+        return cached.get("cert")
+
+    parsed = None
+    try:
+        ctx = _ssl_mod.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = _ssl_mod.CERT_NONE
+        with _sock_mod.create_connection((host, 443), timeout=2.5) as sock:
+            with ctx.wrap_socket(sock, server_hostname=host) as ssock:
+                der_cert = ssock.getpeercert(binary_form=True)
+        if der_cert:
+            pem_txt = _ssl_mod.DER_cert_to_PEM_cert(der_cert)
+            tmp_path = None
+            try:
+                with _tmp_mod.NamedTemporaryFile("w", suffix=".pem", delete=False, encoding="utf-8") as tf:
+                    tf.write(pem_txt)
+                    tmp_path = tf.name
+                parsed = _parse_x509_pem_cert(
+                    tmp_path,
+                    "live_https",
+                    f"Canlı HTTPS / Tünel Sertifikası ({host})",
+                )
+                if parsed:
+                    parsed["file_path"] = f"https://{host}:443"
+                    parsed["real_path"] = f"https://{host}:443"
+            finally:
+                if tmp_path and os.path.exists(tmp_path):
+                    try:
+                        os.unlink(tmp_path)
+                    except Exception:
+                        pass
+    except Exception:
+        parsed = None
+
+    _LIVE_HTTPS_CERT_CACHE[host] = {"ts": now_ts, "cert": parsed}
+    return parsed
+
+
+def _inspect_system_ssl_certificates(public_host: str = "", ras_connected: bool = False) -> dict:
+    """Inspects all active SSL certificates across Asterisk WSS/TLS, Let's Encrypt, Nginx, custom uploads, and live Tunnel/HTTPS edge."""
     settings_cur = load_settings()
     ssl_mode = str((settings_cur.get("ssl") or {}).get("mode") or "auto").strip().lower()
 
@@ -4819,6 +4901,7 @@ def _inspect_system_ssl_certificates() -> dict:
     web_cert = None
     custom_cert = None
     letsencrypt_cert = None
+    live_https_cert = None
 
     # 1. Asterisk Active Combined Cert (/etc/asterisk/keys/asterisk.pem)
     ast_pem = "/etc/asterisk/keys/asterisk.pem"
@@ -4871,8 +4954,44 @@ def _inspect_system_ssl_certificates() -> dict:
             if web_cert:
                 break
 
-    # Primary cert shown in summary & Info button: prefer Asterisk active cert (since it drives WebPhone), fallback to Web/LE, then Custom
-    primary = asterisk_cert or web_cert or custom_cert
+    # 5. Live Public HTTPS / Nornia Connect Tunnel Edge Cert (what browsers & WebPhone WSS actually see)
+    if public_host:
+        parsed_live = _probe_live_https_cert(public_host)
+        if parsed_live:
+            live_https_cert = parsed_live
+            existing_fps = {c.get("sha256_fingerprint") for c in certificates if c.get("sha256_fingerprint")}
+            if not parsed_live.get("sha256_fingerprint") or parsed_live.get("sha256_fingerprint") not in existing_fps:
+                certificates.insert(0, parsed_live)
+            if web_cert is None or (
+                (parsed_live.get("days_left") or -999) > (web_cert.get("days_left") or -999)
+            ):
+                web_cert = parsed_live
+
+    # Primary cert shown in summary & Info button:
+    # - When served via a live valid edge/tunnel HTTPS cert (e.g. Nornia Connect / reverse proxy) whose fingerprint differs
+    #   from an expired/missing local asterisk.pem, show the actual live HTTPS cert visitors receive so Info modal matches browser.
+    ast_days = (asterisk_cert or {}).get("days_left")
+    live_days = (live_https_cert or {}).get("days_left")
+    live_is_valid_edge = bool(
+        live_https_cert
+        and live_days is not None
+        and live_days >= 0
+        and (
+            ras_connected
+            or asterisk_cert is None
+            or (ast_days is not None and ast_days < 0)
+            or (
+                asterisk_cert.get("sha256_fingerprint")
+                and live_https_cert.get("sha256_fingerprint")
+                and asterisk_cert.get("sha256_fingerprint") != live_https_cert.get("sha256_fingerprint")
+                and live_days > (ast_days if ast_days is not None else -999)
+            )
+        )
+    )
+    if live_is_valid_edge:
+        primary = live_https_cert
+    else:
+        primary = asterisk_cert or web_cert or custom_cert
 
     # Check if Asterisk WSS cert is out-of-sync with newer Let's Encrypt cert
     needs_asterisk_sync = False
@@ -4892,8 +5011,14 @@ def _inspect_system_ssl_certificates() -> dict:
                 f"Web (Let's Encrypt) sertifikası yenilenmiş ({letsencrypt_cert.get('days_left')} gün kaldı), "
                 f"ancak Asterisk WebPhone sertifikası eski sürümde kalmış ({asterisk_cert.get('days_left')} gün kaldı). Senkronize etmeniz önerilir."
             )
+    elif live_is_valid_edge and asterisk_cert and ast_days is not None and ast_days < 0 and not ras_connected:
+        needs_asterisk_sync = True
+        sync_warning = (
+            f"Canlı HTTPS/Tünel sertifikası geçerli ({live_days} gün kaldı), ancak bu sunucudaki yerel Asterisk "
+            f"(/etc/asterisk/keys/asterisk.pem) sertifikasının süresi dolmuş. Yerel LAN/8089 bağlantıları için senkronize edebilirsiniz."
+        )
 
-    auto_renew = _check_certbot_auto_renew() if letsencrypt_cert else False
+    auto_renew = _check_certbot_auto_renew() if letsencrypt_cert else bool(live_is_valid_edge and live_https_cert.get("is_letsencrypt"))
 
     return {
         "has_certificate": primary is not None,
@@ -4902,6 +5027,7 @@ def _inspect_system_ssl_certificates() -> dict:
         "needs_asterisk_sync": needs_asterisk_sync,
         "sync_warning": sync_warning,
         "primary": primary,
+        "live_https_cert": live_https_cert,
         "asterisk_cert": asterisk_cert,
         "web_cert": web_cert,
         "letsencrypt_cert": letsencrypt_cert,
@@ -4951,9 +5077,20 @@ def _install_cert_pair_into_asterisk(cert_bytes: bytes, key_bytes: bytes, ca_byt
 
 
 @app.get("/api/settings/ssl")
-async def get_ssl_certificates_status():
-    """Returns active SSL certificates on the host (Asterisk WSS/TLS, Let's Encrypt, Nginx, Custom) with expiry details."""
-    return _inspect_system_ssl_certificates()
+async def get_ssl_certificates_status(request: Request):
+    """Returns active SSL certificates on the host (Asterisk WSS/TLS, Let's Encrypt, Nginx, Custom, and Live HTTPS/Tunnel) with expiry details."""
+    req_host = (
+        request.headers.get("x-forwarded-host")
+        or request.headers.get("host")
+        or ""
+    ).split(",")[0].strip().split(":")[0].strip()
+    ras_conn = False
+    try:
+        from backend.services.ras_client_service import RAS_RUNTIME_STATE
+        ras_conn = bool(RAS_RUNTIME_STATE.get("connected"))
+    except Exception:
+        pass
+    return await asyncio.to_thread(_inspect_system_ssl_certificates, req_host, ras_conn)
 
 
 @app.post("/api/settings/ssl/sync-letsencrypt")
@@ -66783,7 +66920,7 @@ async def _query_central_panel_for_updates() -> dict:
     from backend.services.ras_client_service import resolve_central_hub_base_url
     from backend.services.hardware_info import get_hardware_id
 
-    ver_info = await get_system_version_info()
+    ver_info = _get_system_version_dict()
     cur_ver = str(ver_info.get("version") or "").strip()
     hw_id = ""
     try:
@@ -67011,7 +67148,31 @@ async def pbx_system_update_rollback(user_info: dict = Depends(get_user_info)):
     }
 
 
+_CACHED_VERSION_DICT = None
 _CACHED_VERSION_RESPONSE_BYTES = None
+
+
+def _get_system_version_dict() -> dict:
+    """Returns cached system version metadata dict for fast internal Python callers (zero subprocess overhead after first call)."""
+    global _CACHED_VERSION_DICT
+    if _CACHED_VERSION_DICT is not None:
+        return _CACHED_VERSION_DICT
+    live_commit = "auto"
+    try:
+        import subprocess
+        res = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=1.5)
+        if res.returncode == 0 and res.stdout.strip():
+            live_commit = res.stdout.strip()
+    except Exception:
+        pass
+    _CACHED_VERSION_DICT = {
+        "version": CURRENT_SYSTEM_VERSION,
+        "commit_hash": live_commit,
+        "release_date": "18 Aralık 2026",
+        "status": "Güncel / Canlı Sürüm",
+        "environment": "Cloud Multi-Tenant & On-Premise",
+    }
+    return _CACHED_VERSION_DICT
 
 
 @app.get("/api/settings/version")
@@ -67029,14 +67190,7 @@ async def get_system_version_info():
     if _CACHED_VERSION_RESPONSE_BYTES is not None:
         return _FastAPIResponse(content=_CACHED_VERSION_RESPONSE_BYTES, media_type="application/json")
 
-    live_commit = "auto"
-    try:
-        import subprocess
-        res = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=1.5)
-        if res.returncode == 0 and res.stdout.strip():
-            live_commit = res.stdout.strip()
-    except Exception:
-        pass
+    live_commit = _get_system_version_dict().get("commit_hash") or "auto"
 
     payload = {
         "version": CURRENT_SYSTEM_VERSION,
@@ -78306,7 +78460,7 @@ async def _sync_users_and_queues_to_postgres_after_bulk(
 async def get_bulk_config_metadata(request: Request, user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
     target_tenant = user_info.get("tenant_id") or request.headers.get("X-Tenant-ID") or request.headers.get("Tenant-ID") or request.query_params.get("tenant_id") or "tenant-default"
     try:
-        users_raw = await new_get_users_endpoint(request=request, user_info=user_info, db=db)
+        users_raw = await _compute_users_for_tenant(target_tenant, db)
     except Exception as eu_meta:
         print(f"[BulkConfig Metadata Users Fallback]: {eu_meta}")
         users_raw = _filter_tenant_items(settings_db.get("users", []), target_tenant)
@@ -79878,7 +80032,7 @@ async def ext_api_v1_get_active_calls(
 ):
     """Aktif (Canlı) Çağrıları Listeleme (GET)"""
     auth = verify_external_api_request(request, settings_db, save_settings, "calls:read")
-    res = await get_active_calls(user_info=auth["user_info"])
+    res = await _compute_active_calls_for_tenant(auth["tenant_id"])
     return {"status": "success", "action": "GET (Okuma / Görüntüleme)", "active_calls": res}
 
 
@@ -79943,7 +80097,7 @@ async def ext_api_v1_list_cdr(
 ):
     """Detaylı Çağrı Geçmişi (CDR) ve Transfer/Pickup Zinciri Sorgulama (GET)"""
     auth = verify_external_api_request(request, settings_db, save_settings, "cdr:read")
-    calls_data = await list_calls(limit=limit, user_info=auth["user_info"], db=db)
+    calls_data = await _list_calls_with_db(db=db, target_tenant=auth["tenant_id"], limit=limit)
     if isinstance(calls_data, list):
         if direction:
             calls_data = [c for c in calls_data if str(c.get("direction") or "").lower() == direction.lower()]
@@ -79974,7 +80128,7 @@ async def ext_api_v1_get_cdr_detail(
 ):
     """Tekil Çağrı Detayı, Bacak Kayıtları & Transkript (GET)"""
     auth = verify_external_api_request(request, settings_db, save_settings, "cdr:read")
-    calls_data = await list_calls(limit=300, user_info=auth["user_info"], db=db)
+    calls_data = await _list_calls_with_db(db=db, target_tenant=auth["tenant_id"], limit=300)
     matched = None
     if isinstance(calls_data, list):
         for c in calls_data:
@@ -80035,7 +80189,7 @@ async def ext_api_v1_list_extensions(
 ):
     """Tüm Dahili Aboneleri ve Durumlarını Listeleme (GET)"""
     auth = verify_external_api_request(request, settings_db, save_settings, "extensions:read")
-    users = await new_get_users_endpoint(request=request, user_info=auth["user_info"], db=db)
+    users = await _compute_users_for_tenant(auth["tenant_id"], db)
     return {
         "status": "success",
         "action": "GET (Dahili Aboneleri Listeleme)",
@@ -80078,7 +80232,7 @@ async def ext_api_v1_update_extension(
 ):
     """Dahili Abone Ayarlarını Güncelleme (PUT)"""
     auth = verify_external_api_request(request, settings_db, save_settings, "extensions:write")
-    users = await new_get_users_endpoint(request=request, user_info=auth["user_info"], db=db)
+    users = await _compute_users_for_tenant(auth["tenant_id"], db)
     target_u = None
     for u in (users or []):
         if str(u.get("extension")) == str(extension_or_id) or str(u.get("id")) == str(extension_or_id):
@@ -80142,7 +80296,7 @@ async def ext_api_v1_delete_extension(
 ):
     """Dahili Aboneyi Silme (DELETE)"""
     auth = verify_external_api_request(request, settings_db, save_settings, "extensions:delete")
-    users = await new_get_users_endpoint(request=request, user_info=auth["user_info"], db=db)
+    users = await _compute_users_for_tenant(auth["tenant_id"], db)
     target_u = next(
         (u for u in (users or []) if str(u.get("extension")) == str(extension_or_id) or str(u.get("id")) == str(extension_or_id)),
         None,
@@ -80667,16 +80821,16 @@ async def ext_api_v1_system_capacity(
 ):
     """Santral Kapasite, Lisans ve Anlık Kanal Sağlığı Sorgulama (GET)"""
     auth = verify_external_api_request(request, settings_db, save_settings, "pbx_features:read")
-    users = await new_get_users_endpoint(request=request, user_info=auth["user_info"], db=db)
+    users = await _compute_users_for_tenant(auth["tenant_id"], db)
     queues = await new_get_queues_endpoint(request=request, user_info=auth["user_info"], db=db)
     trunks = await new_list_trunks(request=request, user_info=auth["user_info"], db=db)
-    active_calls = await get_active_calls(user_info=auth["user_info"])
+    active_calls = await _compute_active_calls_for_tenant(auth["tenant_id"])
 
     online_ext_count = sum(1 for u in (users or []) if isinstance(u, dict) and u.get("is_registered"))
     return {
         "status": "success",
         "action": "GET (Sistem Kapasite ve Sağlık Sorgulama)",
-        "system_version": "v2.5.0",
+        "system_version": CURRENT_SYSTEM_VERSION,
         "tenant_id": auth["tenant_id"],
         "capacity": {
             "total_extensions": len(users or []),
