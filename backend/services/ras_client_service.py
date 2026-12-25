@@ -958,8 +958,13 @@ async def _ras_tunnel_loop():
                                         f"Nornia Connect Tünel SSL ({subdomain}.nornia.com.tr)",
                                     )
                                     if _parsed_peer:
-                                        _parsed_peer["file_path"] = f"https://{subdomain}.nornia.com.tr:443"
-                                        _parsed_peer["real_path"] = f"https://{subdomain}.nornia.com.tr:443"
+                                        _own_fqdn = f"{subdomain}.nornia.com.tr"
+                                        _parsed_peer["file_path"] = f"https://{_own_fqdn}:443"
+                                        _parsed_peer["real_path"] = f"https://{_own_fqdn}:443"
+                                        _sans_l = [str(x).strip().lower() for x in (_parsed_peer.get("san_domains") or [])]
+                                        if _own_fqdn in _sans_l or "*.nornia.com.tr" in _sans_l:
+                                            _parsed_peer["common_name"] = _own_fqdn
+                                            _parsed_peer["san_domains"] = [_own_fqdn]
                                         RAS_RUNTIME_STATE["edge_ssl"] = _parsed_peer
                                 finally:
                                     if _tf_p and os.path.exists(_tf_p):

@@ -4880,6 +4880,10 @@ def _probe_live_https_cert(hostname: str, ttl_sec: float = 600.0) -> Optional[di
                 if parsed:
                     parsed["file_path"] = f"https://{host}:443"
                     parsed["real_path"] = f"https://{host}:443"
+                    _sans_low = [str(x).strip().lower() for x in (parsed.get("san_domains") or [])]
+                    if host in _sans_low or any(s.startswith("*.") and host.endswith(s[1:]) for s in _sans_low):
+                        parsed["common_name"] = host
+                        parsed["san_domains"] = [host]
             finally:
                 if tmp_path and os.path.exists(tmp_path):
                     try:
@@ -4965,6 +4969,13 @@ def _inspect_system_ssl_certificates(public_host: str = "", ras_connected: bool 
         _raw_edge = _RAS_ST.get("edge_ssl")
         if isinstance(_raw_edge, dict) and _raw_edge.get("not_after"):
             tunnel_edge_cert = dict(_raw_edge)
+            # Ensure multi-domain SAN cert displays this PBX's own host rather than another tenant's CN
+            if public_host:
+                _ph = str(public_host).strip().lower()
+                _esans = [str(x).strip().lower() for x in (tunnel_edge_cert.get("san_domains") or [])]
+                if _ph in _esans or any(s.startswith("*.") and _ph.endswith(s[1:]) for s in _esans):
+                    tunnel_edge_cert["common_name"] = _ph
+                    tunnel_edge_cert["san_domains"] = [_ph]
             # Recompute days_left dynamically so long-lived tunnel connections never show stale day counts
             try:
                 _na_dt = datetime.datetime.strptime(str(tunnel_edge_cert["not_after"]), "%Y-%m-%dT%H:%M:%SZ")

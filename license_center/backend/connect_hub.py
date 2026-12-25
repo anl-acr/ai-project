@@ -198,6 +198,16 @@ def _get_hub_edge_ssl_snapshot(subdomain: str = "") -> Optional[Dict[str, Any]]:
     if target_fqdn:
         best["source_label"] = f"Nornia Connect Tünel SSL ({target_fqdn})"
         best["file_path"] = f"https://{target_fqdn}:443"
+        # Multi-domain SAN privacy: show this PBX's own FQDN instead of another tenant's CN,
+        # and never leak other tenants' SAN domains into this PBX's API payload.
+        if matching:
+            best["common_name"] = target_fqdn
+            best["san_domains"] = [target_fqdn]
+        else:
+            best["san_domains"] = [
+                d for d in (best.get("san_domains") or [])
+                if str(d).strip().lower() in (target_fqdn, "*.nornia.com.tr", "nornia.com.tr")
+            ]
     return best
 
 
@@ -1022,16 +1032,16 @@ server {{
                 )
                 cert_text = chk_proc.stdout or ""
                 if "DNS:*.nornia.com.tr" not in cert_text and f"DNS:{fqdn}" not in cert_text:
-                    # Preserve ONLY SAN domains already validated in this cert + the new subdomain
+                    # Preserve ONLY SAN domains already validated in this cert + the new subdomain.
+                    # Put Nornia core domains FIRST so Certbot sets CN=connect.nornia.com.tr instead of an alphabetical tenant name.
                     existing_sans = re.findall(r"DNS:([a-zA-Z0-9._-]+)", cert_text)
-                    domains = []
+                    domains = ["connect.nornia.com.tr", "panel.nornia.com.tr"]
                     for d_ex in existing_sans:
                         d_low = d_ex.strip().lower()
                         if d_low and not d_low.startswith("*.") and d_low not in domains:
                             domains.append(d_low)
-                    for base_d in ("panel.nornia.com.tr", "connect.nornia.com.tr", fqdn):
-                        if base_d not in domains:
-                            domains.append(base_d)
+                    if fqdn and fqdn not in domains:
+                        domains.append(fqdn)
 
                     cmd = [
                         "certbot",
