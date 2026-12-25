@@ -7080,6 +7080,8 @@ mailboxes={cid_ext_val}@default
 """
             if os.path.isfile(os.path.join(etc_dir, "pjsip_nornia_loadtest.conf")):
                 clean_pjsip_main += "#include /etc/asterisk/pjsip_nornia_loadtest.conf\n"
+            if os.path.isfile(os.path.join(etc_dir, "pjsip_nornia_wptest.conf")):
+                clean_pjsip_main += "#include /etc/asterisk/pjsip_nornia_wptest.conf\n"
             with open(pjsip_main, "w", encoding="utf-8") as f:
                 f.write(clean_pjsip_main)
             try:
@@ -7306,7 +7308,7 @@ tlsenable=yes
 tlsbindaddr=0.0.0.0:8089
 tlscertfile=/etc/asterisk/keys/asterisk.pem
 tlsprivatekey=/etc/asterisk/keys/webphone_privkey.pem
-sessionlimit=1000
+sessionlimit=5000
 session_inactivity=30000
 session_keep_alive=15000
 """
@@ -41359,6 +41361,7 @@ async def webrtc_attended_transfer_endpoint(payload: dict = Body(...)):
 # ----------------------------------------------------
 @app.get("/api/calls")
 async def list_calls(
+    request: Request,
     start_date: str = None,
     end_date: str = None,
     start_time: str = None,
@@ -41379,6 +41382,7 @@ async def list_calls(
                 target_tenant=target_tenant,
                 limit=limit,
             ),
+            request=request,
         )
     return await _list_calls_impl(
         target_tenant=target_tenant,
@@ -42223,24 +42227,32 @@ async def _cached_hot_poll(cache_key: str, ttl_sec: float, loader):
         return data
 
 
-async def _cached_hot_poll_response(cache_key: str, ttl_sec: float, loader) -> Response:
-    """Single-flight short TTL cache that stores pre-serialized JSON bytes to bypass repeated jsonable_encoder overhead."""
+async def _cached_hot_poll_response(cache_key: str, ttl_sec: float, loader, request: Optional[Request] = None) -> Response:
+    """Single-flight short TTL cache storing pre-serialized JSON bytes + weak ETag for 304 Not Modified support."""
     async def _serialize():
+        import hashlib as _hl_mod
         data = await loader()
         encoded = jsonable_encoder(data)
-        return json.dumps(encoded, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        raw_bytes = json.dumps(encoded, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        etag = 'W/"' + _hl_mod.md5(raw_bytes).hexdigest()[:16] + '"'
+        return raw_bytes, etag
 
-    raw_bytes = await _cached_hot_poll(f"bytes:{cache_key}", ttl_sec, _serialize)
-    return Response(content=raw_bytes, media_type="application/json")
+    raw_bytes, etag = await _cached_hot_poll(f"bytes_etag:{cache_key}", ttl_sec, _serialize)
+    if request is not None:
+        inm = (request.headers.get("if-none-match") or "").strip()
+        if inm and (inm == etag or etag in inm):
+            return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "no-cache"})
+    return Response(content=raw_bytes, media_type="application/json", headers={"ETag": etag, "Cache-Control": "no-cache"})
 
 
 @app.get("/api/calls/active")
-async def get_active_calls(user_info: dict = Depends(get_user_info_dep)):
+async def get_active_calls(request: Request, user_info: dict = Depends(get_user_info_dep)):
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     return await _cached_hot_poll_response(
         f"active_calls:{target_tenant}",
         1.0,
         lambda: _compute_active_calls_for_tenant(target_tenant),
+        request=request,
     )
 
 
@@ -47188,6 +47200,7 @@ async def get_system_stats():
 
 @app.get("/api/reports/wallboard")
 async def get_wallboard_stats(
+    request: Request,
     sl_seconds: Optional[int] = 20,
     user_info: dict = Depends(get_user_info_dep)
 ):
@@ -47200,6 +47213,7 @@ async def get_wallboard_stats(
         f"wallboard:{target_tenant}:{sl_target_sec}",
         2.0,
         lambda: _compute_wallboard_stats_for_tenant(target_tenant, sl_target_sec),
+        request=request,
     )
 
 
@@ -49857,12 +49871,13 @@ def resolve_contact_name_by_phone(contacts: list, phone_info: str) -> Optional[s
     return None
 
 @app.get("/api/omnichannel/chats")
-async def list_chat_sessions(user_info: dict = Depends(get_user_info_dep)):
+async def list_chat_sessions(request: Request, user_info: dict = Depends(get_user_info_dep)):
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     return await _cached_hot_poll_response(
         f"omnichannel_chats:{target_tenant}",
         1.0,
         lambda: _compute_chat_sessions_for_tenant(target_tenant),
+        request=request,
     )
 
 
@@ -61073,6 +61088,7 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
         f"settings_users:{target_tenant}",
         1.5,
         _load_users,
+        request=request,
     )
 
 

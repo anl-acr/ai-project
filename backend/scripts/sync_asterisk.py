@@ -139,7 +139,7 @@ tlsenable=yes
 tlsbindaddr=0.0.0.0:8089
 tlscertfile=/etc/asterisk/keys/asterisk.pem
 tlsprivatekey=/etc/asterisk/keys/webphone_privkey.pem
-sessionlimit=1000
+sessionlimit=5000
 session_inactivity=30000
 session_keep_alive=15000
 """
@@ -197,7 +197,7 @@ session_keep_alive=15000
 ; ==========================================
 [general]
 rtpstart=10000
-rtpend=20000
+rtpend=40000
 icesupport=yes
 ; stunaddr intentionally omitted: synchronous external STUN probes add 9s call setup delay on firewalled /30 datacenter trunks
 {turn_lines_sync}"""
@@ -1738,6 +1738,8 @@ Event=>check-sync;reboot=false
 """
             if os.path.isfile("/etc/asterisk/pjsip_nornia_loadtest.conf"):
                 clean_pjsip_main += "#include /etc/asterisk/pjsip_nornia_loadtest.conf\n"
+            if os.path.isfile("/etc/asterisk/pjsip_nornia_wptest.conf"):
+                clean_pjsip_main += "#include /etc/asterisk/pjsip_nornia_wptest.conf\n"
             with open(pjsip_main, "w", encoding="utf-8") as f:
                 f.write(clean_pjsip_main)
             try:

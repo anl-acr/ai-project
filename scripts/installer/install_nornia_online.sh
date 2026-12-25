@@ -568,12 +568,15 @@ tlsenable=yes
 tlsbindaddr=0.0.0.0:8089
 tlscertfile=/etc/asterisk/keys/asterisk.pem
 tlsprivatekey=/etc/asterisk/keys/asterisk.pem
+sessionlimit=5000
+session_inactivity=30000
+session_keep_alive=15000
 EOF
 
 cat <<'EOF' > /etc/asterisk/rtp.conf
 [general]
 rtpstart=10000
-rtpend=20000
+rtpend=40000
 icesupport=yes
 ; stunaddr intentionally omitted to prevent 9s call setup delay on firewalled /30 datacenter trunks
 EOF
@@ -735,6 +738,12 @@ server {
 }
 EOF
 
+# Tune Nginx global connection ceiling for 1,000-4,000 concurrent Web Phone / WSS clients
+if [[ -f /etc/nginx/nginx.conf ]]; then
+  grep -q "worker_rlimit_nofile" /etc/nginx/nginx.conf || sed -i '1i worker_rlimit_nofile 65535;' /etc/nginx/nginx.conf
+  sed -i -E 's/worker_connections[[:space:]]+[0-9]+;/worker_connections 16384;/' /etc/nginx/nginx.conf
+  sed -i -E 's/#[[:space:]]*multi_accept on;/multi_accept on;/' /etc/nginx/nginx.conf
+fi
 rm -f /etc/nginx/sites-enabled/default
 ln -sf /etc/nginx/sites-available/nornia /etc/nginx/sites-enabled/nornia
 nginx -t && systemctl enable nginx && systemctl restart nginx
