@@ -4852,8 +4852,10 @@ def _probe_live_https_cert(hostname: str, ttl_sec: float = 600.0) -> Optional[di
 
     now_ts = time.time()
     cached = _LIVE_HTTPS_CERT_CACHE.get(host)
-    if cached and (now_ts - float(cached.get("ts") or 0.0)) < ttl_sec:
-        return cached.get("cert")
+    if cached:
+        c_ttl = ttl_sec if cached.get("cert") else min(ttl_sec, 60.0)
+        if (now_ts - float(cached.get("ts") or 0.0)) < c_ttl:
+            return cached.get("cert")
 
     parsed = None
     try:
@@ -4955,17 +4957,39 @@ def _inspect_system_ssl_certificates(public_host: str = "", ras_connected: bool 
                 break
 
     # 5. Live Public HTTPS / Nornia Connect Tunnel Edge Cert (what browsers & WebPhone WSS actually see)
-    if public_host:
-        parsed_live = _probe_live_https_cert(public_host)
-        if parsed_live:
-            live_https_cert = parsed_live
-            existing_fps = {c.get("sha256_fingerprint") for c in certificates if c.get("sha256_fingerprint")}
-            if not parsed_live.get("sha256_fingerprint") or parsed_live.get("sha256_fingerprint") not in existing_fps:
-                certificates.insert(0, parsed_live)
-            if web_cert is None or (
-                (parsed_live.get("days_left") or -999) > (web_cert.get("days_left") or -999)
-            ):
-                web_cert = parsed_live
+    # First prefer zero-latency edge_ssl pushed by the Nornia Connect Tunnel Hub over the active WS tunnel
+    # (works even behind hairpin-NAT-blocking firewalls where outbound probe to public_host:443 times out).
+    tunnel_edge_cert = None
+    try:
+        from backend.services.ras_client_service import RAS_RUNTIME_STATE as _RAS_ST
+        _raw_edge = _RAS_ST.get("edge_ssl")
+        if isinstance(_raw_edge, dict) and _raw_edge.get("not_after"):
+            tunnel_edge_cert = dict(_raw_edge)
+            # Recompute days_left dynamically so long-lived tunnel connections never show stale day counts
+            try:
+                _na_dt = datetime.datetime.strptime(str(tunnel_edge_cert["not_after"]), "%Y-%m-%dT%H:%M:%SZ")
+                _delta_s = (_na_dt - datetime.datetime.utcnow()).total_seconds()
+                _d_left = int(_delta_s // 86400)
+                tunnel_edge_cert["days_left"] = _d_left
+                tunnel_edge_cert["hours_left"] = int(_delta_s // 3600)
+                tunnel_edge_cert["status"] = (
+                    "expired" if _d_left < 0 else ("critical" if _d_left <= 14 else ("warning" if _d_left <= 30 else "valid"))
+                )
+            except Exception:
+                pass
+    except Exception:
+        tunnel_edge_cert = None
+
+    parsed_live = tunnel_edge_cert or (_probe_live_https_cert(public_host) if public_host else None)
+    if parsed_live:
+        live_https_cert = parsed_live
+        existing_fps = {c.get("sha256_fingerprint") for c in certificates if c.get("sha256_fingerprint")}
+        if not parsed_live.get("sha256_fingerprint") or parsed_live.get("sha256_fingerprint") not in existing_fps:
+            certificates.insert(0, parsed_live)
+        if web_cert is None or (
+            (parsed_live.get("days_left") or -999) > (web_cert.get("days_left") or -999)
+        ):
+            web_cert = parsed_live
 
     # Primary cert shown in summary & Info button:
     # - When served via a live valid edge/tunnel HTTPS cert (e.g. Nornia Connect / reverse proxy) whose fingerprint differs

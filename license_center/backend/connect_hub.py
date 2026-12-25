@@ -26,6 +26,180 @@ connect_hub_router = APIRouter()
 
 RESERVED_SUBDOMAINS = {"panel", "www", "mail", "ftp", "ns1", "ns2", "api", "dokuman", "docs", "admin", "license"}
 
+_HUB_EDGE_SSL_CACHE: Dict[str, Any] = {"ts": 0.0, "certs": []}
+
+
+def _parse_hub_cert_file(cert_path: str) -> Optional[Dict[str, Any]]:
+    if not cert_path or not os.path.isfile(cert_path):
+        return None
+    try:
+        real_path = os.path.realpath(cert_path)
+        res = subprocess.run(
+            [
+                "openssl", "x509", "-in", real_path, "-noout",
+                "-subject", "-issuer", "-dates", "-serial", "-fingerprint", "-sha256",
+                "-ext", "subjectAltName",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=3.0,
+        )
+        if res.returncode != 0:
+            res = subprocess.run(
+                ["openssl", "x509", "-in", real_path, "-noout", "-subject", "-issuer", "-dates", "-serial", "-fingerprint", "-sha256"],
+                capture_output=True,
+                text=True,
+                timeout=3.0,
+            )
+            if res.returncode != 0:
+                return None
+
+        out = res.stdout or ""
+        common_name = ""
+        issuer_cn = ""
+        issuer_org = ""
+        subject_raw = ""
+        issuer_raw = ""
+        not_before_str = ""
+        not_after_str = ""
+        serial_num = ""
+        fingerprint = ""
+        san_domains: List[str] = []
+
+        for line in out.splitlines():
+            s = line.strip()
+            if s.startswith("subject="):
+                subject_raw = s[len("subject="):].strip()
+                m_cn = re.search(r"CN\s*=\s*([^,/\n]+)", subject_raw)
+                if m_cn:
+                    common_name = m_cn.group(1).strip()
+            elif s.startswith("issuer="):
+                issuer_raw = s[len("issuer="):].strip()
+                m_o = re.search(r"(?:^|[,/\s])O\s*=\s*([^,/\n]+)", issuer_raw)
+                m_cn = re.search(r"(?:^|[,/\s])CN\s*=\s*([^,/\n]+)", issuer_raw)
+                if m_o:
+                    issuer_org = m_o.group(1).strip()
+                if m_cn:
+                    issuer_cn = m_cn.group(1).strip()
+            elif s.startswith("notBefore="):
+                not_before_str = s[len("notBefore="):].strip()
+            elif s.startswith("notAfter="):
+                not_after_str = s[len("notAfter="):].strip()
+            elif s.startswith("serial="):
+                serial_num = s[len("serial="):].strip()
+            elif "Fingerprint=" in s:
+                fingerprint = s.split("Fingerprint=", 1)[1].strip()
+            elif "DNS:" in s:
+                for m_dns in re.findall(r"DNS:([^,\s]+)", s):
+                    if m_dns not in san_domains:
+                        san_domains.append(m_dns)
+
+        def _pdt(val: str):
+            if not val:
+                return None
+            clean_v = re.sub(r"\s+", " ", val.replace("GMT", "").strip())
+            for fmt in ("%b %d %H:%M:%S %Y", "%Y-%m-%d %H:%M:%S"):
+                try:
+                    return datetime.datetime.strptime(clean_v, fmt)
+                except Exception:
+                    continue
+            return None
+
+        nb_dt = _pdt(not_before_str)
+        na_dt = _pdt(not_after_str)
+        now_utc = datetime.datetime.utcnow()
+        days_left = int((na_dt - now_utc).total_seconds() // 86400) if na_dt else None
+        hours_left = int((na_dt - now_utc).total_seconds() // 3600) if na_dt else None
+        total_validity_days = max(1, int((na_dt - nb_dt).total_seconds() // 86400)) if (nb_dt and na_dt) else None
+        is_self_signed = bool(subject_raw and issuer_raw and subject_raw == issuer_raw)
+        if issuer_org and issuer_cn and issuer_org.lower() not in issuer_cn.lower():
+            issuer_display = f"{issuer_org} ({issuer_cn})"
+        else:
+            issuer_display = issuer_org or issuer_cn or ("Self-Signed" if is_self_signed else "Bilinmiyor")
+        is_le = "let's encrypt" in issuer_display.lower() or "letsencrypt" in cert_path.lower() or "isrg" in issuer_display.lower()
+        if days_left is None:
+            cert_status = "unknown"
+        elif days_left < 0:
+            cert_status = "expired"
+        elif days_left <= 14:
+            cert_status = "critical"
+        elif days_left <= 30:
+            cert_status = "warning"
+        else:
+            cert_status = "valid"
+
+        return {
+            "source_key": "tunnel_edge",
+            "source_label": "Nornia Connect Tünel SSL",
+            "file_path": cert_path,
+            "real_path": real_path,
+            "common_name": common_name or (san_domains[0] if san_domains else "-"),
+            "san_domains": san_domains,
+            "issuer": issuer_display,
+            "is_self_signed": is_self_signed,
+            "is_letsencrypt": is_le,
+            "not_before": nb_dt.strftime("%Y-%m-%dT%H:%M:%SZ") if nb_dt else "",
+            "not_after": na_dt.strftime("%Y-%m-%dT%H:%M:%SZ") if na_dt else "",
+            "not_before_tr": (nb_dt + datetime.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M") if nb_dt else "-",
+            "not_after_tr": (na_dt + datetime.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M") if na_dt else "-",
+            "days_left": days_left,
+            "hours_left": hours_left,
+            "total_validity_days": total_validity_days,
+            "status": cert_status,
+            "serial_number": serial_num,
+            "sha256_fingerprint": fingerprint,
+        }
+    except Exception:
+        return None
+
+
+def _get_hub_edge_ssl_snapshot(subdomain: str = "") -> Optional[Dict[str, Any]]:
+    """Returns cached Let's Encrypt / Edge SSL certificate info from this Tunnel Hub for the given PBX subdomain."""
+    now_ts = time.time()
+    if (now_ts - float(_HUB_EDGE_SSL_CACHE.get("ts") or 0.0)) > 600.0:
+        found_certs: List[Dict[str, Any]] = []
+        le_base = "/etc/letsencrypt/live"
+        if os.path.isdir(le_base):
+            try:
+                for entry in sorted(os.listdir(le_base)):
+                    fc = os.path.join(le_base, entry, "fullchain.pem")
+                    if os.path.isfile(fc):
+                        parsed = _parse_hub_cert_file(fc)
+                        if parsed:
+                            found_certs.append(parsed)
+            except Exception:
+                pass
+        _HUB_EDGE_SSL_CACHE["ts"] = now_ts
+        _HUB_EDGE_SSL_CACHE["certs"] = found_certs
+
+    certs: List[Dict[str, Any]] = list(_HUB_EDGE_SSL_CACHE.get("certs") or [])
+    if not certs:
+        return None
+
+    sub = str(subdomain or "").strip().lower()
+    target_fqdn = f"{sub}.nornia.com.tr" if sub else ""
+
+    def _matches_fqdn(c: Dict[str, Any], fqdn: str) -> bool:
+        if not fqdn:
+            return False
+        cn = str(c.get("common_name") or "").strip().lower()
+        sans = [str(x).strip().lower() for x in (c.get("san_domains") or [])]
+        all_names = [cn] + sans
+        if fqdn in all_names:
+            return True
+        if "*.nornia.com.tr" in all_names and fqdn.endswith(".nornia.com.tr"):
+            return True
+        return False
+
+    matching = [c for c in certs if _matches_fqdn(c, target_fqdn)]
+    pool = matching if matching else certs
+    pool.sort(key=lambda c: int(c.get("days_left") if c.get("days_left") is not None else -9999), reverse=True)
+    best = dict(pool[0])
+    if target_fqdn:
+        best["source_label"] = f"Nornia Connect Tünel SSL ({target_fqdn})"
+        best["file_path"] = f"https://{target_fqdn}:443"
+    return best
+
 
 class ConnectedPBXSession:
     def __init__(self, websocket: WebSocket, subdomain: str, hardware_id: str):
@@ -1226,6 +1400,7 @@ async def pbx_ras_tunnel_endpoint(websocket: WebSocket):
                         req_reg_susers if isinstance(req_reg_susers, list) else None,
                     )
 
+                edge_ssl_snap = await asyncio.to_thread(_get_hub_edge_ssl_snapshot, session.subdomain)
                 await session.send_json({
                     "type": "RAS_WELCOME",
                     "subdomain": session.subdomain,
@@ -1235,6 +1410,7 @@ async def pbx_ras_tunnel_endpoint(websocket: WebSocket):
                     "public_ras_url": f"https://{session.subdomain}.nornia.com.tr",
                     "wss_sip_url": f"wss://{session.subdomain}.nornia.com.tr/ras-sip-ws",
                     "sip_edge": sip_edge_cfg,
+                    "edge_ssl": edge_ssl_snap,
                 })
 
             elif mtype == "PING":
@@ -1264,10 +1440,12 @@ async def pbx_ras_tunnel_endpoint(websocket: WebSocket):
                         ping_macs if isinstance(ping_macs, list) else None,
                         ping_susers if isinstance(ping_susers, list) else None,
                     )
+                edge_ssl_snap = _get_hub_edge_ssl_snapshot(session.subdomain)
                 await session.send_json({
                     "type": "PONG",
                     "ts": msg.get("ts"),
                     "remote_ssh_enabled": session.remote_ssh_enabled,
+                    "edge_ssl": edge_ssl_snap,
                 })
 
             elif mtype == "HTTP_RES":

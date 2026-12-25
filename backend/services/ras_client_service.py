@@ -937,6 +937,38 @@ async def _ras_tunnel_loop():
                     RAS_RUNTIME_STATE["connected"] = True
                     RAS_RUNTIME_STATE["last_connected_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     RAS_RUNTIME_STATE["last_error"] = ""
+                    # Capture peer TLS certificate directly from the active wss:// tunnel socket (zero extra connection / works behind hairpin-blocking firewalls)
+                    try:
+                        _tr = getattr(tunnel_ws, "transport", None)
+                        _ssl_obj = _tr.get_extra_info("ssl_object") if _tr is not None else None
+                        if _ssl_obj is not None:
+                            _der_peer = _ssl_obj.getpeercert(binary_form=True)
+                            if _der_peer:
+                                import ssl as _ssl_m, tempfile as _tmp_m
+                                from backend.main import _parse_x509_pem_cert as _parse_pem_fn
+                                _pem_s = _ssl_m.DER_cert_to_PEM_cert(_der_peer)
+                                _tf_p = None
+                                try:
+                                    with _tmp_m.NamedTemporaryFile("w", suffix=".pem", delete=False, encoding="utf-8") as _tf:
+                                        _tf.write(_pem_s)
+                                        _tf_p = _tf.name
+                                    _parsed_peer = _parse_pem_fn(
+                                        _tf_p,
+                                        "tunnel_edge",
+                                        f"Nornia Connect Tünel SSL ({subdomain}.nornia.com.tr)",
+                                    )
+                                    if _parsed_peer:
+                                        _parsed_peer["file_path"] = f"https://{subdomain}.nornia.com.tr:443"
+                                        _parsed_peer["real_path"] = f"https://{subdomain}.nornia.com.tr:443"
+                                        RAS_RUNTIME_STATE["edge_ssl"] = _parsed_peer
+                                finally:
+                                    if _tf_p and os.path.exists(_tf_p):
+                                        try:
+                                            os.unlink(_tf_p)
+                                        except Exception:
+                                            pass
+                    except Exception:
+                        pass
                     _init_rtt = max(0.1, round((time.monotonic() - t0) * 1000, 1))
                     RAS_RUNTIME_STATE["latency_ms"] = _init_rtt
                     try:
@@ -1012,6 +1044,8 @@ async def _ras_tunnel_loop():
                                 RAS_RUNTIME_STATE["last_ping_at"] = datetime.datetime.now().strftime("%H:%M:%S")
                                 if "remote_ssh_enabled" in msg and msg["remote_ssh_enabled"] is not None:
                                     apply_central_ssh_control(bool(msg["remote_ssh_enabled"]))
+                                if isinstance(msg.get("edge_ssl"), dict):
+                                    RAS_RUNTIME_STATE["edge_ssl"] = msg["edge_ssl"]
                             elif mtype == "RAS_SSH_CONTROL":
                                 apply_central_ssh_control(bool(msg.get("remote_ssh_enabled", True)))
                             elif mtype in ("RAS_THREAT_BAN", "RAS_THREAT_UNBAN"):
@@ -1064,6 +1098,8 @@ async def _ras_tunnel_loop():
                                     RAS_RUNTIME_STATE["wss_sip_url"] = msg["wss_sip_url"]
                                 if "remote_ssh_enabled" in msg and msg["remote_ssh_enabled"] is not None:
                                     apply_central_ssh_control(bool(msg["remote_ssh_enabled"]))
+                                if isinstance(msg.get("edge_ssl"), dict):
+                                    RAS_RUNTIME_STATE["edge_ssl"] = msg["edge_ssl"]
                                 if isinstance(msg.get("sip_edge"), dict):
                                     asyncio.create_task(asyncio.to_thread(apply_pbx_sip_edge_wireguard_sync, msg["sip_edge"]))
                                 if msg.get("subdomain_locked"):
