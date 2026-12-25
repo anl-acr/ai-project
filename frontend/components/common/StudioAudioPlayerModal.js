@@ -185,14 +185,18 @@ export default function StudioAudioPlayerModal({
   onSelectSegment,
   onClose,
   backendHost = "localhost:8000",
-  customerNumber = "",
+  customerNumber: rawCustomerNumber = "",
   statusLabel = "",
   directionLabel = "",
   dateLabel = "",
-  conversantLabel = "",
+  conversantLabel: rawConversantLabel = "",
   sourceReport = "Ses Kayıtları",
   consentReason = "",
   consentAlreadyLogged = false,
+  src = "",
+  title = "",
+  subtitle = "",
+  initialDuration = 0,
 }) {
   const { bg, hover, text, lightBg, borderLight } = useTheme();
   const audioRef = useRef(null);
@@ -200,29 +204,37 @@ export default function StudioAudioPlayerModal({
   const rafRef = useRef(null);
   const instanceIdRef = useRef(`studio_wf_${Math.random().toString(36).slice(2, 10)}`);
 
+  const customerNumber = rawCustomerNumber || title || "";
+  const conversantLabel = rawConversantLabel || subtitle || "";
+
   const activeSeg = useMemo(() => {
     return (
       segments.find((s) => s.id === (selectedSegId || "master")) ||
       segments[0] || {
         id: "master",
         kind: "master",
-        label: "Tüm Görüşme (Tek Birleşik Ana Kayıt)",
-        recording_path: call?.recording_path,
-        duration_sec: call?.talk_duration || call?.duration || 0,
+        label: title || "Tüm Görüşme (Tek Birleşik Ana Kayıt)",
+        recording_path: call?.recording_path || src,
+        duration_sec: call?.talk_duration || call?.duration || initialDuration || 0,
       }
     );
-  }, [segments, selectedSegId, call]);
+  }, [segments, selectedSegId, call, src, title, initialDuration]);
 
   const recordingUrl = useMemo(() => {
-    if (!activeSeg?.recording_path || typeof window === "undefined") return "";
-    if (/^https?:\/\//i.test(activeSeg.recording_path)) return activeSeg.recording_path;
-    return `${window.location.protocol}//${backendHost}${activeSeg.recording_path}`;
-  }, [activeSeg, backendHost]);
+    const rawPath = activeSeg?.recording_path || src;
+    if (!rawPath || typeof window === "undefined") return "";
+    if (/^https?:\/\//i.test(rawPath)) return rawPath;
+    if (rawPath.startsWith("/")) {
+      const host = backendHost && backendHost !== "localhost:8000" ? backendHost : window.location.host;
+      return `${window.location.protocol}//${host}${rawPath}`;
+    }
+    return `${window.location.protocol}//${backendHost}/${rawPath}`;
+  }, [activeSeg, backendHost, src]);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(() =>
-    parseDurationSeconds(activeSeg?.duration_sec || call?.talk_duration || call?.duration)
+    parseDurationSeconds(activeSeg?.duration_sec || call?.talk_duration || call?.duration || initialDuration)
   );
   const [playbackRate, setPlaybackRate] = useState(1);
   const [volume, setVolume] = useState(0.9);

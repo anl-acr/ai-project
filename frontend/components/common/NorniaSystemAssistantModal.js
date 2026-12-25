@@ -547,9 +547,8 @@ export default function NorniaSystemAssistantModal({
                 className={`flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
               />
               <DictationButton
-                onTranscript={(txt) =>
-                  setQuestionInput((prev) => (prev ? `${prev} ${txt}` : txt))
-                }
+                value={questionInput}
+                onChange={setQuestionInput}
               />
               <button
                 type="submit"
