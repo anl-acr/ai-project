@@ -1017,7 +1017,6 @@ curl -X POST "https://pbx.firma.com/api/v1/sdk/session" \\
     permissions: ["Sistem Yöneticisi • Teknik Denetim & İhale Dokümanı"],
     badge: "Doğrulanmış Benchmark • 2 vCPU / 4 GB RAM",
     readMinutes: 10,
-    showSizingCalculator: true,
     summary:
       "Nornia Enterprise IP PBX & AI Suite platformunun bağımsız donanım üzerinde SIPp (RFC 3261 SIP+RTP + MixMonitor WAV) ve Grafana k6 (Web UI + API + WhatsApp/Omnichannel + Canlı WebSocket + RFC 7118 SIP-over-WSS Web Telefon) araçlarıyla doğrulanmış resmi kapasite ve kırılma sınırı raporu.",
     prerequisites: [
