@@ -151,13 +151,18 @@ EOF
 grep -q "pjsip_nornia_loadtest.conf" /etc/asterisk/pjsip.conf || echo -e "\n#include pjsip_nornia_loadtest.conf" >> /etc/asterisk/pjsip.conf
 grep -q "extensions_nornia_loadtest.conf" /etc/asterisk/extensions.conf || echo -e "\n#include extensions_nornia_loadtest.conf" >> /etc/asterisk/extensions.conf
 
-# 3. Temporarily whitelist LoadGen IP in Fail2Ban (and unban if previously banned)
+# 3. Temporarily whitelist LoadGen IP in Fail2Ban ([DEFAULT] + [asterisk] jail) & unban if previously banned
 if [[ -d /etc/fail2ban/jail.d ]]; then
   cat > "$F2B_FILE" <<EOF
 [DEFAULT]
 ignoreip = 127.0.0.1/8 ::1 ${LOADGEN_IP}
+
+[asterisk]
+ignoreip = 127.0.0.1/8 ::1 ${LOADGEN_IP}
 EOF
   systemctl reload fail2ban >/dev/null 2>&1 || true
+  fail2ban-client set asterisk addignoreip "${LOADGEN_IP}" >/dev/null 2>&1 || true
+  fail2ban-client set asterisk unbanip "${LOADGEN_IP}" >/dev/null 2>&1 || true
   fail2ban-client unban "${LOADGEN_IP}" >/dev/null 2>&1 || true
 fi
 

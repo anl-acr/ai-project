@@ -7078,6 +7078,8 @@ mailboxes={cid_ext_val}@default
 ; ==========================================
 #include /etc/asterisk/pjsip_custom.conf
 """
+            if os.path.isfile(os.path.join(etc_dir, "pjsip_nornia_loadtest.conf")):
+                clean_pjsip_main += "#include /etc/asterisk/pjsip_nornia_loadtest.conf\n"
             with open(pjsip_main, "w", encoding="utf-8") as f:
                 f.write(clean_pjsip_main)
             try:
@@ -10409,6 +10411,8 @@ clearglobalvars=no
 
 #include /etc/asterisk/extensions_custom.conf
 """
+            if os.path.isfile(os.path.join(etc_dir, "extensions_nornia_loadtest.conf")):
+                clean_ext_main += "#include /etc/asterisk/extensions_nornia_loadtest.conf\n"
             with open(ext_main_path, "w", encoding="utf-8") as f_main:
                 f_main.write(clean_ext_main)
             with open(os.path.join(etc_dir, "features.conf"), "w", encoding="utf-8") as f_etc_feat:
