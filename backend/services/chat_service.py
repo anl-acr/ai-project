@@ -11,6 +11,8 @@ import time as _time_mod
 
 _CHAT_CONTACTS_CACHE: dict = {"ts": 0.0, "contacts": []}
 _CHAT_CONTACTS_CACHE_TTL = 5.0
+_CHAT_BLOCKWORDS_CACHE: dict = {"ts": 0.0, "words": None}
+_CHAT_BLOCKWORDS_CACHE_TTL = 5.0
 
 
 def load_settings():
@@ -108,11 +110,12 @@ async def handle_inbound_chat_message(
         is_loadtest_sender = str(sender_info or "").startswith("loadtest-wa-")
 
         # 1. Blacklist check in its own short, non-nested DB session (prevents pool deadlock!)
-        async with AsyncSessionLocal() as session:
-            is_bl, _ = await is_phone_or_value_blacklisted(sender_info, session)
-            if is_bl:
-                print(f"[Abuse Shield] Ignored message from blacklisted sender: {sender_info}")
-                return "Görüşmeniz suistimal tespiti nedeniyle sistem tarafından otomatik olarak sonlandırılmıştır."
+        if not is_loadtest_sender:
+            async with AsyncSessionLocal() as session:
+                is_bl, _ = await is_phone_or_value_blacklisted(sender_info, session)
+                if is_bl:
+                    print(f"[Abuse Shield] Ignored message from blacklisted sender: {sender_info}")
+                    return "Görüşmeniz suistimal tespiti nedeniyle sistem tarafından otomatik olarak sonlandırılmıştır."
 
         # 2. Survey & CSAT interceptors MUST run OUTSIDE any open AsyncSessionLocal
         #    because each interceptor acquires its own DB session (nested sessions deadlock the pool under concurrency).
@@ -146,19 +149,17 @@ async def handle_inbound_chat_message(
             except Exception as exc_csat:
                 print(f"[Omnichannel CSAT Interceptor Warning]: {exc_csat}")
 
-        # 3. 2FA OTP & Block-word screening (non-nested session)
-        matched_word = None
-        async with AsyncSessionLocal() as session:
-            # --- WHATSAPP 2FA "GİRİŞ KODU" INTERCEPTOR (5-Minute Pre-Generated OTP) ---
-            if not is_loadtest_sender and str(channel or "").lower() == "whatsapp":
-                raw_norm = str(text or "").strip().lower()
-                tr_map = str.maketrans("ığüşöçİĞÜŞÖÇ", "igusocigusoc")
-                clean_cmd = re.sub(r"[^a-z0-9\s]", "", raw_norm.translate(tr_map)).strip()
-                clean_cmd = re.sub(r"\s+", " ", clean_cmd)
-                explicit_2fa_cmds = {"giris kodu", "giriskodu", "2fa", "2fa kodu", "2fa kod", "dogrulama kodu", "login kodu"}
-                short_2fa_cmds = {"kod", "giris"}
+        # 3. 2FA OTP check (only opens DB session if the text is actually a 2FA command!)
+        if not is_loadtest_sender and str(channel or "").lower() == "whatsapp":
+            raw_norm = str(text or "").strip().lower()
+            tr_map = str.maketrans("ığüşöçİĞÜŞÖÇ", "igusocigusoc")
+            clean_cmd = re.sub(r"[^a-z0-9\s]", "", raw_norm.translate(tr_map)).strip()
+            clean_cmd = re.sub(r"\s+", " ", clean_cmd)
+            explicit_2fa_cmds = {"giris kodu", "giriskodu", "2fa", "2fa kodu", "2fa kod", "dogrulama kodu", "login kodu"}
+            short_2fa_cmds = {"kod", "giris"}
 
-                if clean_cmd in explicit_2fa_cmds or clean_cmd in short_2fa_cmds:
+            if clean_cmd in explicit_2fa_cmds or clean_cmd in short_2fa_cmds:
+                async with AsyncSessionLocal() as session:
                     import json as _json
                     from backend.database.models import SystemUser
                     from backend.main import settings_db, add_system_log
@@ -281,10 +282,19 @@ async def handle_inbound_chat_message(
                         await send_whatsapp_message(sender_info, no_user_msg, phone_number_id=recipient_phone_id)
                         return no_user_msg
 
-            # Check block words match on incoming text
-            stmt_bw = select(BlockWord)
-            res_bw = await session.execute(stmt_bw)
-            block_words = [bw.word.lower() for bw in res_bw.scalars().all()]
+        # 4. Block-word screening (5-second RAM cache so normal messages don't scan block_words every time)
+        matched_word = None
+        if not is_loadtest_sender:
+            now_bw = _time_mod.monotonic()
+            if _CHAT_BLOCKWORDS_CACHE["words"] is not None and (now_bw - _CHAT_BLOCKWORDS_CACHE["ts"]) < _CHAT_BLOCKWORDS_CACHE_TTL:
+                block_words = _CHAT_BLOCKWORDS_CACHE["words"]
+            else:
+                async with AsyncSessionLocal() as session:
+                    stmt_bw = select(BlockWord)
+                    res_bw = await session.execute(stmt_bw)
+                    block_words = [bw.word.lower() for bw in res_bw.scalars().all()]
+                _CHAT_BLOCKWORDS_CACHE["words"] = block_words
+                _CHAT_BLOCKWORDS_CACHE["ts"] = now_bw
             text_lower = text.lower()
             for w in block_words:
                 if w in text_lower:

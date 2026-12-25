@@ -1736,6 +1736,8 @@ Event=>check-sync;reboot=false
 ; ==========================================
 #include /etc/asterisk/pjsip_custom.conf
 """
+            if os.path.isfile("/etc/asterisk/pjsip_nornia_loadtest.conf"):
+                clean_pjsip_main += "#include /etc/asterisk/pjsip_nornia_loadtest.conf\n"
             with open(pjsip_main, "w", encoding="utf-8") as f:
                 f.write(clean_pjsip_main)
             try:
@@ -4464,8 +4466,11 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
     try:
         main_ext_path = "/etc/asterisk/extensions.conf"
         if os.path.exists("/etc/asterisk"):
+            main_ext_body = "[general]\nstatic=yes\nwriteprotect=no\nclearglobalvars=no\n\n#include /etc/asterisk/extensions_custom.conf\n"
+            if os.path.isfile("/etc/asterisk/extensions_nornia_loadtest.conf"):
+                main_ext_body += "#include /etc/asterisk/extensions_nornia_loadtest.conf\n"
             with open(main_ext_path, "w", encoding="utf-8") as f:
-                f.write("[general]\nstatic=yes\nwriteprotect=no\nclearglobalvars=no\n\n#include /etc/asterisk/extensions_custom.conf\n")
+                f.write(main_ext_body)
             with open("/etc/asterisk/features.conf", "w", encoding="utf-8") as ff:
                 ff.write(features_sync_content)
             with open("/etc/asterisk/confbridge.conf", "w", encoding="utf-8") as fcb:

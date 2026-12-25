@@ -70,9 +70,16 @@ settings_path = "/opt/ai-project/backend/settings.json"
 if os.path.exists(marker_path) and os.path.exists(settings_path):
     lt_ip = open(marker_path).read().strip()
     data = json.load(open(settings_path, "r", encoding="utf-8"))
-    rl = data.get("rate_limit")
-    if isinstance(rl, dict) and isinstance(rl.get("whitelist_ips"), list) and lt_ip in rl["whitelist_ips"]:
-        rl["whitelist_ips"] = [x for x in rl["whitelist_ips"] if x != lt_ip]
+    changed = False
+    for k in ("api_rate_limit_config", "rate_limit"):
+        rl = data.get(k)
+        if isinstance(rl, dict) and isinstance(rl.get("whitelist_ips"), list) and lt_ip in rl["whitelist_ips"]:
+            rl["whitelist_ips"] = [x for x in rl["whitelist_ips"] if x != lt_ip]
+            changed = True
+    if "rate_limit" in data and isinstance(data["rate_limit"], dict) and set(data["rate_limit"].keys()) <= {"whitelist_ips"}:
+        data.pop("rate_limit", None)
+        changed = True
+    if changed:
         with open(settings_path, "w", encoding="utf-8") as wf:
             json.dump(data, wf, ensure_ascii=False, indent=2)
         print(f"  [OK] Rate-Limit geçici LoadGen IP beyaz listesi kaldırıldı: {lt_ip}")
@@ -142,13 +149,14 @@ EOF
 grep -q "pjsip_nornia_loadtest.conf" /etc/asterisk/pjsip.conf || echo -e "\n#include pjsip_nornia_loadtest.conf" >> /etc/asterisk/pjsip.conf
 grep -q "extensions_nornia_loadtest.conf" /etc/asterisk/extensions.conf || echo -e "\n#include extensions_nornia_loadtest.conf" >> /etc/asterisk/extensions.conf
 
-# 3. Temporarily whitelist LoadGen IP in Fail2Ban
+# 3. Temporarily whitelist LoadGen IP in Fail2Ban (and unban if previously banned)
 if [[ -d /etc/fail2ban/jail.d ]]; then
   cat > "$F2B_FILE" <<EOF
 [DEFAULT]
 ignoreip = 127.0.0.1/8 ::1 ${LOADGEN_IP}
 EOF
   systemctl reload fail2ban >/dev/null 2>&1 || true
+  fail2ban-client unban "${LOADGEN_IP}" >/dev/null 2>&1 || true
 fi
 
 # 3b. Temporarily whitelist LoadGen IP in Nornia API Rate Limiter (single-IP multi-VU k6 stress test)
@@ -160,15 +168,17 @@ import json, sys
 lt_ip = sys.argv[1].strip()
 settings_path = "/opt/ai-project/backend/settings.json"
 data = json.load(open(settings_path, "r", encoding="utf-8"))
-rl = data.setdefault("rate_limit", {})
+rl = data.setdefault("api_rate_limit_config", {})
 wl = rl.setdefault("whitelist_ips", ["127.0.0.1", "::1"])
 if lt_ip and lt_ip not in wl:
     wl.append(lt_ip)
-    with open(settings_path, "w", encoding="utf-8") as wf:
-        json.dump(data, wf, ensure_ascii=False, indent=2)
-    with open("/tmp/.nornia_loadtest_rl_ip", "w", encoding="utf-8") as mf:
-        mf.write(lt_ip)
-    print(f"  [OK] API Rate Limiter geçici beyaz listesine eklendi: {lt_ip}")
+if "rate_limit" in data and isinstance(data["rate_limit"], dict) and set(data["rate_limit"].keys()) <= {"whitelist_ips"}:
+    data.pop("rate_limit", None)
+with open(settings_path, "w", encoding="utf-8") as wf:
+    json.dump(data, wf, ensure_ascii=False, indent=2)
+with open("/tmp/.nornia_loadtest_rl_ip", "w", encoding="utf-8") as mf:
+    mf.write(lt_ip)
+print(f"  [OK] API Rate Limiter (api_rate_limit_config) geçici beyaz listesine eklendi: {lt_ip}")
 PY
 fi
 
