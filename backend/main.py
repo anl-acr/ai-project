@@ -73820,6 +73820,10 @@ async def get_system_health():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+_READY_PROBE_CACHE = {"ts": 0.0, "status_code": 200, "payload": None}
+_READY_PROBE_LOCK = None
+
+
 @app.get("/api/system/ready")
 async def get_system_readiness():
     """
@@ -73827,48 +73831,75 @@ async def get_system_readiness():
     (Nornia Spark, Nornia Midgard, Nornia Odin).
     Verifies PostgreSQL read/write capability (not in read-only standby recovery),
     optional Redis cluster bus reachability, and Asterisk AMI state.
+    Uses a 2-second single-flight TTL cache to prevent DB pool stampede under heavy load.
     Returns HTTP 200 when ready to serve live traffic, or HTTP 503 if degraded.
     """
+    global _READY_PROBE_LOCK
+    import asyncio as _asyncio
+    import time as _time
     from fastapi.responses import JSONResponse
     from backend.services.cluster_bus import NODE_ID, ping_redis_async
     from backend.services.ami_manager import manager_instance
 
-    checks = {
-        "node_id": NODE_ID,
-        "db_connected": False,
-        "db_writable": False,
-        "redis": "disabled",
-        "ami_connected": bool(manager_instance and getattr(manager_instance, "_connected", False)),
-    }
-    errors = []
+    ttl_sec = float(os.getenv("NORNIA_READY_CACHE_TTL", "2.0"))
+    now_mono = _time.monotonic()
+    if _READY_PROBE_CACHE["payload"] is not None and (now_mono - _READY_PROBE_CACHE["ts"]) < ttl_sec:
+        if _READY_PROBE_CACHE["status_code"] != 200:
+            return JSONResponse(status_code=_READY_PROBE_CACHE["status_code"], content=_READY_PROBE_CACHE["payload"])
+        return _READY_PROBE_CACHE["payload"]
 
-    try:
-        async with AsyncSessionLocal() as session:
-            row = (await session.execute(text("SELECT NOT pg_is_in_recovery()"))).scalar()
-            checks["db_connected"] = True
-            checks["db_writable"] = bool(row)
-            if not checks["db_writable"]:
-                errors.append("postgres_in_recovery_readonly")
-    except Exception as db_exc:
-        errors.append(f"postgres_unreachable:{db_exc}")
+    if _READY_PROBE_LOCK is None:
+        _READY_PROBE_LOCK = _asyncio.Lock()
 
-    redis_ok = await ping_redis_async()
-    if redis_ok is True:
-        checks["redis"] = "ok"
-    elif redis_ok is False:
-        checks["redis"] = "down"
-        errors.append("redis_unreachable")
+    async with _READY_PROBE_LOCK:
+        now_mono = _time.monotonic()
+        if _READY_PROBE_CACHE["payload"] is not None and (now_mono - _READY_PROBE_CACHE["ts"]) < ttl_sec:
+            if _READY_PROBE_CACHE["status_code"] != 200:
+                return JSONResponse(status_code=_READY_PROBE_CACHE["status_code"], content=_READY_PROBE_CACHE["payload"])
+            return _READY_PROBE_CACHE["payload"]
 
-    require_ami = os.getenv("NORNIA_READY_REQUIRE_AMI", "0") == "1"
-    if require_ami and not checks["ami_connected"]:
-        errors.append("ami_disconnected")
+        checks = {
+            "node_id": NODE_ID,
+            "db_connected": False,
+            "db_writable": False,
+            "redis": "disabled",
+            "ami_connected": bool(manager_instance and getattr(manager_instance, "_connected", False)),
+        }
+        errors = []
 
-    if errors:
-        return JSONResponse(
-            status_code=503,
-            content={"status": "not_ready", "checks": checks, "errors": errors},
-        )
-    return {"status": "ready", "checks": checks}
+        try:
+            async with AsyncSessionLocal() as session:
+                row = (await session.execute(text("SELECT NOT pg_is_in_recovery()"))).scalar()
+                checks["db_connected"] = True
+                checks["db_writable"] = bool(row)
+                if not checks["db_writable"]:
+                    errors.append("postgres_in_recovery_readonly")
+        except Exception as db_exc:
+            errors.append(f"postgres_unreachable:{db_exc}")
+
+        redis_ok = await ping_redis_async()
+        if redis_ok is True:
+            checks["redis"] = "ok"
+        elif redis_ok is False:
+            checks["redis"] = "down"
+            errors.append("redis_unreachable")
+
+        require_ami = os.getenv("NORNIA_READY_REQUIRE_AMI", "0") == "1"
+        if require_ami and not checks["ami_connected"]:
+            errors.append("ami_disconnected")
+
+        if errors:
+            payload = {"status": "not_ready", "checks": checks, "errors": errors}
+            _READY_PROBE_CACHE["ts"] = _time.monotonic()
+            _READY_PROBE_CACHE["status_code"] = 503
+            _READY_PROBE_CACHE["payload"] = payload
+            return JSONResponse(status_code=503, content=payload)
+
+        payload = {"status": "ready", "checks": checks}
+        _READY_PROBE_CACHE["ts"] = _time.monotonic()
+        _READY_PROBE_CACHE["status_code"] = 200
+        _READY_PROBE_CACHE["payload"] = payload
+        return payload
 
 
 # ==============================================================================

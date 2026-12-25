@@ -71,11 +71,41 @@ def _resolve_startup_database_url() -> Tuple[str, str]:
 
 DATABASE_URL, ACTIVE_DB_TARGET = _resolve_startup_database_url()
 
+
+def _build_pool_kwargs(url: str, is_async: bool = True) -> dict:
+    """Returns tuned SQLAlchemy pool settings for PostgreSQL (ignored for SQLite)."""
+    if "postgresql" not in str(url or "").lower():
+        return {}
+    if is_async:
+        return {
+            "pool_size": int(os.getenv("DB_ASYNC_POOL_SIZE", "20")),
+            "max_overflow": int(os.getenv("DB_ASYNC_MAX_OVERFLOW", "40")),
+            "pool_timeout": int(os.getenv("DB_POOL_TIMEOUT", "15")),
+            "pool_recycle": int(os.getenv("DB_POOL_RECYCLE", "1800")),
+            "pool_pre_ping": True,
+        }
+    return {
+        "pool_size": int(os.getenv("DB_SYNC_POOL_SIZE", "8")),
+        "max_overflow": int(os.getenv("DB_SYNC_MAX_OVERFLOW", "12")),
+        "pool_timeout": int(os.getenv("DB_POOL_TIMEOUT", "15")),
+        "pool_recycle": int(os.getenv("DB_POOL_RECYCLE", "1800")),
+        "pool_pre_ping": True,
+    }
+
+
 # Active Async & Sync database engines
-engine = create_async_engine(DATABASE_URL, echo=False, future=True)
+engine = create_async_engine(
+    DATABASE_URL,
+    echo=False,
+    future=True,
+    **_build_pool_kwargs(DATABASE_URL, is_async=True),
+)
 
 sync_db_url = DATABASE_URL.replace("postgresql+asyncpg", "postgresql").replace("sqlite+aiosqlite", "sqlite")
-sync_engine = create_engine(sync_db_url, pool_pre_ping=True if "postgresql" in sync_db_url else False)
+sync_engine = create_engine(
+    sync_db_url,
+    **_build_pool_kwargs(sync_db_url, is_async=False),
+)
 
 _active_async_sessionmaker = async_sessionmaker(
     bind=engine,
@@ -113,11 +143,19 @@ def reconfigure_active_database(new_async_url: Optional[str] = None, target_labe
     target_url = new_async_url or LOCAL_DATABASE_URL
     new_sync_url = target_url.replace("postgresql+asyncpg", "postgresql").replace("sqlite+aiosqlite", "sqlite")
 
-    new_sync_eng = create_engine(new_sync_url, pool_pre_ping=True if "postgresql" in new_sync_url else False)
+    new_sync_eng = create_engine(
+        new_sync_url,
+        **_build_pool_kwargs(new_sync_url, is_async=False),
+    )
     with new_sync_eng.connect() as conn:
         conn.execute(text("SELECT 1"))
 
-    new_async_eng = create_async_engine(target_url, echo=False, future=True)
+    new_async_eng = create_async_engine(
+        target_url,
+        echo=False,
+        future=True,
+        **_build_pool_kwargs(target_url, is_async=True),
+    )
 
     DATABASE_URL = target_url
     ACTIVE_DB_TARGET = target_label
