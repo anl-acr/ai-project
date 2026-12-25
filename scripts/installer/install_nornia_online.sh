@@ -540,7 +540,7 @@ astsbindir => /usr/sbin
 [options]
 runuser = asterisk
 rungroup = asterisk
-maxcalls = 1000
+maxcalls = 5000
 maxload = 100.0
 maxfiles = 65535
 EOF

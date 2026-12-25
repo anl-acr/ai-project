@@ -3,6 +3,7 @@ import sys
 import glob
 import subprocess
 import shutil
+import re
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, ".."))
@@ -4485,15 +4486,21 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
                         ac_raw = ac_raw.replace("maxload = 20.0", "maxload = 100.0")
                         ac_updated = True
                         needs_core_restart = True
-                    elif "maxcalls" not in ac_raw:
+                    mc_match = re.search(r"(?m)^\s*maxcalls\s*=\s*(\d+)", ac_raw)
+                    if mc_match:
+                        if int(mc_match.group(1)) < 5000:
+                            ac_raw = re.sub(r"(?m)^(\s*maxcalls\s*=\s*)\d+", r"\g<1>5000", ac_raw)
+                            ac_updated = True
+                            needs_core_restart = True
+                    else:
                         if "[options]" in ac_raw:
                             ac_raw = ac_raw.replace(
                                 "[options]",
-                                "[options]\nmaxcalls = 1000\nmaxload = 100.0\nmaxfiles = 65535",
+                                "[options]\nmaxcalls = 5000\nmaxload = 100.0\nmaxfiles = 65535",
                                 1,
                             )
                         else:
-                            ac_raw += "\n[options]\nmaxcalls = 1000\nmaxload = 100.0\nmaxfiles = 65535\n"
+                            ac_raw += "\n[options]\nmaxcalls = 5000\nmaxload = 100.0\nmaxfiles = 65535\n"
                         ac_updated = True
                         needs_core_restart = True
                     if ac_updated:
@@ -4501,7 +4508,7 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
                             acf_w.write(ac_raw)
                         if needs_core_restart:
                             subprocess.run(["asterisk", "-rx", "core restart when convenient"], check=False, timeout=5.0)
-                        print("[Sync Script] /etc/asterisk/asterisk.conf çekirdek koruma limitleri (maxcalls=1000 / maxload=100.0) güncellendi.")
+                        print("[Sync Script] /etc/asterisk/asterisk.conf çekirdek koruma limitleri (maxcalls=5000 / maxload=100.0) güncellendi.")
                 except Exception as e_ac:
                     print(f"[Sync Script] asterisk.conf limit guncelleme uyarisi: {e_ac}")
             print(f"[Sync Script] Ana extensions.conf, features.conf ve confbridge.conf guncellendi -> {main_ext_path}")
