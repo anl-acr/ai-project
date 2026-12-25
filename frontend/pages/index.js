@@ -7245,7 +7245,7 @@ export default function Home() {
               canWrite={currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && (currentRolePermissions.includes("calendar") || currentRolePermissions.includes("calendar:write")))}
               canDelete={currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && (currentRolePermissions.includes("calendar") || currentRolePermissions.includes("calendar:delete")))}
               onOpenCallReport={(callId) => {
-                setActiveTab("reports");
+                setActiveTab("reports-cdr");
                 if (typeof window !== "undefined" && callId) {
                   try {
                     sessionStorage.setItem("nornia_cdr_focus_call_id", String(callId));

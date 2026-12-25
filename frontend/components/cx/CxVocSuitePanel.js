@@ -20,7 +20,13 @@ import {
   ClipboardList,
   Ticket,
   Phone,
-  X
+  X,
+  Pencil,
+  QrCode,
+  Download,
+  ArrowUp,
+  ArrowDown,
+  GitBranch
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
@@ -77,6 +83,9 @@ export default function CxVocSuitePanel({
 
   // Modals
   const [surveyModalOpen, setSurveyModalOpen] = useState(false);
+  const [editingSurveyId, setEditingSurveyId] = useState(null);
+  const [qrModalData, setQrModalData] = useState(null);
+  const [exSendEmails, setExSendEmails] = useState(true);
   const [inviteModalSurvey, setInviteModalSurvey] = useState(null);
   const [inviteResult, setInviteResult] = useState(null);
   const [caseModalOpen, setCaseModalOpen] = useState(false);
@@ -85,16 +94,17 @@ export default function CxVocSuitePanel({
   const [deleteTarget, setDeleteTarget] = useState(null); // { kind, id, title }
   const [copiedKey, setCopiedKey] = useState("");
 
-  // Forms
-  const [surveyForm, setSurveyForm] = useState({
+  const DEFAULT_SURVEY_FORM = {
     title: "",
     description: "",
     survey_type: "cx_nps",
     is_anonymous: false,
+    min_anon_group_size: 5,
     auto_trigger: "call_end",
     low_score_auto_case: true,
     default_case_department: "Müşteri İlişkileri",
     default_sla_hours: 4,
+    thank_you_message: "Değerli geri bildiriminiz için teşekkür ederiz!",
     questions: [
       { id: "q_nps", type: "nps", text: "Hizmetimizi tavsiye etme olasılığınız nedir? (0-10)", required: true, options: [] },
       { id: "q_csat", type: "csat", text: "Görüşmenizden ne kadar memnun kaldınız?", required: true, options: [] },
@@ -108,7 +118,10 @@ export default function CxVocSuitePanel({
       },
       { id: "q_comment", type: "text", text: "Eklemek istediğiniz görüş veya öneriniz:", required: false, options: [] }
     ]
-  });
+  };
+
+  // Forms
+  const [surveyForm, setSurveyForm] = useState(DEFAULT_SURVEY_FORM);
 
   const [inviteForm, setInviteForm] = useState({
     recipient_name: "",
@@ -206,19 +219,139 @@ export default function CxVocSuitePanel({
     }
   };
 
+  const openCreateSurveyModal = () => {
+    setEditingSurveyId(null);
+    setSurveyForm({
+      ...DEFAULT_SURVEY_FORM,
+      questions: DEFAULT_SURVEY_FORM.questions.map((q) => ({
+        ...q,
+        options: [...(q.options || [])],
+        ...(q.branch_if ? { branch_if: { ...q.branch_if } } : {})
+      }))
+    });
+    setSurveyModalOpen(true);
+  };
+
+  const openEditSurveyModal = (sv) => {
+    setEditingSurveyId(sv.id);
+    setSurveyForm({
+      title: sv.title || "",
+      description: sv.description || "",
+      survey_type: sv.survey_type || "cx_nps",
+      is_anonymous: Boolean(sv.is_anonymous),
+      min_anon_group_size: Number(sv.min_anon_group_size || 5),
+      auto_trigger: sv.auto_trigger || "manual",
+      low_score_auto_case: sv.low_score_auto_case !== false,
+      default_case_department: sv.default_case_department || "Müşteri İlişkileri",
+      default_sla_hours: Number(sv.default_sla_hours || 4),
+      thank_you_message: sv.thank_you_message || "Değerli geri bildiriminiz için teşekkür ederiz!",
+      questions: Array.isArray(sv.questions) && sv.questions.length > 0
+        ? sv.questions.map((q, i) => ({
+            id: q.id || `q_${i + 1}`,
+            type: q.type || "text",
+            text: q.text || "",
+            required: Boolean(q.required),
+            options: Array.isArray(q.options) ? [...q.options] : [],
+            ...(q.branch_if ? { branch_if: { ...q.branch_if } } : {})
+          }))
+        : []
+    });
+    setSurveyModalOpen(true);
+  };
+
+  const addSurveyQuestion = () => {
+    const newId = `q_${Date.now().toString(36).slice(-4)}`;
+    setSurveyForm((p) => ({
+      ...p,
+      questions: [
+        ...(p.questions || []),
+        { id: newId, type: "csat", text: "", required: false, options: [] }
+      ]
+    }));
+  };
+
+  const updateSurveyQuestion = (idx, patch) => {
+    setSurveyForm((p) => {
+      const next = [...(p.questions || [])];
+      next[idx] = { ...next[idx], ...patch };
+      return { ...p, questions: next };
+    });
+  };
+
+  const removeSurveyQuestion = (idx) => {
+    setSurveyForm((p) => ({
+      ...p,
+      questions: (p.questions || []).filter((_, i) => i !== idx)
+    }));
+  };
+
+  const moveSurveyQuestion = (idx, dir) => {
+    setSurveyForm((p) => {
+      const next = [...(p.questions || [])];
+      const target = idx + dir;
+      if (target < 0 || target >= next.length) return p;
+      const tmp = next[idx];
+      next[idx] = next[target];
+      next[target] = tmp;
+      return { ...p, questions: next };
+    });
+  };
+
   const handleCreateSurvey = async (e) => {
     e.preventDefault();
-    const res = await fetch(`${apiBase}/api/cx/surveys`, {
-      method: "POST",
+    const cleanedQuestions = (surveyForm.questions || [])
+      .filter((q) => String(q.text || "").trim())
+      .map((q, idx) => {
+        const out = {
+          id: q.id || `q_${idx + 1}`,
+          type: q.type || "text",
+          text: String(q.text || "").trim(),
+          required: Boolean(q.required),
+          options: q.type === "choice" ? (q.options || []).map((o) => String(o).trim()).filter(Boolean) : []
+        };
+        if (q.branch_if && q.branch_if.source_question_id) {
+          out.branch_if = {
+            source_question_id: q.branch_if.source_question_id,
+            operator: q.branch_if.operator || "lte",
+            value: Number(q.branch_if.value ?? 6)
+          };
+        }
+        return out;
+      });
+    if (cleanedQuestions.length === 0) {
+      return notify("Ankette en az 1 soru metni olmalıdır.", false);
+    }
+    const payload = { ...surveyForm, questions: cleanedQuestions };
+    const isEdit = Boolean(editingSurveyId);
+    const url = isEdit ? `${apiBase}/api/cx/surveys/${editingSurveyId}` : `${apiBase}/api/cx/surveys`;
+    const res = await fetch(url, {
+      method: isEdit ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(surveyForm)
+      body: JSON.stringify(payload)
     });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) return notify(d.detail || "Anket kaydedilemedi.", false);
     setSurveyModalOpen(false);
-    setSurveyForm((p) => ({ ...p, title: "", description: "" }));
-    notify("Anket oluşturuldu.");
+    setEditingSurveyId(null);
+    notify(isEdit ? "Anket tasarımı güncellendi." : "Yeni anket oluşturuldu.");
     await loadAll();
+  };
+
+  const openQrKioskModal = async (sv) => {
+    const res = await fetch(`${apiBase}/api/cx/surveys/${sv.id}/qr-link`, { method: "POST" });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return notify(d.detail || "QR / Kiosk linki üretilemedi.", false);
+    setQrModalData({ survey: sv, kiosk_url: d.kiosk_url, qr_svg: d.qr_svg });
+  };
+
+  const downloadQrSvgFile = () => {
+    if (!qrModalData?.qr_svg) return;
+    const a = document.createElement("a");
+    a.href = qrModalData.qr_svg;
+    a.download = `nornia_cx_qr_anket_${qrModalData.survey?.id || "kiosk"}.svg`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   };
 
   const handleSendInvite = async (e) => {
@@ -311,7 +444,7 @@ export default function CxVocSuitePanel({
     if (res.ok) {
       setActiveCase(d.case);
       setResolutionDraft("");
-      notify(d.verification_url ? "Teyit anketi linki oluşturuldu ve vaka güncellendi." : "Döngü kapatıldı!");
+      notify(d.verification_dispatch_note || (d.verification_url ? "Teyit anketi linki oluşturuldu ve vaka güncellendi." : "Döngü kapatıldı!"));
       await loadAll();
     }
   };
@@ -320,11 +453,12 @@ export default function CxVocSuitePanel({
     const res = await fetch(`${apiBase}/api/cx/surveys/${surveyId}/send-ex-batch`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ department: exDeptInput.trim() })
+      body: JSON.stringify({ department: exDeptInput.trim(), send_emails: exSendEmails })
     });
     const d = await res.json().catch(() => ({}));
     if (res.ok) {
-      notify(`${d.invited_count || 0} çalışan için anonim davet linki üretildi.`);
+      const mailPart = exSendEmails ? ` (${d.emailed_count || 0} kişiye e-posta gönderildi)` : "";
+      notify(`${d.invited_count || 0} çalışan için anonim davet linki üretildi${mailPart}.`);
       await loadAll();
     } else {
       notify(d.detail || "Toplu davet üretilemedi.", false);
@@ -584,7 +718,7 @@ export default function CxVocSuitePanel({
               {canWrite && (
                 <button
                   type="button"
-                  onClick={() => setSurveyModalOpen(true)}
+                  onClick={openCreateSurveyModal}
                   title="Yeni Anket Oluştur"
                   className={`rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white shadow-sm cursor-pointer ${bg} ${hover}`}
                 >
@@ -621,7 +755,7 @@ export default function CxVocSuitePanel({
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {canWrite && (
                       <button
                         type="button"
@@ -632,27 +766,48 @@ export default function CxVocSuitePanel({
                         className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-white inline-flex items-center gap-1 cursor-pointer ${bg} ${hover}`}
                       >
                         <Send size={12} />
-                        <span>Link / Gönder</span>
+                        <span>Gönder</span>
                       </button>
                     )}
                     <button
                       type="button"
+                      onClick={() => openQrKioskModal(sv)}
+                      title="Çok Kullanımlık Şube / Masa QR Kodu"
+                      className="px-2 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <QrCode size={12} />
+                      <span>QR</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openSurveyResponses(sv)}
-                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                      className="px-2 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                     >
                       Yanıtlar ({sv.response_count || 0})
                     </button>
                   </div>
-                  {canDelete && (
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget({ kind: "survey", id: sv.id, title: sv.title })}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 cursor-pointer"
-                      title="Anketi Sil"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {canWrite && (
+                      <button
+                        type="button"
+                        onClick={() => openEditSurveyModal(sv)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                        title="Anket Sorularını & Dallanmayı Düzenle"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget({ kind: "survey", id: sv.id, title: sv.title })}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 cursor-pointer"
+                        title="Anketi Sil"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
@@ -660,13 +815,22 @@ export default function CxVocSuitePanel({
 
           {selectedSurveyResps && (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
                   Yanıtlar — {selectedSurveyResps.survey.title}
                 </h3>
-                <button type="button" onClick={() => setSelectedSurveyResps(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
-                  <X size={16} />
-                </button>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={`${apiBase}/api/cx/surveys/${selectedSurveyResps.survey.id}/responses/export`}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1"
+                  >
+                    <Download size={12} />
+                    <span>CSV İndir</span>
+                  </a>
+                  <button type="button" onClick={() => setSelectedSurveyResps(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
               {selectedSurveyResps.responses.length === 0 ? (
                 <p className="text-xs text-slate-500">Bu ankete henüz yanıt gelmedi.</p>
@@ -723,16 +887,25 @@ export default function CxVocSuitePanel({
                 </button>
               ))}
             </div>
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => setCaseModalOpen(true)}
-                title="Yeni Kapalı Döngü Vaka Oluştur"
-                className={`rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white shadow-sm cursor-pointer ${bg} ${hover}`}
+            <div className="flex items-center gap-2">
+              <a
+                href={`${apiBase}/api/cx/cases/export`}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1"
               >
-                <Plus size={16} />
-              </button>
-            )}
+                <Download size={13} />
+                <span>CSV İndir</span>
+              </a>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => setCaseModalOpen(true)}
+                  title="Yeni Kapalı Döngü Vaka Oluştur"
+                  className={`rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white shadow-sm cursor-pointer ${bg} ${hover}`}
+                >
+                  <Plus size={16} />
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -951,6 +1124,10 @@ export default function CxVocSuitePanel({
                 placeholder="Departman adı (boş bırakırsanız tüm şirket)"
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"
               />
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <input type="checkbox" checked={exSendEmails} onChange={(e) => setExSendEmails(e.target.checked)} />
+                <span>Anonim bağlantıları çalışanların kurumsal e-postasına (SMTP) otomatik gönder</span>
+              </label>
               {(exData?.surveys || []).length === 0 ? (
                 <button
                   type="button"
@@ -1185,58 +1362,282 @@ export default function CxVocSuitePanel({
         </div>
       )}
 
-      {/* MODAL: Create Survey */}
+      {/* MODAL: Visual Survey & Branching Designer (Create + Edit) */}
       {surveyModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <form onSubmit={handleCreateSurvey} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">Yeni Anket Oluştur</h3>
-              <button type="button" onClick={() => setSurveyModalOpen(false)} className="text-slate-400 cursor-pointer"><X size={16} /></button>
+          <form onSubmit={handleCreateSurvey} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  {editingSurveyId ? "Anket Tasarımını Düzenle" : "Yeni Anket Tasarla (Görsel Soru & Dallanma Editörü)"}
+                </h3>
+                <p className="text-[11px] text-slate-500">Soruları ekleyin, sıralayın ve puana göre koşullu dallanma kuralları tanımlayın</p>
+              </div>
+              <button type="button" onClick={() => setSurveyModalOpen(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer"><X size={16} /></button>
             </div>
-            <input
-              required
-              type="text"
-              placeholder="Anket başlığı (örn: Çağrı Sonu Memnuniyet Anketi)"
-              value={surveyForm.title}
-              onChange={(e) => setSurveyForm({ ...surveyForm, title: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"
-            />
-            <textarea
-              rows={2}
-              placeholder="Kısa açıklama"
-              value={surveyForm.description}
-              onChange={(e) => setSurveyForm({ ...surveyForm, description: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <select
-                value={surveyForm.survey_type}
-                onChange={(e) => setSurveyForm({ ...surveyForm, survey_type: e.target.value, is_anonymous: e.target.value.startsWith("ex_") })}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"
-              >
-                <option value="cx_nps">Müşteri NPS + CSAT (Dallanan)</option>
-                <option value="cx_ces">Müşteri Çaba Skoru (CES)</option>
-                <option value="ex_enps">Çalışan Deneyimi (Anonim eNPS)</option>
-              </select>
-              <select
-                value={surveyForm.auto_trigger}
-                onChange={(e) => setSurveyForm({ ...surveyForm, auto_trigger: e.target.value })}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"
-              >
-                <option value="call_end">Tetik: Çağrı Sonu Otomatik</option>
-                <option value="chat_end">Tetik: WhatsApp/Chat Sonu</option>
-                <option value="manual">Tetik: Manuel / Kampanya</option>
-              </select>
+
+            <div className="p-5 space-y-4 overflow-y-auto flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  required
+                  type="text"
+                  placeholder="Anket başlığı (örn: Çağrı Sonu Memnuniyet Anketi)"
+                  value={surveyForm.title}
+                  onChange={(e) => setSurveyForm({ ...surveyForm, title: e.target.value })}
+                  className="sm:col-span-2 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs font-semibold"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Kısa açıklama (katılımcı giriş ekranında görünür)"
+                  value={surveyForm.description}
+                  onChange={(e) => setSurveyForm({ ...surveyForm, description: e.target.value })}
+                  className="sm:col-span-2 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"
+                />
+                <select
+                  value={surveyForm.survey_type}
+                  onChange={(e) => setSurveyForm({ ...surveyForm, survey_type: e.target.value, is_anonymous: e.target.value.startsWith("ex_") })}
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"
+                >
+                  <option value="cx_nps">Müşteri NPS + CSAT (Dallanan)</option>
+                  <option value="cx_ces">Müşteri Çaba Skoru (CES)</option>
+                  <option value="ex_enps">Çalışan Deneyimi (Anonim eNPS)</option>
+                </select>
+                <select
+                  value={surveyForm.auto_trigger}
+                  onChange={(e) => setSurveyForm({ ...surveyForm, auto_trigger: e.target.value })}
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"
+                >
+                  <option value="call_end">Tetik: Çağrı Sonu Otomatik (WhatsApp)</option>
+                  <option value="chat_end">Tetik: WhatsApp/Chat Sonu Otomatik</option>
+                  <option value="manual">Tetik: Manuel / QR Kiosk / Kampanya</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="Oto-Vaka Departmanı (örn: Müşteri İlişkileri)"
+                  value={surveyForm.default_case_department}
+                  onChange={(e) => setSurveyForm({ ...surveyForm, default_case_department: e.target.value })}
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"
+                />
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-bold text-slate-500 shrink-0">SLA (Saat):</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={168}
+                    value={surveyForm.default_sla_hours}
+                    onChange={(e) => setSurveyForm({ ...surveyForm, default_sla_hours: Number(e.target.value) || 4 })}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"
+                  />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Teşekkür mesajı (gönderim sonrası ekranda gösterilir)"
+                  value={surveyForm.thank_you_message}
+                  onChange={(e) => setSurveyForm({ ...surveyForm, thank_you_message: e.target.value })}
+                  className="sm:col-span-2 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={surveyForm.low_score_auto_case} onChange={(e) => setSurveyForm({ ...surveyForm, low_score_auto_case: e.target.checked })} />
+                  <span>Düşük puanda (NPS ≤ 6 / CSAT ≤ 2) otomatik Kapalı Döngü Vaka aç</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={surveyForm.is_anonymous} onChange={(e) => setSurveyForm({ ...surveyForm, is_anonymous: e.target.checked })} />
+                  <span>%100 Anonim (EX)</span>
+                </label>
+              </div>
+
+              {/* Visual Question Builder */}
+              <div className="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                    Sorular &amp; Koşullu Dallanma ({(surveyForm.questions || []).length} Soru)
+                  </div>
+                  <button
+                    type="button"
+                    onClick={addSurveyQuestion}
+                    title="Yeni Soru Ekle"
+                    className={`rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white shadow-sm cursor-pointer ${bg} ${hover}`}
+                  >
+                    <Plus size={16} />
+                  </button>
+                </div>
+
+                {(surveyForm.questions || []).map((q, idx) => {
+                  const prevQs = (surveyForm.questions || []).slice(0, idx);
+                  const hasBranch = Boolean(q.branch_if && q.branch_if.source_question_id);
+                  return (
+                    <div key={q.id || idx} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${lightBg} ${lightText}`}>Soru {idx + 1}</span>
+                          <select
+                            value={q.type}
+                            onChange={(e) => updateSurveyQuestion(idx, { type: e.target.value })}
+                            className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] font-bold"
+                          >
+                            <option value="nps">NPS (0–10)</option>
+                            <option value="csat">CSAT (1–5 Yıldız)</option>
+                            <option value="ces">CES (1–7 Çaba)</option>
+                            <option value="choice">Çoktan Seçmeli</option>
+                            <option value="text">Serbest Metin</option>
+                          </select>
+                          <label className="flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(q.required)}
+                              onChange={(e) => updateSurveyQuestion(idx, { required: e.target.checked })}
+                            />
+                            <span>Zorunlu</span>
+                          </label>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button type="button" onClick={() => moveSurveyQuestion(idx, -1)} disabled={idx === 0} className="p-1 rounded text-slate-400 hover:text-slate-700 disabled:opacity-30 cursor-pointer" title="Yukarı Taşı"><ArrowUp size={13} /></button>
+                          <button type="button" onClick={() => moveSurveyQuestion(idx, 1)} disabled={idx === (surveyForm.questions || []).length - 1} className="p-1 rounded text-slate-400 hover:text-slate-700 disabled:opacity-30 cursor-pointer" title="Aşağı Taşı"><ArrowDown size={13} /></button>
+                          <button type="button" onClick={() => removeSurveyQuestion(idx)} className="p-1 rounded text-slate-400 hover:text-rose-500 cursor-pointer" title="Soruyu Sil"><Trash2 size={13} /></button>
+                        </div>
+                      </div>
+
+                      <input
+                        required
+                        type="text"
+                        placeholder="Soru metnini yazın..."
+                        value={q.text}
+                        onChange={(e) => updateSurveyQuestion(idx, { text: e.target.value })}
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs"
+                      />
+
+                      {q.type === "choice" && (
+                        <input
+                          type="text"
+                          placeholder="Seçenekler (virgülle ayırın: Hız, Fiyat, İletişim, Kalite)"
+                          value={(q.options || []).join(", ")}
+                          onChange={(e) => updateSurveyQuestion(idx, { options: e.target.value.split(",").map((s) => s.trim()) })}
+                          className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-[11px]"
+                        />
+                      )}
+
+                      {prevQs.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+                          <label className="inline-flex items-center gap-1 font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={hasBranch}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  updateSurveyQuestion(idx, { branch_if: { source_question_id: prevQs[0].id, operator: "lte", value: 6 } });
+                                } else {
+                                  updateSurveyQuestion(idx, { branch_if: null });
+                                }
+                              }}
+                            />
+                            <GitBranch size={11} className={text} />
+                            <span>Koşullu Göster:</span>
+                          </label>
+                          {hasBranch && (
+                            <>
+                              <select
+                                value={q.branch_if.source_question_id}
+                                onChange={(e) => updateSurveyQuestion(idx, { branch_if: { ...q.branch_if, source_question_id: e.target.value } })}
+                                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 text-[11px]"
+                              >
+                                {prevQs.map((pq, pIdx) => (
+                                  <option key={pq.id} value={pq.id}>Soru {pIdx + 1} ({pq.type.toUpperCase()})</option>
+                                ))}
+                              </select>
+                              <select
+                                value={q.branch_if.operator || "lte"}
+                                onChange={(e) => updateSurveyQuestion(idx, { branch_if: { ...q.branch_if, operator: e.target.value } })}
+                                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 text-[11px]"
+                              >
+                                <option value="lte">≤ (küçük veya eşit)</option>
+                                <option value="gte">≥ (büyük veya eşit)</option>
+                                <option value="eq">= (eşit)</option>
+                              </select>
+                              <input
+                                type="number"
+                                value={q.branch_if.value ?? 6}
+                                onChange={(e) => updateSurveyQuestion(idx, { branch_if: { ...q.branch_if, value: Number(e.target.value) } })}
+                                className="w-16 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 text-[11px] font-mono"
+                              />
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-            <label className="flex items-center gap-2 text-xs font-semibold">
-              <input type="checkbox" checked={surveyForm.low_score_auto_case} onChange={(e) => setSurveyForm({ ...surveyForm, low_score_auto_case: e.target.checked })} />
-              <span>Düşük puanda (NPS ≤ 6 veya CSAT ≤ 2) otomatik Kapalı Döngü Vaka aç</span>
-            </label>
-            <div className="flex justify-end gap-2">
+
+            <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 shrink-0 bg-slate-50/70 dark:bg-slate-950/50">
               <button type="button" onClick={() => setSurveyModalOpen(false)} className="px-4 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 cursor-pointer">Vazgeç</button>
-              <button type="submit" className={`px-4 py-2 rounded-xl text-xs font-extrabold text-white cursor-pointer ${bg} ${hover}`}>Kaydet</button>
+              <button type="submit" className={`px-4 py-2 rounded-xl text-xs font-extrabold text-white cursor-pointer ${bg} ${hover}`}>
+                {editingSurveyId ? "Değişiklikleri Kaydet" : "Anketi Oluştur"}
+              </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* MODAL: Reusable QR Code & Kiosk Survey */}
+      {qrModalData && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">Şube / Masa QR &amp; Kiosk Anketi</h3>
+                <p className="text-[11px] text-slate-500">{qrModalData.survey?.title}</p>
+              </div>
+              <button type="button" onClick={() => setQrModalData(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer"><X size={16} /></button>
+            </div>
+            <div className="flex flex-col items-center gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              {qrModalData.qr_svg ? (
+                <img src={qrModalData.qr_svg} alt="Anket QR Kodu" className="w-48 h-48 rounded-xl bg-white p-2 shadow-sm" />
+              ) : (
+                <div className="text-xs text-slate-500 py-8">QR kodu oluşturulamadı</div>
+              )}
+              <div className="text-[11px] text-center text-slate-500">
+                Bu QR kod <strong>süresiz ve çok kullanımlıktır</strong>; şube girişi, kasa, fatura veya masaüstü kiosk tabletlerde sınırsız müşteri tarafından okutulabilir.
+              </div>
+              <div className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-[11px] break-all text-slate-700 dark:text-slate-300">
+                {qrModalData.kiosk_url}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => copyText("qr_url", qrModalData.kiosk_url)}
+                  className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {copiedKey === "qr_url" ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                  <span>Linki Kopyala</span>
+                </button>
+                {qrModalData.qr_svg && (
+                  <button
+                    type="button"
+                    onClick={downloadQrSvgFile}
+                    className={`px-3 py-2 rounded-xl text-xs font-extrabold text-white inline-flex items-center gap-1 cursor-pointer ${bg} ${hover}`}
+                  >
+                    <Download size={13} />
+                    <span>QR İndir (SVG)</span>
+                  </button>
+                )}
+              </div>
+              <a
+                href={qrModalData.kiosk_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`text-xs font-bold inline-flex items-center gap-1 ${text}`}
+              >
+                <ExternalLink size={13} />
+                <span>Önizle</span>
+              </a>
+            </div>
+          </div>
         </div>
       )}
 

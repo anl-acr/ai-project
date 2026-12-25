@@ -26,6 +26,9 @@ export default function PublicSurveyPage() {
   const [error, setError] = useState("");
   const [survey, setSurvey] = useState(null);
   const [recipientName, setRecipientName] = useState("");
+  const [isKiosk, setIsKiosk] = useState(false);
+  const [kioskName, setKioskName] = useState("");
+  const [kioskContact, setKioskContact] = useState("");
   const [alreadyDone, setAlreadyDone] = useState(false);
   const [answers, setAnswers] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -46,6 +49,7 @@ export default function PublicSurveyPage() {
         if (!active) return;
         setSurvey(d.survey);
         setRecipientName(d.recipient_name || "");
+        setIsKiosk(Boolean(d.is_kiosk));
         setAlreadyDone(Boolean(d.already_completed));
       })
       .catch((e) => {
@@ -83,7 +87,10 @@ export default function PublicSurveyPage() {
       const res = await fetch(`${proto}//${backendHost}/api/public/survey/${encodeURIComponent(String(token))}/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers })
+        body: JSON.stringify({
+          answers,
+          ...(isKiosk && !survey?.is_anonymous ? { respondent_name: kioskName.trim(), respondent_contact: kioskContact.trim() } : {})
+        })
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.detail || "Yanıtınız gönderilemedi.");
@@ -106,10 +113,15 @@ export default function PublicSurveyPage() {
         <div className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-xl overflow-hidden">
           <div className="px-6 py-5 bg-slate-950 text-white flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <img src="/logo-icon.png" alt="Nornia" className="w-9 h-9 rounded-xl" />
+              <img
+                src={survey?.brand_logo || "/favicon.svg"}
+                alt={survey?.brand_name || "Nornia"}
+                onError={(e) => { e.currentTarget.src = "/favicon.svg"; }}
+                className="w-9 h-9 rounded-xl object-contain bg-white/10 p-1"
+              />
               <div>
                 <div className="text-xs font-black tracking-wider uppercase text-sky-400">
-                  Nornia CX / VoC
+                  {survey?.brand_name || "Nornia CX / VoC"}
                 </div>
                 <div className="text-sm font-extrabold">
                   {survey?.title || "Geri Bildirim Anketi"}
@@ -140,6 +152,21 @@ export default function PublicSurveyPage() {
                 <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto">
                   {submittedMsg || survey?.thank_you_message || "Katılımınız ve geri bildiriminiz kaydedildi."}
                 </p>
+                {isKiosk && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubmittedMsg("");
+                      setAnswers({});
+                      setKioskName("");
+                      setKioskContact("");
+                      setError("");
+                    }}
+                    className="mt-2 px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-extrabold cursor-pointer"
+                  >
+                    Yeni Yanıt Gönder
+                  </button>
+                )}
               </div>
             ) : error && !survey ? (
               <div className="py-10 text-center space-y-3">
@@ -167,6 +194,25 @@ export default function PublicSurveyPage() {
                   <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs font-semibold flex items-center gap-2">
                     <AlertTriangle size={15} />
                     <span>{error}</span>
+                  </div>
+                )}
+
+                {isKiosk && !survey?.is_anonymous && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
+                    <input
+                      type="text"
+                      placeholder="Adınız Soyadınız (opsiyonel)"
+                      value={kioskName}
+                      onChange={(e) => setKioskName(e.target.value)}
+                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Telefon veya E-posta (geri dönüş için opsiyonel)"
+                      value={kioskContact}
+                      onChange={(e) => setKioskContact(e.target.value)}
+                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs"
+                    />
                   </div>
                 )}
 

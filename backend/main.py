@@ -39604,6 +39604,28 @@ async def end_call_endpoint(
                         )
                 except Exception as e_sub_mc:
                     print(f"[Subscriber Missed Call Notify Trigger Warning]: {e_sub_mc}")
+
+            # Trigger automatic CX/VoC post-call survey (auto_trigger='call_end') for completed answered calls >= 10s
+            if (
+                not _is_lic_exp_mc
+                and resolved_status == "completed"
+                and int(db_call.talk_duration or 0) >= 10
+            ):
+                try:
+                    caller_num_cx = str(db_call.caller_number or "").strip()
+                    if len(re.sub(r"\D", "", caller_num_cx)) >= 10:
+                        from backend.routers.cx_voc import trigger_auto_cx_survey_on_call_end
+                        asyncio.create_task(
+                            trigger_auto_cx_survey_on_call_end(
+                                tenant_id=getattr(db_call, "tenant_id", None) or "tenant-default",
+                                caller_number=caller_num_cx,
+                                call_id=call_id,
+                                agent_ext=str(getattr(db_call, "assigned_extension", "") or getattr(db_call, "callee_number", "") or ""),
+                                customer_name=str(getattr(db_call, "caller_name", "") or ""),
+                            )
+                        )
+                except Exception as e_cx_trig:
+                    print(f"[CX Auto Survey Call Trigger Warning]: {e_cx_trig}")
         # Hotel / PMS Outbound Call Accounting
         try:
             if (
@@ -50736,6 +50758,19 @@ async def update_omnichannel_chat_status(
                 )
             except Exception as e_csat_trig:
                 print(f"[Omnichannel CSAT Trigger Warning]: {e_csat_trig}")
+            try:
+                from backend.routers.cx_voc import trigger_auto_cx_survey_on_chat_end
+                asyncio.create_task(
+                    trigger_auto_cx_survey_on_chat_end(
+                        tenant_id=chat.tenant_id or user_info.get("tenant_id") or "tenant-default",
+                        session_id=session_id,
+                        channel=chat.channel or "whatsapp",
+                        sender_info=chat.sender_info or "",
+                        customer_name=getattr(chat, "contact_name", "") or "",
+                    )
+                )
+            except Exception as e_cx_chat:
+                print(f"[CX Auto Survey Chat Trigger Warning]: {e_cx_chat}")
         return {"status": "success", "chat_status": new_status, "message": sys_text}
 
 

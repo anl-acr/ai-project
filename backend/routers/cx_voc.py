@@ -12,7 +12,7 @@ import datetime
 import secrets
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -163,6 +163,56 @@ def _serialize_review(r: CxReputationReview) -> Dict[str, Any]:
     }
 
 
+def _resolve_tenant_branding(tenant_id: str) -> Dict[str, str]:
+    """Resolves tenant display name and logo URL for public survey pages."""
+    brand_name = "Nornia CX / VoC"
+    brand_logo = "/favicon.svg"
+    try:
+        from backend.main import settings_db
+        tenants = settings_db.get("tenants") or []
+        matched = next((t for t in tenants if str(t.get("id") or "") == str(tenant_id)), None)
+        comp = str((matched or {}).get("name") or settings_db.get("company_name") or "").strip()
+        if comp and comp.lower() not in ("ana müşteri", "ana müşteri (varsayılan)", "default"):
+            brand_name = comp
+        custom_logo = str(settings_db.get("company_logo") or settings_db.get("brand_logo") or "").strip()
+        if custom_logo and (custom_logo.startswith("/") or custom_logo.startswith("http") or custom_logo.startswith("data:image/")):
+            brand_logo = custom_logo
+    except Exception:
+        pass
+    return {"brand_name": brand_name, "brand_logo": brand_logo}
+
+
+def _resolve_public_base_url(request: Optional[Request] = None) -> str:
+    """Resolves the public HTTPS base URL for outbound survey links (request headers -> RAS -> FQDN -> fallback)."""
+    if request is not None:
+        host = (request.headers.get("X-Forwarded-Host") or request.headers.get("Host") or "").split(",")[0].strip()
+        proto = (request.headers.get("X-Forwarded-Proto") or request.url.scheme or "https").split(",")[0].strip()
+        if host and not host.startswith(("127.0.0.1", "localhost")):
+            return f"{proto}://{host}"
+    try:
+        from backend.services.ras_client_service import RAS_RUNTIME_STATE, get_ras_config, _compute_public_ras_urls
+        pub = str(RAS_RUNTIME_STATE.get("public_ras_url") or "").strip().rstrip("/")
+        if pub:
+            return pub
+        rc = get_ras_config()
+        sub = str(rc.get("locked_subdomain") or rc.get("subdomain") or "").strip().lower()
+        if sub:
+            urls = _compute_public_ras_urls(rc.get("hub_url", ""), sub)
+            if urls.get("public_ras_url"):
+                return str(urls["public_ras_url"]).rstrip("/")
+    except Exception:
+        pass
+    try:
+        from backend.main import settings_db
+        fq = settings_db.get("fqdn") or {}
+        eff = str(fq.get("effective_fqdn") or "").strip()
+        if eff and "." in eff:
+            return f"https://{eff}"
+    except Exception:
+        pass
+    return "https://app.nornia.com.tr"
+
+
 # ==============================================================================
 # 1. PUBLIC SURVEY ENDPOINTS (NO LOGIN REQUIRED — /s/{token})
 # ==============================================================================
@@ -174,10 +224,13 @@ async def get_public_survey(token: str, db: AsyncSession = Depends(get_db)):
     survey = (await db.execute(select(CxSurvey).where(CxSurvey.id == inv.survey_id))).scalar_one_or_none()
     if not survey or not survey.active:
         raise HTTPException(status_code=404, detail="Bu anket artık aktif değil.")
+    is_kiosk = str(inv.channel or "").lower() == "qr_kiosk"
+    branding = _resolve_tenant_branding(inv.tenant_id)
     return {
         "token": inv.token,
         "status": inv.status,
-        "already_completed": inv.status == "completed",
+        "is_kiosk": is_kiosk,
+        "already_completed": False if is_kiosk else (inv.status == "completed"),
         "survey": {
             "id": survey.id,
             "title": survey.title,
@@ -186,8 +239,10 @@ async def get_public_survey(token: str, db: AsyncSession = Depends(get_db)):
             "is_anonymous": bool(survey.is_anonymous),
             "questions": survey.questions or [],
             "thank_you_message": survey.thank_you_message or "Değerli geri bildiriminiz için teşekkür ederiz.",
+            "brand_name": branding["brand_name"],
+            "brand_logo": branding["brand_logo"],
         },
-        "recipient_name": "" if survey.is_anonymous else (inv.recipient_name or ""),
+        "recipient_name": "" if (survey.is_anonymous or is_kiosk) else (inv.recipient_name or ""),
     }
 
 
@@ -200,13 +255,17 @@ async def submit_public_survey(
     inv = (await db.execute(select(CxSurveyInvite).where(CxSurveyInvite.token == token))).scalar_one_or_none()
     if not inv:
         raise HTTPException(status_code=404, detail="Anket bağlantısı geçersiz.")
-    if inv.status == "completed":
+    is_kiosk = str(inv.channel or "").lower() == "qr_kiosk"
+    if not is_kiosk and inv.status == "completed":
         raise HTTPException(status_code=400, detail="Bu anket daha önce yanıtlandı.")
     survey = (await db.execute(select(CxSurvey).where(CxSurvey.id == inv.survey_id))).scalar_one_or_none()
     if not survey:
         raise HTTPException(status_code=404, detail="Anket bulunamadı.")
 
     answers = payload.get("answers") if isinstance(payload.get("answers"), dict) else {}
+    kiosk_name = str(payload.get("respondent_name") or "").strip() if is_kiosk else ""
+    kiosk_contact = str(payload.get("respondent_contact") or "").strip() if is_kiosk else ""
+    kiosk_dept = str(payload.get("department") or "").strip() if is_kiosk else ""
     nps_score: Optional[int] = None
     csat_score: Optional[int] = None
     ces_score: Optional[int] = None
@@ -239,15 +298,19 @@ async def submit_public_survey(
     comment_text = " | ".join([p for p in comment_parts if p])
     ai = analyze_feedback_text(comment_text, nps_score=nps_score, csat_score=csat_score)
 
-    resp_hash = hash_respondent(inv.tenant_id, survey.id, inv.recipient_contact or token)
+    eff_name = "" if survey.is_anonymous else (kiosk_name or inv.recipient_name or ("QR Kiosk Ziyaretçi" if is_kiosk else ""))
+    eff_contact = "" if survey.is_anonymous else (kiosk_contact or inv.recipient_contact or "")
+    eff_dept = kiosk_dept or inv.department or ""
+    hash_seed = eff_contact or (f"{token}:{secrets.token_hex(4)}" if is_kiosk else token)
+    resp_hash = hash_respondent(inv.tenant_id, survey.id, hash_seed)
     resp = CxSurveyResponse(
         tenant_id=inv.tenant_id,
         survey_id=survey.id,
         invite_id=inv.id,
         respondent_hash=resp_hash,
-        respondent_name="" if survey.is_anonymous else (inv.recipient_name or ""),
-        respondent_contact="" if survey.is_anonymous else (inv.recipient_contact or ""),
-        department=inv.department or "",
+        respondent_name=eff_name,
+        respondent_contact=eff_contact,
+        department=eff_dept,
         agent_ext=inv.agent_ext or "",
         call_id=inv.call_id or "",
         nps_score=nps_score,
@@ -260,14 +323,15 @@ async def submit_public_survey(
         ai_summary=ai["summary"],
     )
     db.add(resp)
-    inv.status = "completed"
-    inv.completed_at = datetime.datetime.utcnow()
+    if not is_kiosk:
+        inv.status = "completed"
+        inv.completed_at = datetime.datetime.utcnow()
     await db.flush()
 
     # Check if this invite is a Closed-Loop Case verification survey
     ver_case = (
         await db.execute(select(CxCase).where(CxCase.verification_token == token))
-    ).scalar_one_or_none()
+    ).scalar_one_or_none() if not is_kiosk else None
     if ver_case:
         ver_case.verification_score = csat_score if csat_score is not None else nps_score
         ver_case.status = "closed"
@@ -296,9 +360,9 @@ async def submit_public_survey(
             tenant_id=inv.tenant_id,
             source="survey_low_score",
             source_ref_id=str(resp.id),
-            customer_name=inv.recipient_name or "Müşteri",
-            customer_phone=inv.recipient_contact if "@" not in (inv.recipient_contact or "") else "",
-            customer_email=inv.recipient_contact if "@" in (inv.recipient_contact or "") else "",
+            customer_name=eff_name or "Müşteri",
+            customer_phone=eff_contact if "@" not in (eff_contact or "") else "",
+            customer_email=eff_contact if "@" in (eff_contact or "") else "",
             title=f"Düşük Anket Puanı ({', '.join(score_desc)}) — {survey.title[:48]}",
             description=comment_text or "Müşteri düşük memnuniyet puanı verdi; hızlı geri kazanım araması önerilir.",
             topic_tag=ai["topics"][0] if ai["topics"] else "Genel",
@@ -319,8 +383,10 @@ async def submit_public_survey(
         created_case_no = cno
 
     await db.commit()
+    _CX_OVERVIEW_CACHE.pop(inv.tenant_id, None)
     return {
         "status": "success",
+        "is_kiosk": is_kiosk,
         "thank_you_message": survey.thank_you_message or "Değerli geri bildiriminiz için teşekkür ederiz.",
         "auto_case_no": created_case_no,
     }
@@ -620,9 +686,158 @@ async def send_survey_invite(survey_id: int, payload: Dict[str, Any], request: R
     }
 
 
+@router.post("/api/cx/surveys/{survey_id}/qr-link")
+async def get_or_create_survey_qr_kiosk_link(
+    survey_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Creates or returns the reusable QR / Kiosk public survey link and embedded SVG QR code."""
+    ctx = _require_cx_perm(request, "read")
+    tid = ctx["tenant_id"]
+    s = (
+        await db.execute(select(CxSurvey).where(CxSurvey.id == survey_id, CxSurvey.tenant_id == tid))
+    ).scalar_one_or_none()
+    if not s:
+        raise HTTPException(status_code=404, detail="Anket bulunamadı.")
+
+    inv = (
+        await db.execute(
+            select(CxSurveyInvite).where(
+                CxSurveyInvite.tenant_id == tid,
+                CxSurveyInvite.survey_id == s.id,
+                CxSurveyInvite.channel == "qr_kiosk",
+            ).limit(1)
+        )
+    ).scalar_one_or_none()
+    if not inv:
+        inv = CxSurveyInvite(
+            tenant_id=tid,
+            survey_id=s.id,
+            token=f"qr{s.id}_{generate_invite_token()[:10]}",
+            recipient_name="QR / Kiosk",
+            recipient_contact="",
+            channel="qr_kiosk",
+            status="pending",
+        )
+        db.add(inv)
+        await db.commit()
+        await db.refresh(inv)
+
+    base_url = _resolve_public_base_url(request)
+    kiosk_url = f"{base_url}/s/{inv.token}"
+    qr_svg = ""
+    try:
+        from backend.services.totp_service import generate_qr_svg_data_uri
+        qr_svg = generate_qr_svg_data_uri(kiosk_url, border=3)
+    except Exception:
+        qr_svg = ""
+    return {
+        "status": "success",
+        "token": inv.token,
+        "kiosk_url": kiosk_url,
+        "qr_svg": qr_svg,
+        "survey_title": s.title,
+    }
+
+
+@router.get("/api/cx/surveys/{survey_id}/responses/export")
+async def export_survey_responses_csv(
+    survey_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Exports survey responses as UTF-8 BOM CSV for Excel."""
+    import csv
+    import io
+
+    ctx = _require_cx_perm(request, "read")
+    tid = ctx["tenant_id"]
+    s = (
+        await db.execute(select(CxSurvey).where(CxSurvey.id == survey_id, CxSurvey.tenant_id == tid))
+    ).scalar_one_or_none()
+    if not s:
+        raise HTTPException(status_code=404, detail="Anket bulunamadı.")
+    rows = (
+        await db.execute(
+            select(CxSurveyResponse)
+            .where(CxSurveyResponse.survey_id == survey_id, CxSurveyResponse.tenant_id == tid)
+            .order_by(desc(CxSurveyResponse.id))
+            .limit(5000)
+        )
+    ).scalars().all()
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["ID", "Tarih", "Katılımcı", "Departman", "Dahili", "NPS", "CSAT", "CES", "Duygu", "Konular", "Yorum"])
+    for r in rows:
+        w.writerow([
+            r.id,
+            r.created_at.strftime("%Y-%m-%d %H:%M") if r.created_at else "",
+            "Anonim Çalışan" if s.is_anonymous else (r.respondent_name or "Müşteri"),
+            r.department or "",
+            r.agent_ext or "",
+            "" if r.nps_score is None else r.nps_score,
+            "" if r.csat_score is None else r.csat_score,
+            "" if r.ces_score is None else r.ces_score,
+            r.ai_sentiment or "",
+            ", ".join(r.ai_topics or []),
+            r.comment_text or "",
+        ])
+    csv_bytes = ("\ufeff" + buf.getvalue()).encode("utf-8")
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="nornia_cx_anket_{survey_id}_yanitlar.csv"'},
+    )
+
+
+@router.get("/api/cx/cases/export")
+async def export_cases_csv(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Exports Closed-Loop CX Cases as UTF-8 BOM CSV for Excel."""
+    import csv
+    import io
+
+    ctx = _require_cx_perm(request, "read")
+    rows = (
+        await db.execute(
+            select(CxCase).where(CxCase.tenant_id == ctx["tenant_id"]).order_by(desc(CxCase.id)).limit(5000)
+        )
+    ).scalars().all()
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Vaka No", "Oluşturma", "Durum", "Öncelik", "Departman", "Müşteri", "Telefon", "E-Posta", "Başlık", "Konu", "SLA (Saat)", "Çözüm Notu", "Teyit Puanı"])
+    for c in rows:
+        w.writerow([
+            c.case_no,
+            c.created_at.strftime("%Y-%m-%d %H:%M") if c.created_at else "",
+            c.status or "",
+            c.priority or "",
+            c.assigned_department or "",
+            c.customer_name or "",
+            c.customer_phone or "",
+            c.customer_email or "",
+            c.title or "",
+            c.topic_tag or "",
+            c.sla_hours or "",
+            c.resolution_note or "",
+            "" if c.verification_score is None else c.verification_score,
+        ])
+    csv_bytes = ("\ufeff" + buf.getvalue()).encode("utf-8")
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="nornia_cx_kapali_dongu_vakalar.csv"'},
+    )
+
+
 @router.post("/api/cx/surveys/{survey_id}/send-ex-batch")
 async def send_ex_department_batch(survey_id: int, payload: Dict[str, Any], request: Request, db: AsyncSession = Depends(get_db)):
-    """Generates unique anonymous survey links for employees in a target department (or all staff)."""
+    """Generates unique anonymous survey links for employees in a target department (or all staff) and dispatches via SMTP when requested."""
     ctx = _require_cx_perm(request, "write")
     tid = ctx["tenant_id"]
     s = (await db.execute(select(CxSurvey).where(CxSurvey.id == survey_id, CxSurvey.tenant_id == tid))).scalar_one_or_none()
@@ -630,33 +845,65 @@ async def send_ex_department_batch(survey_id: int, payload: Dict[str, Any], requ
         raise HTTPException(status_code=404, detail="Anket bulunamadı.")
 
     target_dept = str(payload.get("department") or "").strip()
+    send_emails = bool(payload.get("send_emails", True))
     q = select(SystemUser).where(SystemUser.tenant_id == tid)
     users = (await db.execute(q)).scalars().all()
     if target_dept:
         users = [u for u in users if str(getattr(u, "department", "") or "").strip().lower() == target_dept.lower()]
 
-    host = request.headers.get("X-Forwarded-Host") or request.headers.get("Host") or "app.nornia.com.tr"
-    proto = request.headers.get("X-Forwarded-Proto") or request.url.scheme or "https"
+    base_url = _resolve_public_base_url(request)
     created_links = []
+    email_targets = []
     for u in users:
         tok = generate_invite_token()
         dept_val = str(getattr(u, "department", "") or target_dept or "Genel")
+        u_email = str(getattr(u, "email", "") or "").strip()
         inv = CxSurveyInvite(
             tenant_id=tid,
             survey_id=s.id,
             token=tok,
             recipient_name="" if s.is_anonymous else (u.full_name or ""),
-            recipient_contact=u.email or u.extension or str(u.id),
+            recipient_contact=u_email or u.extension or str(u.id),
             department=dept_val,
             channel="email",
         )
         db.add(inv)
-        created_links.append({"department": dept_val, "url": f"{proto}://{host}/s/{tok}"})
+        link_url = f"{base_url}/s/{tok}"
+        created_links.append({"department": dept_val, "url": link_url})
+        if send_emails and "@" in u_email and not u_email.endswith("@localhost"):
+            email_targets.append((u_email, link_url))
 
     await db.commit()
+
+    emailed_count = 0
+    email_failed = 0
+    if send_emails and email_targets:
+        try:
+            from backend.main import settings_db
+            from backend.services.email_service import send_email_message
+            for to_addr, l_url in email_targets:
+                try:
+                    await send_email_message(
+                        to_email=to_addr,
+                        subject=f"{s.title} (%100 Anonim)" if s.is_anonymous else s.title,
+                        body=(
+                            f"Merhaba,\n\n{s.title} anketine katılmak için aşağıdaki size özel "
+                            f"{'tamamen anonim ' if s.is_anonymous else ''}bağlantıya tıklayabilirsiniz:\n"
+                            f"{l_url}\n\nTeşekkürler."
+                        ),
+                        settings_db=settings_db,
+                    )
+                    emailed_count += 1
+                except Exception:
+                    email_failed += 1
+        except Exception:
+            email_failed = len(email_targets)
+
     return {
         "status": "success",
         "invited_count": len(created_links),
+        "emailed_count": emailed_count,
+        "email_failed_count": email_failed,
         "sample_links": created_links[:10],
     }
 
@@ -808,6 +1055,8 @@ async def close_loop_case(case_id: int, payload: Dict[str, Any], request: Reques
     send_ver = bool(payload.get("send_verification", False))
     ver_url = None
 
+    ver_dispatched = False
+    ver_dispatch_note = ""
     if send_ver:
         # Attach to first active non-anonymous CX survey
         survey = (
@@ -824,14 +1073,44 @@ async def close_loop_case(case_id: int, payload: Dict[str, Any], request: Reques
                     token=tok,
                     recipient_name=c.customer_name or "",
                     recipient_contact=c.customer_phone or c.customer_email or "",
-                    channel="web",
+                    channel="whatsapp" if c.customer_phone else ("email" if c.customer_email else "web"),
                 )
             )
             c.verification_token = tok
             c.status = "verification_sent"
-            host = request.headers.get("X-Forwarded-Host") or request.headers.get("Host") or "app.nornia.com.tr"
-            proto = request.headers.get("X-Forwarded-Proto") or request.url.scheme or "https"
-            ver_url = f"{proto}://{host}/s/{tok}"
+            ver_url = f"{_resolve_public_base_url(request)}/s/{tok}"
+            # Automatically dispatch verification link to customer via WhatsApp or Email when contact info exists
+            import re as _re_ver
+            clean_ph = _re_ver.sub(r"\D", "", str(c.customer_phone or ""))
+            if len(clean_ph) >= 10:
+                try:
+                    from backend.main import settings_db
+                    from backend.services.whatsapp_service import send_whatsapp_message
+                    await send_whatsapp_message(
+                        c.customer_phone,
+                        f"Merhaba {c.customer_name or ''}, {c.case_no} numaralı talebinizle ilgili çözümümüzü değerlendirmek için tıklayın:\n{ver_url}",
+                        settings_db=settings_db,
+                    )
+                    ver_dispatched = True
+                    ver_dispatch_note = f"Çözüm teyit anketi WhatsApp ile {c.customer_phone} numarasına gönderildi."
+                except Exception as ex_wa:
+                    ver_dispatch_note = f"Teyit linki oluşturuldu (WhatsApp gönderilemedi: {str(ex_wa)[:80]})."
+            elif c.customer_email and "@" in c.customer_email:
+                try:
+                    from backend.main import settings_db
+                    from backend.services.email_service import send_email_message
+                    await send_email_message(
+                        to_email=c.customer_email,
+                        subject=f"{c.case_no} — Çözüm Memnuniyet Teyidi",
+                        body=f"Merhaba {c.customer_name or ''},\n\nTalebiniz çözümlendi. Deneyiminizi değerlendirmek için:\n{ver_url}\n\nTeşekkürler.",
+                        settings_db=settings_db,
+                    )
+                    ver_dispatched = True
+                    ver_dispatch_note = f"Çözüm teyit anketi e-posta ile {c.customer_email} adresine gönderildi."
+                except Exception as ex_em:
+                    ver_dispatch_note = f"Teyit linki oluşturuldu (E-posta gönderilemedi: {str(ex_em)[:80]})."
+            else:
+                ver_dispatch_note = "Teyit linki üretildi (müşteri iletişim bilgisi olmadığı için kopyalayıp paylaşabilirsiniz)."
         else:
             c.status = "closed"
             c.closed_at = datetime.datetime.utcnow()
@@ -850,7 +1129,14 @@ async def close_loop_case(case_id: int, payload: Dict[str, Any], request: Reques
     c.comments = timeline
     await db.commit()
     await db.refresh(c)
-    return {"status": "success", "case": _serialize_case(c), "verification_url": ver_url}
+    _CX_OVERVIEW_CACHE.pop(tid, None)
+    return {
+        "status": "success",
+        "case": _serialize_case(c),
+        "verification_url": ver_url,
+        "verification_dispatched": ver_dispatched,
+        "verification_dispatch_note": ver_dispatch_note,
+    }
 
 
 @router.delete("/api/cx/cases/{case_id}")
@@ -1216,3 +1502,178 @@ async def get_competitive_dashboard(request: Request, db: AsyncSession = Depends
         "attributes": sorted(all_attrs),
         "brands": comparison,
     }
+
+
+# ==============================================================================
+# 7. AUTOMATIC POST-CALL (call_end) & POST-CHAT (chat_end) SURVEY DISPATCHERS
+# ==============================================================================
+async def trigger_auto_cx_survey_on_call_end(
+    tenant_id: str,
+    caller_number: str,
+    call_id: str = "",
+    agent_ext: str = "",
+    customer_name: str = "",
+) -> bool:
+    """
+    Automatically sends an active 'call_end' CX/VoC survey via WhatsApp after an answered call ends.
+    Enforces a 24-hour anti-spam cooldown per phone number & survey.
+    """
+    import re as _re_auto
+    from backend.database.config import AsyncSessionLocal
+
+    tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    if tid == "default":
+        tid = "tenant-default"
+    clean_num = _re_auto.sub(r"\D", "", str(caller_number or ""))
+    if len(clean_num) < 10:
+        return False
+    tail10 = clean_num[-10:]
+
+    try:
+        async with AsyncSessionLocal() as db:
+            survey = (
+                await db.execute(
+                    select(CxSurvey)
+                    .where(
+                        CxSurvey.tenant_id == tid,
+                        CxSurvey.active == True,  # noqa: E712
+                        CxSurvey.is_anonymous == False,  # noqa: E712
+                        CxSurvey.auto_trigger == "call_end",
+                    )
+                    .order_by(desc(CxSurvey.id))
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if not survey:
+                return False
+
+            cutoff = datetime.datetime.utcnow() - datetime.timedelta(hours=24)
+            recent_invs = (
+                await db.execute(
+                    select(CxSurveyInvite).where(
+                        CxSurveyInvite.tenant_id == tid,
+                        CxSurveyInvite.survey_id == survey.id,
+                        CxSurveyInvite.sent_at >= cutoff,
+                    )
+                )
+            ).scalars().all()
+            for r_inv in recent_invs:
+                if tail10 and tail10 in _re_auto.sub(r"\D", "", str(r_inv.recipient_contact or "")):
+                    return False
+
+            tok = generate_invite_token()
+            inv = CxSurveyInvite(
+                tenant_id=tid,
+                survey_id=survey.id,
+                token=tok,
+                recipient_name=str(customer_name or "").strip(),
+                recipient_contact=str(caller_number).strip(),
+                agent_ext=str(agent_ext or "").strip(),
+                call_id=str(call_id or "").strip(),
+                channel="whatsapp",
+            )
+            db.add(inv)
+            await db.commit()
+
+        survey_url = f"{_resolve_public_base_url()}/s/{tok}"
+        from backend.main import settings_db
+        from backend.services.whatsapp_service import send_whatsapp_message
+        greeting = f"Merhaba {customer_name}, " if customer_name else "Merhaba, "
+        msg = f"{greeting}az önceki görüşmemizi 15 saniyede değerlendirmek için bağlantıya tıklayabilirsiniz:\n{survey_url}"
+        await send_whatsapp_message(caller_number, msg, settings_db=settings_db)
+        return True
+    except Exception as exc:
+        print(f"[CX Auto Survey call_end Warning]: {exc}")
+        return False
+
+
+async def trigger_auto_cx_survey_on_chat_end(
+    tenant_id: str,
+    session_id: str,
+    channel: str,
+    sender_info: str,
+    customer_name: str = "",
+) -> bool:
+    """
+    Automatically sends an active 'chat_end' CX/VoC survey when an Omnichannel chat session is closed.
+    Dispatches via WhatsApp, Email, Telegram, or Meta matching the chat channel with 24h anti-spam cooldown.
+    """
+    from backend.database.config import AsyncSessionLocal
+
+    tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    if tid == "default":
+        tid = "tenant-default"
+    contact = str(sender_info or "").strip()
+    ch = str(channel or "whatsapp").strip().lower()
+    if not contact:
+        return False
+
+    try:
+        async with AsyncSessionLocal() as db:
+            survey = (
+                await db.execute(
+                    select(CxSurvey)
+                    .where(
+                        CxSurvey.tenant_id == tid,
+                        CxSurvey.active == True,  # noqa: E712
+                        CxSurvey.is_anonymous == False,  # noqa: E712
+                        CxSurvey.auto_trigger == "chat_end",
+                    )
+                    .order_by(desc(CxSurvey.id))
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if not survey:
+                return False
+
+            cutoff = datetime.datetime.utcnow() - datetime.timedelta(hours=24)
+            dup = (
+                await db.execute(
+                    select(CxSurveyInvite).where(
+                        CxSurveyInvite.tenant_id == tid,
+                        CxSurveyInvite.survey_id == survey.id,
+                        CxSurveyInvite.recipient_contact == contact,
+                        CxSurveyInvite.sent_at >= cutoff,
+                    ).limit(1)
+                )
+            ).scalar_one_or_none()
+            if dup:
+                return False
+
+            tok = generate_invite_token()
+            db.add(
+                CxSurveyInvite(
+                    tenant_id=tid,
+                    survey_id=survey.id,
+                    token=tok,
+                    recipient_name=str(customer_name or "").strip(),
+                    recipient_contact=contact,
+                    call_id=str(session_id or ""),
+                    channel=ch,
+                )
+            )
+            await db.commit()
+
+        survey_url = f"{_resolve_public_base_url()}/s/{tok}"
+        from backend.main import settings_db
+        msg = f"Görüşmemiz tamamlandı. Deneyiminizi 15 saniyede değerlendirmek için tıklayın:\n{survey_url}"
+        if ch == "whatsapp":
+            from backend.services.whatsapp_service import send_whatsapp_message
+            await send_whatsapp_message(contact, msg, settings_db=settings_db)
+            return True
+        if ch == "email" and "@" in contact:
+            from backend.services.email_service import send_email_message
+            await send_email_message(to_email=contact, subject=survey.title, body=msg, settings_db=settings_db)
+            return True
+        if ch == "telegram":
+            from backend.services.telegram_service import send_telegram_message
+            await send_telegram_message(contact, msg, settings_db=settings_db)
+            return True
+        if ch in ("instagram", "facebook", "meta"):
+            from backend.services.meta_service import send_meta_message
+            await send_meta_message(contact, msg, channel=ch, settings_db=settings_db)
+            return True
+        return False
+    except Exception as exc:
+        print(f"[CX Auto Survey chat_end Warning]: {exc}")
+        return False

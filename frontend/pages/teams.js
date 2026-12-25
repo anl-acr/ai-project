@@ -207,7 +207,7 @@ export default function TeamsEmbeddedSoftphonePage() {
           <div className="flex-1 flex items-center justify-center p-4">
             <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-6 space-y-5">
               <div className="flex items-center gap-3">
-                <img src="/logo-icon.png" alt="Nornia" className="w-10 h-10 rounded-xl" />
+                <img src="/favicon.svg" alt="Nornia" className="w-10 h-10 rounded-xl" />
                 <div>
                   <h1 className="text-base font-black tracking-tight text-slate-900 dark:text-white">
                     Nornia Telefon
@@ -286,7 +286,7 @@ export default function TeamsEmbeddedSoftphonePage() {
             {/* Compact Teams-Native Top Bar */}
             <header className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <img src="/logo-icon.png" alt="Nornia" className="w-7 h-7 rounded-lg" />
+                <img src="/favicon.svg" alt="Nornia" className="w-7 h-7 rounded-lg" />
                 <div className="leading-tight">
                   <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                     <span>{currentUser.full_name || currentUser.username}</span>
