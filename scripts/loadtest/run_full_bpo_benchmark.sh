@@ -65,8 +65,9 @@ mkdir -p "$REPORT_DIR"
 TS="$(date +%Y%m%d_%H%M%S)"
 REPORT_FILE="${REPORT_DIR}/nornia_full_bpo_${TS}.md"
 CSV_STAT="/tmp/sipp_bpo_${TS}.csv"
+ERR_LOG="/tmp/sipp_bpo_${TS}.err"
 K6_LOG="/tmp/k6_bpo_${TS}.log"
-rm -f "$CSV_STAT" "$K6_LOG"
+rm -f "$CSV_STAT" "$ERR_LOG" "$K6_LOG"
 
 LOCAL_IP="$(ip route get "$TARGET_IP" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -n1)"
 [[ -n "$LOCAL_IP" ]] || LOCAL_IP="$(hostname -I | awk '{print $1}')"
@@ -102,6 +103,8 @@ sipp "${TARGET_IP}:${TARGET_PORT}" \
   -timeout "${SIPP_TIMEOUT}s" \
   -trace_stat \
   -stf "$CSV_STAT" \
+  -trace_err \
+  -error_file "$ERR_LOG" \
   -fd 1 \
   -bg >/dev/null 2>&1
 
@@ -163,6 +166,7 @@ cat > "$REPORT_FILE" <<EOF
 ## 1. Ses + MixMonitor WAV Kaydı + FastAPI/PostgreSQL CDR (SIPp Full)
 - **Hedef / Gerçek Zirve Eşzamanlı Çağrı:** ${VOICE_CALLS} / **${V_PEAK}**
 - **Toplam Çağrı:** ${V_TOT} | **Başarılı:** ${V_SUCC} | **Başarısız:** ${V_FAIL} | **Hata Oranı:** %${V_PCT}
+$(if [[ "${V_FAIL}" -gt 0 && -s "$ERR_LOG" ]]; then echo ""; echo "**SIPp Hata Özeti:**"; echo '```'; head -n 8 "$ERR_LOG"; echo '```'; fi)
 
 ## 2. Web + Kimlik Doğrulamalı Panel API + WhatsApp/Omnichannel + Canlı WebSocket (k6)
 - **Parametreler:** Web=${WEB_VUS} VU • Temsilci Panel=${AGENT_VUS} VU • WhatsApp=${WA_RATE} msg/sn • WebSocket=${WS_VUS} canlı bağlantı

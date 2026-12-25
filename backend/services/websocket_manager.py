@@ -1,4 +1,5 @@
 import asyncio
+import json
 from typing import Dict, List, Optional
 from fastapi import WebSocket
 
@@ -75,9 +76,17 @@ class ConnectionManager:
             if sock_tid in ("all", "global") or sock_tid == ev_tid
         ]
         if targets:
+            try:
+                payload_text = json.dumps(event, ensure_ascii=False, default=str)
+            except Exception:
+                payload_text = None
+
             async def _safe_send(conn: WebSocket):
                 try:
-                    await asyncio.wait_for(conn.send_json(event), timeout=1.5)
+                    if payload_text is not None:
+                        await asyncio.wait_for(conn.send_text(payload_text), timeout=1.5)
+                    else:
+                        await asyncio.wait_for(conn.send_json(event), timeout=1.5)
                     return None
                 except Exception:
                     return conn

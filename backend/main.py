@@ -22,7 +22,8 @@ import threading
 import urllib.parse
 import base64
 import httpx
-from fastapi import FastAPI, UploadFile, File, Form, Depends, HTTPException, WebSocket, WebSocketDisconnect, BackgroundTasks, Request, Body, Query
+from fastapi import FastAPI, UploadFile, File, Form, Depends, HTTPException, WebSocket, WebSocketDisconnect, BackgroundTasks, Request, Response, Body, Query
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, Response, PlainTextResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -41363,10 +41364,70 @@ async def list_calls(
     extension: str = None,
     limit: Optional[int] = None,
     user_info: dict = Depends(get_user_info_dep),
-    db: AsyncSession = Depends(get_db)
+):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    is_default_poll = not any((start_date, end_date, start_time, end_time, caller_number, call_id, extension))
+    if is_default_poll:
+        return await _cached_hot_poll_response(
+            f"calls_list:{target_tenant}:{limit}",
+            1.5,
+            lambda: _list_calls_impl(
+                target_tenant=target_tenant,
+                limit=limit,
+            ),
+        )
+    return await _list_calls_impl(
+        target_tenant=target_tenant,
+        start_date=start_date,
+        end_date=end_date,
+        start_time=start_time,
+        end_time=end_time,
+        caller_number=caller_number,
+        call_id=call_id,
+        extension=extension,
+        limit=limit,
+    )
+
+
+async def _list_calls_impl(
+    target_tenant: str,
+    start_date: str = None,
+    end_date: str = None,
+    start_time: str = None,
+    end_time: str = None,
+    caller_number: str = None,
+    call_id: str = None,
+    extension: str = None,
+    limit: Optional[int] = None,
+):
+    async with AsyncSessionLocal() as db:
+        return await _list_calls_with_db(
+            db=db,
+            target_tenant=target_tenant,
+            start_date=start_date,
+            end_date=end_date,
+            start_time=start_time,
+            end_time=end_time,
+            caller_number=caller_number,
+            call_id=call_id,
+            extension=extension,
+            limit=limit,
+        )
+
+
+async def _list_calls_with_db(
+    db: AsyncSession,
+    target_tenant: str,
+    start_date: str = None,
+    end_date: str = None,
+    start_time: str = None,
+    end_time: str = None,
+    caller_number: str = None,
+    call_id: str = None,
+    extension: str = None,
+    limit: Optional[int] = None,
 ):
     from datetime import datetime, time, timedelta
-    target_tenant = user_info.get("tenant_id") or "tenant-default"
     stmt = select(Call)
     if is_global_tenant(target_tenant):
         pass
@@ -42158,10 +42219,21 @@ async def _cached_hot_poll(cache_key: str, ttl_sec: float, loader):
         return data
 
 
+async def _cached_hot_poll_response(cache_key: str, ttl_sec: float, loader) -> Response:
+    """Single-flight short TTL cache that stores pre-serialized JSON bytes to bypass repeated jsonable_encoder overhead."""
+    async def _serialize():
+        data = await loader()
+        encoded = jsonable_encoder(data)
+        return json.dumps(encoded, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+    raw_bytes = await _cached_hot_poll(f"bytes:{cache_key}", ttl_sec, _serialize)
+    return Response(content=raw_bytes, media_type="application/json")
+
+
 @app.get("/api/calls/active")
 async def get_active_calls(user_info: dict = Depends(get_user_info_dep)):
     target_tenant = user_info.get("tenant_id") or "tenant-default"
-    return await _cached_hot_poll(
+    return await _cached_hot_poll_response(
         f"active_calls:{target_tenant}",
         1.0,
         lambda: _compute_active_calls_for_tenant(target_tenant),
@@ -47120,7 +47192,7 @@ async def get_wallboard_stats(
         sl_target_sec = min(300, max(5, int(sl_seconds if sl_seconds is not None else 20)))
     except (ValueError, TypeError):
         sl_target_sec = 20
-    return await _cached_hot_poll(
+    return await _cached_hot_poll_response(
         f"wallboard:{target_tenant}:{sl_target_sec}",
         2.0,
         lambda: _compute_wallboard_stats_for_tenant(target_tenant, sl_target_sec),
@@ -49783,7 +49855,7 @@ def resolve_contact_name_by_phone(contacts: list, phone_info: str) -> Optional[s
 @app.get("/api/omnichannel/chats")
 async def list_chat_sessions(user_info: dict = Depends(get_user_info_dep)):
     target_tenant = user_info.get("tenant_id") or "tenant-default"
-    return await _cached_hot_poll(
+    return await _cached_hot_poll_response(
         f"omnichannel_chats:{target_tenant}",
         1.0,
         lambda: _compute_chat_sessions_for_tenant(target_tenant),
@@ -60973,15 +61045,13 @@ async def get_next_available_extension_endpoint(user_info: dict = Depends(get_us
 
 @app.get("/api/settings/users")
 @app.get("/settings/users")
-async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get_user_info_dep), db: AsyncSession = Depends(get_db)):
+async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get_user_info_dep)):
     explicit_q_tenant = request.query_params.get("tenant_id")
     if explicit_q_tenant in ("all", "global") and user_info.get("is_provider_root"):
         target_tenant = explicit_q_tenant
     else:
         target_tenant = user_info.get("tenant_id") or "tenant-default"
-    
-    from backend.services.ami_manager import registered_endpoints, sync_pjsip_contacts_live
-    await sync_pjsip_contacts_live(max_age_sec=4.0)
+
     _record_request_client_env(
         request,
         keys=[
@@ -60990,6 +61060,21 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
             request.headers.get("x-user-id"),
         ],
     )
+
+    async def _load_users():
+        async with AsyncSessionLocal() as db:
+            return await _compute_users_for_tenant(target_tenant, db)
+
+    return await _cached_hot_poll_response(
+        f"settings_users:{target_tenant}",
+        1.5,
+        _load_users,
+    )
+
+
+async def _compute_users_for_tenant(target_tenant: str, db: AsyncSession):
+    from backend.services.ami_manager import registered_endpoints, sync_pjsip_contacts_live
+    await sync_pjsip_contacts_live(max_age_sec=4.0)
 
     async def _self_heal_user_cols_async():
         for ddl_stmt in (

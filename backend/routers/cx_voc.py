@@ -329,10 +329,39 @@ async def submit_public_survey(
 # ==============================================================================
 # 2. EXECUTIVE CX / VoC OVERVIEW DASHBOARD
 # ==============================================================================
+_CX_OVERVIEW_CACHE: Dict[str, Any] = {}
+_CX_OVERVIEW_LOCKS: Dict[str, Any] = {}
+
+
 @router.get("/api/cx/overview")
-async def get_cx_overview(request: Request, db: AsyncSession = Depends(get_db)):
+async def get_cx_overview(request: Request):
+    import asyncio as _cx_asyncio
+    import time as _cx_time
+    from backend.database.config import AsyncSessionLocal
+
     ctx = _require_cx_perm(request, "read")
     tid = ctx["tenant_id"]
+
+    now_m = _cx_time.monotonic()
+    cached = _CX_OVERVIEW_CACHE.get(tid)
+    if cached is not None and (now_m - cached[0]) < 2.0:
+        return cached[1]
+    lock = _CX_OVERVIEW_LOCKS.get(tid)
+    if lock is None:
+        lock = _cx_asyncio.Lock()
+        _CX_OVERVIEW_LOCKS[tid] = lock
+    async with lock:
+        now_m = _cx_time.monotonic()
+        cached = _CX_OVERVIEW_CACHE.get(tid)
+        if cached is not None and (now_m - cached[0]) < 2.0:
+            return cached[1]
+        async with AsyncSessionLocal() as db:
+            payload = await _compute_cx_overview_for_tenant(tid, db)
+        _CX_OVERVIEW_CACHE[tid] = (_cx_time.monotonic(), payload)
+        return payload
+
+
+async def _compute_cx_overview_for_tenant(tid: str, db: AsyncSession):
 
     surveys = (await db.execute(select(CxSurvey).where(CxSurvey.tenant_id == tid))).scalars().all()
     cx_survey_ids = {s.id for s in surveys if not s.is_anonymous}
