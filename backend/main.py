@@ -556,6 +556,11 @@ async def on_startup_telemetry():
     except Exception as e_rt:
         print(f"[RegistrationTelemetry Startup Warning]: {e_rt}")
     try:
+        from backend.services.wallboard_telemetry import start_wallboard_telemetry_sampler
+        start_wallboard_telemetry_sampler()
+    except Exception as e_wt:
+        print(f"[WallboardTelemetry Startup Warning]: {e_wt}")
+    try:
         # Ensure legacy PostgreSQL schemas have all newer model columns (non-blocking)
         _missing_col_ddls = [
             "ALTER TABLE ai_agents ADD COLUMN IF NOT EXISTS tenant_id VARCHAR DEFAULT 'tenant-default'",
@@ -37261,6 +37266,16 @@ async def handle_ami_queue_call_event(
         meta_d = meta if isinstance(meta, dict) else {}
         linkedid = str(meta_d.get("linkedid") or "").strip()
 
+        try:
+            from backend.services.wallboard_telemetry import record_queue_traffic_event
+            record_queue_traffic_event(
+                event_type=event_type,
+                queue_ref=queue_ext,
+                count_hint=meta_d.get("count"),
+            )
+        except Exception:
+            pass
+
         matched_call_id = None
         for uid_cand in (linkedid, str(uniqueid or "").strip()):
             if not uid_cand:
@@ -47462,6 +47477,45 @@ async def get_wallboard_stats(
         f"wallboard:{target_tenant}:{sl_target_sec}",
         2.0,
         lambda: _compute_wallboard_stats_for_tenant(target_tenant, sl_target_sec),
+        request=request,
+    )
+
+
+@app.get("/api/wallboard/telemetry")
+async def get_wallboard_telemetry(
+    request: Request,
+    window: str = "1h",
+    slice_sec: int = 5,
+    queue: str = "__all__",
+    sl_seconds: Optional[int] = 20,
+    user_info: dict = Depends(get_user_info_dep),
+):
+    from backend.services.wallboard_telemetry import get_wallboard_telemetry_snapshot
+
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    win_clean = str(window or "1h").strip().lower()
+    if win_clean not in ("15m", "1h", "6h", "24h"):
+        win_clean = "1h"
+    try:
+        sl_target_sec = min(300, max(5, int(sl_seconds if sl_seconds is not None else 20)))
+    except (ValueError, TypeError):
+        sl_target_sec = 20
+    try:
+        s_sec = int(slice_sec or 5)
+    except (ValueError, TypeError):
+        s_sec = 5
+    q_clean = str(queue or "__all__").strip() or "__all__"
+
+    return await _cached_hot_poll_response(
+        f"wb_telemetry:{target_tenant}:{win_clean}:{s_sec}:{q_clean}:{sl_target_sec}",
+        2.0,
+        lambda: get_wallboard_telemetry_snapshot(
+            tenant_id=target_tenant,
+            window=win_clean,
+            slice_sec=s_sec,
+            queue_key=q_clean,
+            sl_seconds=sl_target_sec,
+        ),
         request=request,
     )
 

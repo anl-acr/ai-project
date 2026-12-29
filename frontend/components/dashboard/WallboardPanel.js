@@ -47,11 +47,13 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Activity
+  Activity,
+  BarChart3
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { AnimatedNumber, AnimatedMetricText } from "../../utils/uiMotion";
 import AgentQualityDrawer from "../supervisor/AgentQualityDrawer";
+import WallboardChartsMode from "./WallboardChartsMode";
 import {
   QueueRebalanceModal,
   SupervisorBroadcastModal,
@@ -1874,6 +1876,23 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   const [broadcastModalOpen, setBroadcastModalOpen] = useState(false);
   const [canUseTvMode, setCanUseTvMode] = useState(false);
   const [tvMode, setTvMode] = useState(false);
+  const [panelViewMode, setPanelViewMode] = useState(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem("nornia_wallboard_view_mode");
+        if (saved === "charts" || saved === "ops") return saved;
+      } catch (_) {}
+    }
+    return "ops";
+  });
+  const handleChangePanelViewMode = (mode) => {
+    setPanelViewMode(mode);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("nornia_wallboard_view_mode", mode);
+      } catch (_) {}
+    }
+  };
   const wallboardTvRef = useRef(null);
 
   useEffect(() => {
@@ -2889,46 +2908,101 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
         }
         style={tvMode ? { zoom: 1.22 } : undefined}
       >
-        {(isSupervisor || canUseTvMode || tvMode) && (
-          <div className="flex items-center justify-end gap-2">
-            {(canUseTvMode || tvMode) && (
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !tvMode;
-                  setTvMode(next);
-                  try {
-                    if (next && wallboardTvRef.current && wallboardTvRef.current.requestFullscreen) {
-                      wallboardTvRef.current.requestFullscreen().catch(() => {});
-                    } else if (!next && document.fullscreenElement && document.exitFullscreen) {
-                      document.exitFullscreen().catch(() => {});
-                    }
-                  } catch (_) {}
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 shadow-sm cursor-pointer border ${
-                  tvMode
-                    ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-800 dark:border-slate-200"
-                    : `${lightBg} ${text} ${borderLight} hover:opacity-90`
-                }`}
-                title={tvMode ? "TV / Kiosk Modundan Çık (ESC)" : "TV / Kiosk Modu: Tam ekran ve büyük puntolu görünüm"}
-              >
-                {tvMode ? <X size={14} /> : <Monitor size={14} />}
-                <span>{tvMode ? "TV Modundan Çık" : "TV Modu"}</span>
-              </button>
-            )}
-            {isSupervisor && !tvMode && (
-              <button
-                type="button"
-                onClick={() => setBroadcastModalOpen(true)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold text-white transition flex items-center gap-1.5 shadow-sm cursor-pointer ${bg} ${hover}`}
-                title="Kuyruğunuza veya tüm ekibinize anlık kriz duyurusu / uyarı şeridi gönderin"
-              >
-                <Megaphone size={14} />
-                <span>Ekibe Duyuru Gönder</span>
-              </button>
-            )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Operasyon Modu / Grafik Modu Geçiş Anahtarı */}
+          <div className="inline-flex items-center bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+            <button
+              type="button"
+              onClick={() => handleChangePanelViewMode("ops")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition flex items-center gap-1.5 cursor-pointer ${
+                panelViewMode === "ops"
+                  ? `${bg} text-white shadow-sm`
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+              title="Canlı temsilci kartları, kuyruk tablosu ve KPI sayaçları"
+            >
+              <LayoutGrid size={13} />
+              <span>Operasyon Modu</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleChangePanelViewMode("charts")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition flex items-center gap-1.5 cursor-pointer ${
+                panelViewMode === "charts"
+                  ? `${bg} text-white shadow-sm`
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+              title="Temsilci yükü, kuyruk trafiği ve 8 temel KPI zaman serisi grafikleri"
+            >
+              <BarChart3 size={13} />
+              <span>Grafik Modu</span>
+            </button>
           </div>
-        )}
+
+          {(isSupervisor || canUseTvMode || tvMode) && (
+            <div className="flex items-center justify-end gap-2">
+              {(canUseTvMode || tvMode) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !tvMode;
+                    setTvMode(next);
+                    try {
+                      if (next && wallboardTvRef.current && wallboardTvRef.current.requestFullscreen) {
+                        wallboardTvRef.current.requestFullscreen().catch(() => {});
+                      } else if (!next && document.fullscreenElement && document.exitFullscreen) {
+                        document.exitFullscreen().catch(() => {});
+                      }
+                    } catch (_) {}
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 shadow-sm cursor-pointer border ${
+                    tvMode
+                      ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-800 dark:border-slate-200"
+                      : `${lightBg} ${text} ${borderLight} hover:opacity-90`
+                  }`}
+                  title={tvMode ? "TV / Kiosk Modundan Çık (ESC)" : "TV / Kiosk Modu: Tam ekran ve büyük puntolu görünüm"}
+                >
+                  {tvMode ? <X size={14} /> : <Monitor size={14} />}
+                  <span>{tvMode ? "TV Modundan Çık" : "TV Modu"}</span>
+                </button>
+              )}
+              {isSupervisor && !tvMode && (
+                <button
+                  type="button"
+                  onClick={() => setBroadcastModalOpen(true)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold text-white transition flex items-center gap-1.5 shadow-sm cursor-pointer ${bg} ${hover}`}
+                  title="Kuyruğunuza veya tüm ekibinize anlık kriz duyurusu / uyarı şeridi gönderin"
+                >
+                  <Megaphone size={14} />
+                  <span>Ekibe Duyuru Gönder</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {panelViewMode === "charts" ? (
+          <WallboardChartsMode
+            apiBase={API_BASE}
+            effectiveSlSeconds={effectiveSlSeconds}
+            thresholds={thresholds}
+            statusColors={statusColors}
+            scopedQueues={scopedQueues}
+            liveKpis={{
+              queueCount: Math.max(queueCount, queueWaitingCallsList.length),
+              aiResolvedCount,
+              serviceLevel,
+              availableCount,
+              busyCount,
+              breakCount,
+              missedCallsCount,
+              shortAbandonedCount,
+              avgHoldTime,
+              totalTodayCalls,
+            }}
+          />
+        ) : (
+          <>
         {/* Customizable KPI Counter Cards Grid */}
         {enabledKpiCards.length > 0 && (
           <div
@@ -5801,6 +5875,8 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
             return null;
           })}
         </div>
+          </>
+        )}
       </div>
 
       {/* Agent Call & Transfer Detail Popup Modal */}
