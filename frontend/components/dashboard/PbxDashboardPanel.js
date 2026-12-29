@@ -32,6 +32,7 @@ import {
 import { useTheme } from "../../utils/theme";
 import { tenantFetch, getApiBaseUrl } from "../../utils/apiHost";
 import { AnimatedNumber, AnimatedMetricText } from "../../utils/uiMotion";
+import RegistrationStabilityChart from "./RegistrationStabilityChart";
 
 function fmtDuration(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -236,14 +237,16 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
   const [trunkStatuses, setTrunkStatuses] = useState({});
   const [realtimeCalls, setRealtimeCalls] = useState([]);
   const [trafficHistory, setTrafficHistory] = useState([]);
+  const [regTelemetry, setRegTelemetry] = useState(null);
+  const [regWindow, setRegWindow] = useState("15m");
+  const regWindowRef = useRef("15m");
+  regWindowRef.current = regWindow;
 
-  const [subFilter, setSubFilter] = useState("all"); // all | active | passive | busy
-  const [subSearch, setSubSearch] = useState("");
-
-  const fetchAll = useCallback(async () => {
+  const fetchAll = useCallback(async (overrideWindow) => {
     try {
+      const activeWin = overrideWindow || regWindowRef.current || "15m";
       const apiBase = getApiBaseUrl() || `${window.location.protocol}//${backendHost}`;
-      const [infoRes, licRes, statsRes, usersRes, trunksRes, trunkStatusRes, rtRes] = await Promise.all([
+      const [infoRes, licRes, statsRes, usersRes, trunksRes, trunkStatusRes, rtRes, regTelRes] = await Promise.all([
         tenantFetch(`${apiBase}/api/system/overview`).catch(() => null),
         tenantFetch(`${apiBase}/api/settings/license/status`).catch(() => null),
         tenantFetch(`${apiBase}/api/system/stats`).catch(() => null),
@@ -251,9 +254,10 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
         tenantFetch(`${apiBase}/api/settings/trunks`).catch(() => null),
         tenantFetch(`${apiBase}/api/settings/trunks/status`).catch(() => null),
         tenantFetch(`${apiBase}/api/calls/realtime-monitor`).catch(() => null),
+        tenantFetch(`${apiBase}/api/pbx/registration-telemetry?window=${encodeURIComponent(activeWin)}`).catch(() => null),
       ]);
 
-      const [infoData, licData, statsData, usersData, trunksData, trunkStatusData, rtData] = await Promise.all([
+      const [infoData, licData, statsData, usersData, trunksData, trunkStatusData, rtData, regTelData] = await Promise.all([
         infoRes && infoRes.ok ? infoRes.json().catch(() => null) : null,
         licRes && licRes.ok ? licRes.json().catch(() => null) : null,
         statsRes && statsRes.ok ? statsRes.json().catch(() => null) : null,
@@ -261,6 +265,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
         trunksRes && trunksRes.ok ? trunksRes.json().catch(() => null) : null,
         trunkStatusRes && trunkStatusRes.ok ? trunkStatusRes.json().catch(() => null) : null,
         rtRes && rtRes.ok ? rtRes.json().catch(() => null) : null,
+        regTelRes && regTelRes.ok ? regTelRes.json().catch(() => null) : null,
       ]);
 
       const usedFromInfo = infoData
@@ -287,6 +292,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
         setTrunkStatuses(trunkStatusData);
       }
       if (rtData) setRealtimeCalls(rtCallsArr);
+      if (regTelData) setRegTelemetry(regTelData);
 
       const effectiveUsed = Math.max(usedFromInfo, rtCallsArr.length);
       const nowLabel = new Date().toLocaleTimeString("tr-TR", {
@@ -530,22 +536,14 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
     return { list, total, active, trying, passive, activePct, trunkActiveCalls };
   }, [trunks, trunkStatuses, realtimeCalls]);
 
-  const filteredSubscribers = useMemo(() => {
-    const q = subSearch.trim().toLowerCase();
-    return subscriberMetrics.list.filter((u) => {
-      if (subFilter === "active" && !u.isOnline) return false;
-      if (subFilter === "passive" && u.isOnline) return false;
-      if (subFilter === "busy" && !u.isBusy) return false;
-      if (q) {
-        return (
-          u.extension.toLowerCase().includes(q) ||
-          u.fullName.toLowerCase().includes(q) ||
-          u.ipAddress.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [subscriberMetrics.list, subFilter, subSearch]);
+  const handleRegWindowChange = useCallback(
+    (nextWin) => {
+      setRegWindow(nextWin);
+      regWindowRef.current = nextWin;
+      fetchAll(nextWin);
+    },
+    [fetchAll]
+  );
 
   const cpuPct = Math.min(100, Math.max(0, Math.round(Number(systemStats?.cpu_usage ?? 0))));
   const ramPct = Math.min(100, Math.max(0, Math.round(Number(systemStats?.ram_usage ?? 0))));
@@ -1063,95 +1061,14 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
           )}
         </div>
 
-        {/* Aboneler Canlı Durum */}
-        <div className={`xl:col-span-7 bg-white dark:bg-slate-900 p-5 rounded-2xl border ${borderLight} shadow-sm flex flex-col gap-3`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-extrabold text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <Users size={15} className={text} />
-              Abone Canlı Durum Listesi (<AnimatedNumber value={filteredSubscribers.length} />)
-            </h3>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { id: "all", label: `Tümü (${subscriberMetrics.total})` },
-                { id: "active", label: `Aktif (${subscriberMetrics.active})` },
-                { id: "passive", label: `Pasif (${subscriberMetrics.passive})` },
-                { id: "busy", label: `Görüşmede (${subscriberMetrics.busy})` },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setSubFilter(f.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition cursor-pointer ${
-                    subFilter === f.id
-                      ? `${bg} text-white shadow-xs`
-                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-              <div className="relative">
-                <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={subSearch}
-                  onChange={(e) => setSubSearch(e.target.value)}
-                  placeholder="Dahili / Ad..."
-                  className={`w-32 pl-7 pr-2.5 py-1 text-[11px] rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
-                />
-              </div>
-            </div>
-          </div>
-
-          {filteredSubscribers.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400">
-              Seçili filtreyle eşleşen abone bulunamadı.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1 scrollbar-thin">
-              {filteredSubscribers.map((sub) => (
-                <div
-                  key={sub.id}
-                  className="p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                        sub.isBusy
-                          ? "bg-amber-500 animate-pulse"
-                          : sub.isOnline
-                          ? "bg-emerald-500"
-                          : "bg-slate-300 dark:bg-slate-700"
-                      }`}
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-extrabold text-slate-800 dark:text-white truncate flex items-center gap-1.5">
-                        <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{sub.extension}</span>
-                        <span className="truncate">{sub.fullName}</span>
-                      </div>
-                      <div className="text-[10px] text-slate-400 flex items-center gap-1.5 truncate">
-                        {sub.deviceLabel === "Mobil" ? <Smartphone size={10} /> : <Monitor size={10} />}
-                        <span>{sub.deviceLabel}</span>
-                        {sub.ipAddress && <span className="font-mono">• {sub.ipAddress}</span>}
-                      </div>
-                    </div>
-                  </div>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold shrink-0 ${
-                      sub.isBusy
-                        ? "bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300"
-                        : sub.isOnline
-                        ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
-                        : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-                    }`}
-                  >
-                    {sub.isBusy ? "Görüşmede" : sub.isOnline ? "Aktif" : "Pasif"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        {/* Canlı Abone Kayıt & Kopma Monitörü (Ağ Kesintisi Grafiği) */}
+        <RegistrationStabilityChart
+          telemetry={regTelemetry}
+          windowKey={regWindow}
+          onWindowChange={handleRegWindowChange}
+          fallbackOnline={subscriberMetrics.active}
+          fallbackTotal={subscriberMetrics.total}
+        />
       </div>
 
       {/* ROW 4: Active Live Calls Snapshot */}

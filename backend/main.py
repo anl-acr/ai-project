@@ -551,6 +551,11 @@ async def on_startup_telemetry():
     except Exception as e_st:
         print(f"[SupervisorTools Startup Warning]: {e_st}")
     try:
+        from backend.services.registration_telemetry import start_registration_telemetry_sampler
+        start_registration_telemetry_sampler()
+    except Exception as e_rt:
+        print(f"[RegistrationTelemetry Startup Warning]: {e_rt}")
+    try:
         # Ensure legacy PostgreSQL schemas have all newer model columns (non-blocking)
         _missing_col_ddls = [
             "ALTER TABLE ai_agents ADD COLUMN IF NOT EXISTS tenant_id VARCHAR DEFAULT 'tenant-default'",
@@ -4645,6 +4650,31 @@ async def get_system_overview(request: Request):
         },
         "ssl": ssl_info,
     }
+
+
+@app.get("/api/pbx/registration-telemetry")
+async def get_pbx_registration_telemetry(
+    request: Request,
+    window: str = Query("15m"),
+    user_info: dict = Depends(get_user_info_dep),
+):
+    """Returns real-time subscriber registration time-series, +/- connect/drop counts, regional mass-drop alerts, and recent events."""
+    from backend.services.registration_telemetry import get_registration_telemetry_snapshot
+
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    win_clean = str(window or "15m").strip().lower()
+    if win_clean not in ("15m", "1h", "6h", "24h"):
+        win_clean = "15m"
+
+    async def _load():
+        return await asyncio.to_thread(get_registration_telemetry_snapshot, target_tenant, win_clean)
+
+    return await _cached_hot_poll_response(
+        f"pbx_reg_telemetry:{target_tenant}:{win_clean}",
+        1.5,
+        _load,
+        request=request,
+    )
 
 
 def _parse_x509_pem_cert(cert_path: str, source_key: str = "system", source_label: str = "Sistem Sertifikası") -> Optional[dict]:
@@ -16611,6 +16641,19 @@ async def webrtc_register_notify(request: Request, payload: dict, db: AsyncSessi
                 set_live_extension_call_state(ext, None)
 
         try:
+            from backend.services.registration_telemetry import record_registration_transition
+            record_registration_transition(
+                ext,
+                is_online=True,
+                ip_address=client_ip,
+                user_agent=ua_header,
+                device_type_hint=client_type_val,
+                reason="WebPhone Kayıt",
+            )
+        except Exception:
+            pass
+
+        try:
             from backend.services.agent_presence import handle_agent_reconnect_auto_pause
             asyncio.create_task(handle_agent_reconnect_auto_pause(ext))
         except Exception:
@@ -16742,6 +16785,16 @@ async def webrtc_unregister_notify(payload: dict, db: AsyncSession = Depends(get
 
         _clear_internal_chat_heartbeat({ext, str(user_id_val or ""), str(matched_user_id or "")})
         update_agent_state(is_logged_in=False, status="offline", current_break=None, user_id=matched_user_id, extension=ext)
+        try:
+            from backend.services.registration_telemetry import record_registration_transition
+            record_registration_transition(
+                ext,
+                is_online=False,
+                reason="WebPhone Çıkış",
+                still_online_other_device=other_clients_still_online,
+            )
+        except Exception:
+            pass
 
         try:
             now_utc = datetime.datetime.utcnow()

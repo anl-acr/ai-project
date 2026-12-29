@@ -1274,6 +1274,17 @@ def register_event_handlers(manager: Manager):
                 if not mapped_ext:
                     asyncio.create_task(_handle_trunk_health_transition(aor_str, True, f"ContactStatus={status}", extracted_ip))
                 try:
+                    from backend.services.registration_telemetry import record_registration_transition
+                    record_registration_transition(
+                        mapped_ext or aor_str,
+                        is_online=True,
+                        ip_address=extracted_ip,
+                        user_agent=ua_val,
+                        reason=f"SIP {status}",
+                    )
+                except Exception:
+                    pass
+                try:
                     from backend.services.agent_presence import handle_agent_reconnect_auto_pause
                     asyncio.create_task(handle_agent_reconnect_auto_pause(mapped_ext or aor_str))
                 except Exception as e_rec:
@@ -1307,6 +1318,18 @@ def register_event_handlers(manager: Manager):
                                 break
                     except Exception:
                         pass
+                try:
+                    from backend.services.registration_telemetry import record_registration_transition
+                    record_registration_transition(
+                        mapped_ext or aor_str,
+                        is_online=False,
+                        ip_address=extracted_ip,
+                        user_agent=ua_val,
+                        reason=f"SIP {status}",
+                        still_online_other_device=still_online,
+                    )
+                except Exception:
+                    pass
                 if not still_online:
                     try:
                         from backend.services.agent_presence import schedule_agent_disconnect_auto_pause
@@ -1331,10 +1354,32 @@ def register_event_handlers(manager: Manager):
             if p_status in ("Registered", "Reachable"):
                 for ck in csip_keys:
                     registered_endpoints.add(ck, extracted_ip, user_agent="Cisco/chan_sip")
+                try:
+                    from backend.services.registration_telemetry import record_registration_transition
+                    record_registration_transition(
+                        mapped_ext or peer_name,
+                        is_online=True,
+                        ip_address=extracted_ip,
+                        user_agent="Cisco/chan_sip",
+                        reason=f"SIP {p_status}",
+                    )
+                except Exception:
+                    pass
                 print(f"[AMI] chan_sip Peer Kaydedildi: {peer_name} -> keys={csip_keys} (Dahili: {mapped_ext or peer_name}, IP: {extracted_ip})")
             elif p_status in ("Unregistered", "Unreachable", "Lagged"):
                 for ck in csip_keys:
                     registered_endpoints.discard(ck)
+                try:
+                    from backend.services.registration_telemetry import record_registration_transition
+                    record_registration_transition(
+                        mapped_ext or peer_name,
+                        is_online=False,
+                        ip_address=extracted_ip,
+                        user_agent="Cisco/chan_sip",
+                        reason=f"SIP {p_status}",
+                    )
+                except Exception:
+                    pass
                 print(f"[AMI] chan_sip Peer Koptu: {peer_name} -> keys={csip_keys} ({p_status})")
 
     @manager.register_event('Registry')
