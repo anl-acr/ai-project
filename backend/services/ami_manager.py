@@ -1281,6 +1281,7 @@ def register_event_handlers(manager: Manager):
                         ip_address=extracted_ip,
                         user_agent=ua_val,
                         reason=f"SIP {status}",
+                        endpoint_key=aor_str,
                     )
                 except Exception:
                     pass
@@ -1294,30 +1295,40 @@ def register_event_handlers(manager: Manager):
                 print(f"[AMI] Endpoint Koptu: {aor_str} (Dahili: {mapped_ext or aor_str})")
                 if not mapped_ext:
                     asyncio.create_task(_handle_trunk_health_transition(aor_str, False, f"ContactStatus={status}", extracted_ip))
-                # Only trigger disconnect auto-pause if NEITHER WebRTC NOR SIP hardware username remains registered
-                still_online = False
-                if mapped_ext and mapped_ext in registered_endpoints:
-                    still_online = True
-                if not still_online and mapped_ext:
+                # Check if ANY OTHER real SIP/WebRTC endpoint for this subscriber remains registered
+                # (do NOT let the synthetic `mapped_ext` alias added by /api/webrtc/register_notify mask a real WebPhone drop!)
+                other_real_sip_online = False
+                if mapped_ext:
                     try:
                         from backend.main import settings_db
                         from backend.services.autoprovision_service import resolve_user_sip_username, resolve_user_webphone_sip_username
                         def_web_sip = resolve_user_webphone_sip_username(mapped_ext, "")
-                        if def_web_sip and def_web_sip in registered_endpoints:
-                            still_online = True
+                        if def_web_sip and def_web_sip != aor_str and def_web_sip in registered_endpoints:
+                            other_real_sip_online = True
                         for u in settings_db.get("users", []) or []:
                             if isinstance(u, dict) and str(u.get("extension") or "").strip() == mapped_ext:
                                 u_sip = resolve_user_sip_username(mapped_ext, u.get("sip_username") or "")
-                                if u_sip and u_sip in registered_endpoints:
-                                    still_online = True
-                                for sd in (u.get("sip_devices") or []):
+                                if u_sip and u_sip != aor_str and u_sip in registered_endpoints:
+                                    other_real_sip_online = True
+                                raw_sdevs = u.get("sip_devices") or []
+                                if isinstance(raw_sdevs, str) and raw_sdevs.strip().startswith("["):
+                                    try:
+                                        import json
+                                        raw_sdevs = json.loads(raw_sdevs)
+                                    except Exception:
+                                        raw_sdevs = []
+                                for sd in (raw_sdevs if isinstance(raw_sdevs, list) else []):
                                     if isinstance(sd, dict) and sd.get("is_active") is not False:
                                         sd_su = str(sd.get("sip_username") or "").strip()
-                                        if sd_su and sd_su in registered_endpoints:
-                                            still_online = True
+                                        if sd_su and sd_su != aor_str and sd_su in registered_endpoints:
+                                            other_real_sip_online = True
                                 break
                     except Exception:
                         pass
+                # If no other real SIP device is registered for this extension, clear the synthetic mapped_ext alias too
+                if mapped_ext and not other_real_sip_online and aor_str != mapped_ext:
+                    registered_endpoints.discard(mapped_ext)
+                still_online = other_real_sip_online
                 try:
                     from backend.services.registration_telemetry import record_registration_transition
                     record_registration_transition(
@@ -1327,6 +1338,7 @@ def register_event_handlers(manager: Manager):
                         user_agent=ua_val,
                         reason=f"SIP {status}",
                         still_online_other_device=still_online,
+                        endpoint_key=aor_str,
                     )
                 except Exception:
                     pass
@@ -1362,6 +1374,7 @@ def register_event_handlers(manager: Manager):
                         ip_address=extracted_ip,
                         user_agent="Cisco/chan_sip",
                         reason=f"SIP {p_status}",
+                        endpoint_key=peer_name,
                     )
                 except Exception:
                     pass
@@ -1377,6 +1390,7 @@ def register_event_handlers(manager: Manager):
                         ip_address=extracted_ip,
                         user_agent="Cisco/chan_sip",
                         reason=f"SIP {p_status}",
+                        endpoint_key=peer_name,
                     )
                 except Exception:
                     pass

@@ -16649,6 +16649,7 @@ async def webrtc_register_notify(request: Request, payload: dict, db: AsyncSessi
                 user_agent=ua_header,
                 device_type_hint=client_type_val,
                 reason="WebPhone Kayıt",
+                endpoint_key=web_su_resolved or ext,
             )
         except Exception:
             pass
@@ -16792,6 +16793,7 @@ async def webrtc_unregister_notify(payload: dict, db: AsyncSession = Depends(get
                 is_online=False,
                 reason="WebPhone Çıkış",
                 still_online_other_device=other_clients_still_online,
+                endpoint_key=sip_su_payload or resolve_user_webphone_sip_username(ext, "") or ext,
             )
         except Exception:
             pass

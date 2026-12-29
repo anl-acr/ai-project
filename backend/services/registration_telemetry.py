@@ -124,6 +124,20 @@ def _is_subscriber_user(u: dict) -> bool:
     return bool(uext)
 
 
+def _parse_sip_devices(raw_devs: Any) -> List[dict]:
+    if isinstance(raw_devs, list):
+        return [d for d in raw_devs if isinstance(d, dict)]
+    if isinstance(raw_devs, str) and raw_devs.strip().startswith("["):
+        try:
+            import json
+            parsed = json.loads(raw_devs)
+            if isinstance(parsed, list):
+                return [d for d in parsed if isinstance(d, dict)]
+        except Exception:
+            pass
+    return []
+
+
 def _lookup_user_meta_for_aor(aor_or_ext: str, settings_obj: dict) -> Optional[Dict[str, Any]]:
     """Resolves a SIP AOR / extension to its subscriber metadata (tenant_id, ext, name, location)."""
     target = str(aor_or_ext or "").strip()
@@ -153,12 +167,11 @@ def _lookup_user_meta_for_aor(aor_or_ext: str, settings_obj: dict) -> Optional[D
             if target == resolve_sip(ext, u.get("sip_username") or "") or target == resolve_web(ext, ""):
                 matched = True
         if not matched:
-            for sd in (u.get("sip_devices") or []):
-                if isinstance(sd, dict):
-                    su = str(sd.get("sip_username") or "").strip()
-                    if su and su == target:
-                        matched = True
-                        break
+            for sd in _parse_sip_devices(u.get("sip_devices")):
+                su = str(sd.get("sip_username") or "").strip()
+                if su and su == target:
+                    matched = True
+                    break
         if matched:
             lid = str(u.get("location_id") or "").strip()
             loc_name = loc_map.get(lid) or str(u.get("department") or "").strip()
@@ -172,10 +185,10 @@ def _lookup_user_meta_for_aor(aor_or_ext: str, settings_obj: dict) -> Optional[D
     return None
 
 
-def _is_user_currently_online(u: dict, reg_ep: Any) -> Tuple[bool, str, str]:
-    """Returns (is_online, best_ip, best_ua) for a subscriber user using live registered_endpoints."""
+def _get_user_primary_endpoint_key(u: dict, reg_ep: Any) -> Tuple[str, bool, str, str]:
+    """Returns (endpoint_key, is_online, best_ip, best_ua) for a subscriber user using live registered_endpoints."""
     ext = str(u.get("extension") or "").strip()
-    candidates = [ext]
+    real_sip_keys: List[str] = []
     try:
         from backend.services.autoprovision_service import (
             resolve_user_sip_username,
@@ -183,24 +196,22 @@ def _is_user_currently_online(u: dict, reg_ep: Any) -> Tuple[bool, str, str]:
         )
         w_su = resolve_user_webphone_sip_username(ext, "")
         h_su = resolve_user_sip_username(ext, u.get("sip_username") or "")
-        if w_su:
-            candidates.append(w_su)
-        if h_su:
-            candidates.append(h_su)
+        for k in (w_su, h_su):
+            if k and k not in real_sip_keys:
+                real_sip_keys.append(k)
     except Exception:
         pass
 
-    devs = u.get("sip_devices") or []
-    if isinstance(devs, list):
-        for sd in devs:
-            if isinstance(sd, dict) and sd.get("is_active") is not False:
-                su = str(sd.get("sip_username") or "").strip()
-                if su:
-                    candidates.append(su)
-                if sd.get("device_type") == "virtual_subscriber" and sd.get("trunk"):
-                    return True, "", "Sanal Abone"
+    for sd in _parse_sip_devices(u.get("sip_devices")):
+        if sd.get("is_active") is False:
+            continue
+        su = str(sd.get("sip_username") or "").strip()
+        if su and su not in real_sip_keys:
+            real_sip_keys.append(su)
+        if sd.get("device_type") == "virtual_subscriber" and sd.get("trunk"):
+            return (su or ext), True, "", "Sanal Abone"
 
-    for ck in candidates:
+    for ck in real_sip_keys + [ext]:
         if ck and ck in reg_ep:
             ip = ""
             ua = ""
@@ -210,8 +221,13 @@ def _is_user_currently_online(u: dict, reg_ep: Any) -> Tuple[bool, str, str]:
                 ua = str(meta.get("user_agent") or meta.get("browser") or "").strip()
             except Exception:
                 pass
-            return True, ip, ua
-    return False, "", ""
+            return ck, True, ip, ua
+    return (real_sip_keys[0] if real_sip_keys else ext), False, "", ""
+
+
+def _is_user_currently_online(u: dict, reg_ep: Any) -> Tuple[bool, str, str]:
+    _, is_on, ip, ua = _get_user_primary_endpoint_key(u, reg_ep)
+    return is_on, ip, ua
 
 
 def _ensure_slot(store: Dict[str, Any], slot_ts: int, online: int, offline: int, total: int) -> Dict[str, Any]:
@@ -255,14 +271,31 @@ def _append_transition_locked(
     reason: str,
     now_ts: float,
     counts: Optional[Tuple[int, int, int]] = None,
+    endpoint_key: str = "",
 ) -> bool:
     """
-    Records a real online<->offline transition for `extension` into the tenant ring buffer.
+    Records a real online<->offline transition for `extension` (and optional `endpoint_key`)
+    into the tenant ring buffer.
     Returns True if a state change was actually recorded (anti-flap / deduplicated).
     """
+    ep_states = store.setdefault("last_ep_state", {})
+    ep_k = str(endpoint_key or extension).strip() or extension
+    prev_ep = ep_states.get(ep_k)
     prev = store["last_ext_state"].get(extension)
-    if prev is not None and bool(prev.get("online")) == bool(is_online):
-        # Update IP/location metadata without creating a duplicate transition spike
+
+    # Deduplicate same-state re-register heartbeats on the same endpoint
+    if prev_ep is not None and bool(prev_ep.get("online")) == bool(is_online):
+        if ip_address:
+            prev_ep["ip"] = ip_address
+            if prev:
+                prev["ip"] = ip_address
+                prev["subnet"] = _compute_subnet(ip_address)
+        if location_name and prev:
+            prev["location"] = location_name
+        return False
+    # If endpoint was never tracked individually, fall back to subscriber-level dedup
+    if prev_ep is None and prev is not None and bool(prev.get("online")) == bool(is_online):
+        ep_states[ep_k] = {"ext": extension, "online": bool(is_online), "ip": ip_address, "ts": now_ts}
         if ip_address:
             prev["ip"] = ip_address
             prev["subnet"] = _compute_subnet(ip_address)
@@ -270,13 +303,18 @@ def _append_transition_locked(
             prev["location"] = location_name
         return False
 
-    eff_ip = ip_address or (prev.get("ip") if prev else "") or ""
+    eff_ip = ip_address or (prev_ep.get("ip") if prev_ep else "") or (prev.get("ip") if prev else "") or ""
     eff_subnet = _compute_subnet(eff_ip) or (prev.get("subnet") if prev else "") or ""
     eff_loc = location_name or (prev.get("location") if prev else "") or ""
     eff_dev = device_type or (prev.get("device_type") if prev else "") or "SIP / WebPhone"
 
+    ep_states[ep_k] = {"ext": extension, "online": bool(is_online), "ip": eff_ip, "ts": now_ts}
+    # A subscriber is online if ANY of their tracked endpoints is currently online
+    ext_now_online = is_online or any(
+        bool(v.get("online")) for k, v in ep_states.items() if v.get("ext") == extension
+    )
     store["last_ext_state"][extension] = {
-        "online": bool(is_online),
+        "online": bool(ext_now_online),
         "ip": eff_ip,
         "subnet": eff_subnet,
         "location": eff_loc,
@@ -286,7 +324,7 @@ def _append_transition_locked(
     }
 
     # Skip emitting fake startup "connected" burst when discovering initial state on first boot
-    if prev is None and is_online and len(store["slots"]) == 0:
+    if prev is None and prev_ep is None and is_online and len(store["slots"]) == 0:
         return False
 
     ev_type = "connected" if is_online else "dropped"
@@ -296,6 +334,7 @@ def _append_transition_locked(
         "date_tr": _fmt_tr_datetime(now_ts),
         "event": ev_type,
         "extension": extension,
+        "endpoint": ep_k,
         "full_name": full_name,
         "device_type": eff_dev,
         "ip_address": eff_ip,
@@ -343,18 +382,21 @@ def record_registration_transition(
     still_online_other_device: bool = False,
     tenant_id_hint: Optional[str] = None,
     device_type_hint: str = "",
+    endpoint_key: str = "",
 ) -> bool:
     """
     Public non-blocking hook called by AMI ContactStatus/PeerStatus and WebRTC register/unregister.
-    Ignores trunk endpoints (non-subscriber AORs) and suppresses false drops when another
-    device for the same subscriber remains online.
+    Tracks per-endpoint transitions (deduplicated against re-register heartbeats) so browser refreshes,
+    IP phone drops, and branch network outages are captured immediately and accurately.
     """
-    if not is_online and still_online_other_device:
+    if not is_online and still_online_other_device and not endpoint_key:
         return False
 
     try:
         from backend.main import settings_db
         meta = _lookup_user_meta_for_aor(aor_or_ext, settings_db)
+        if not meta and endpoint_key:
+            meta = _lookup_user_meta_for_aor(endpoint_key, settings_db)
         if not meta:
             return False  # Trunk or unknown non-subscriber endpoint
 
@@ -363,6 +405,7 @@ def record_registration_transition(
         full_name = meta["full_name"]
         loc_name = meta["location_name"]
         dev_label = _detect_device_label(user_agent, device_type_hint, meta.get("user"))
+        ep_k = str(endpoint_key or aor_or_ext or ext).strip()
         now_ts = time.time()
 
         with _LOCK:
@@ -378,6 +421,7 @@ def record_registration_transition(
                 device_type=dev_label,
                 reason=reason,
                 now_ts=now_ts,
+                endpoint_key=ep_k,
             )
     except Exception:
         return False
@@ -448,7 +492,7 @@ def sample_all_tenants_once(now_ts: Optional[float] = None) -> None:
             # Evaluate each subscriber's live status
             eval_list = []
             for u in t_users:
-                is_on, ip_val, ua_val = _is_user_currently_online(u, registered_endpoints)
+                ep_key, is_on, ip_val, ua_val = _get_user_primary_endpoint_key(u, registered_endpoints)
                 if is_on:
                     online_cnt += 1
                 ext = str(u.get("extension") or "").strip()
@@ -456,13 +500,14 @@ def sample_all_tenants_once(now_ts: Optional[float] = None) -> None:
                 lid = str(u.get("location_id") or "").strip()
                 loc_name = loc_map.get(lid) or str(u.get("department") or "").strip()
                 dev_lbl = _detect_device_label(ua_val, "", u)
-                eval_list.append((ext, fname, is_on, ip_val, loc_name, dev_lbl))
+                eval_list.append((ext, ep_key, fname, is_on, ip_val, loc_name, dev_lbl))
 
             offline_cnt = max(0, total_cnt - online_cnt)
             is_first_boot = len(store["slots"]) == 0
             _ensure_slot(store, slot_ts, online_cnt, offline_cnt, total_cnt)
 
-            for ext, fname, is_on, ip_val, loc_name, dev_lbl in eval_list:
+            ep_states = store.setdefault("last_ep_state", {})
+            for ext, ep_key, fname, is_on, ip_val, loc_name, dev_lbl in eval_list:
                 prev = store["last_ext_state"].get(ext)
                 if prev is None:
                     # Seed initial baseline silently on first boot
@@ -475,6 +520,8 @@ def sample_all_tenants_once(now_ts: Optional[float] = None) -> None:
                         "device_type": dev_lbl,
                         "ts": ts,
                     }
+                    if ep_key:
+                        ep_states[ep_key] = {"ext": ext, "online": is_on, "ip": ip_val, "ts": ts}
                 elif bool(prev.get("online")) != bool(is_on) and not is_first_boot:
                     _append_transition_locked(
                         store=store,
@@ -488,9 +535,17 @@ def sample_all_tenants_once(now_ts: Optional[float] = None) -> None:
                         reason="Sync Online" if is_on else "Timeout / Offline",
                         now_ts=ts,
                         counts=(online_cnt, offline_cnt, total_cnt),
+                        endpoint_key=ep_key or ext,
                     )
+                    if not is_on:
+                        for k_ep, v_ep in list(ep_states.items()):
+                            if v_ep.get("ext") == ext:
+                                v_ep["online"] = False
+                        store["last_ext_state"][ext]["online"] = False
                 else:
-                    # Keep metadata fresh
+                    # Keep metadata & primary endpoint state fresh
+                    if ep_key and ep_key not in ep_states:
+                        ep_states[ep_key] = {"ext": ext, "online": is_on, "ip": ip_val, "ts": ts}
                     if ip_val:
                         prev["ip"] = ip_val
                         prev["subnet"] = _compute_subnet(ip_val)
