@@ -29,8 +29,30 @@ export default function AgentVoicemailTab({
 
   const myExt = String(currentUser?.extension || "").trim();
   const userRoleLow = String(currentUser?.role || "").trim().toLowerCase();
-  const isAdminOrSup = ["admin", "superadmin", "supervisor", "yonetici", "yönetici"].includes(userRoleLow);
-  const [scopeMode, setScopeMode] = useState("mine"); // "mine" | "all" (only for admin/supervisor)
+  const isAdminOrSup =
+    ["admin", "superadmin", "supervisor", "manager", "root", "yonetici", "yönetici"].includes(userRoleLow) ||
+    String(currentUser?.username || "").trim().toLowerCase() === "admin" ||
+    Boolean(currentUser?.is_admin);
+  const [scopeMode, setScopeMode] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("nornia_vm_scope_mode");
+      if (saved === "mine" || saved === "all") return saved;
+    }
+    return isAdminOrSup ? "all" : "mine";
+  });
+  const handleChangeScope = (nextScope) => {
+    setScopeMode(nextScope);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("nornia_vm_scope_mode", nextScope);
+      } catch (_) {}
+    }
+  };
+  useEffect(() => {
+    if (isAdminOrSup && typeof window !== "undefined" && !localStorage.getItem("nornia_vm_scope_mode")) {
+      setScopeMode("all");
+    }
+  }, [isAdminOrSup]);
   const maskPhoneNumbers = Boolean(callPanelPerms?.maskPhoneNumbers);
   const canListenRecords = callPanelPerms?.canListenRecords !== false;
   const [actionError, setActionError] = useState("");
@@ -309,7 +331,7 @@ export default function AgentVoicemailTab({
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${lightBg} ${text} border ${borderLight}`}
                 >
-                  Dahili {myExt}
+                  {isAdminOrSup && scopeMode === "all" ? "Tüm Dahililer" : `Dahili ${myExt}`}
                 </span>
                 {unreadCount > 0 && (
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-500 text-white">
@@ -329,18 +351,7 @@ export default function AgentVoicemailTab({
               <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700">
                 <button
                   type="button"
-                  onClick={() => setScopeMode("mine")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    scopeMode === "mine"
-                      ? `${bg} text-white shadow-sm`
-                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  Dahili {myExt}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setScopeMode("all")}
+                  onClick={() => handleChangeScope("all")}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     scopeMode === "all"
                       ? `${bg} text-white shadow-sm`
@@ -348,6 +359,17 @@ export default function AgentVoicemailTab({
                   }`}
                 >
                   Tüm Dahililer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeScope("mine")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    scopeMode === "mine"
+                      ? `${bg} text-white shadow-sm`
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  Dahili {myExt}
                 </button>
               </div>
             )}
