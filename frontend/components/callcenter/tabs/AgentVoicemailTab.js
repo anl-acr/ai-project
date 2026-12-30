@@ -12,7 +12,12 @@ import {
   Clock,
   Calendar,
   AlertTriangle,
-  Headphones
+  Headphones,
+  Play,
+  FileText,
+  X,
+  Copy,
+  Check
 } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
 import { findContactByPhone, maskPhoneLast4 } from "../../../utils/contactUtils";
@@ -28,31 +33,6 @@ export default function AgentVoicemailTab({
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
 
   const myExt = String(currentUser?.extension || "").trim();
-  const userRoleLow = String(currentUser?.role || "").trim().toLowerCase();
-  const isAdminOrSup =
-    ["admin", "superadmin", "supervisor", "manager", "root", "yonetici", "yönetici"].includes(userRoleLow) ||
-    String(currentUser?.username || "").trim().toLowerCase() === "admin" ||
-    Boolean(currentUser?.is_admin);
-  const [scopeMode, setScopeMode] = useState(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("nornia_vm_scope_mode");
-      if (saved === "mine" || saved === "all") return saved;
-    }
-    return isAdminOrSup ? "all" : "mine";
-  });
-  const handleChangeScope = (nextScope) => {
-    setScopeMode(nextScope);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("nornia_vm_scope_mode", nextScope);
-      } catch (_) {}
-    }
-  };
-  useEffect(() => {
-    if (isAdminOrSup && typeof window !== "undefined" && !localStorage.getItem("nornia_vm_scope_mode")) {
-      setScopeMode("all");
-    }
-  }, [isAdminOrSup]);
   const maskPhoneNumbers = Boolean(callPanelPerms?.maskPhoneNumbers);
   const canListenRecords = callPanelPerms?.canListenRecords !== false;
   const [actionError, setActionError] = useState("");
@@ -80,6 +60,27 @@ export default function AgentVoicemailTab({
   const [searchQuery, setSearchQuery] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [activePopup, setActivePopup] = useState(null); // { vm, type: "audio" | "text" }
+  const [copiedTranscript, setCopiedTranscript] = useState(false);
+
+  useEffect(() => {
+    if (!activePopup) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setActivePopup(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activePopup]);
+
+  const handleCopyTranscript = async (textVal) => {
+    const clean = String(textVal || "").trim();
+    if (!clean) return;
+    try {
+      await navigator.clipboard.writeText(clean);
+      setCopiedTranscript(true);
+      setTimeout(() => setCopiedTranscript(false), 1600);
+    } catch (_) {}
+  };
 
   const getApiBase = () => {
     const protocol = typeof window !== "undefined" ? window.location.protocol : "http:";
@@ -107,9 +108,8 @@ export default function AgentVoicemailTab({
       if (silent && typeof document !== "undefined" && document.visibilityState === "hidden") return;
       if (!silent) setLoading(true);
       try {
-        const queryExt = isAdminOrSup && scopeMode === "all" ? "ALL" : myExt;
         const res = await fetch(
-          `${getApiBase()}/api/agent/voicemail?extension=${encodeURIComponent(queryExt)}&t=${Date.now()}`
+          `${getApiBase()}/api/agent/voicemail?extension=${encodeURIComponent(myExt)}&t=${Date.now()}`
         );
         if (res.ok) {
           const data = await res.json();
@@ -128,7 +128,7 @@ export default function AgentVoicemailTab({
         setRefreshing(false);
       }
     },
-    [backendHost, myExt, isAdminOrSup, scopeMode, syncUnreadBadge]
+    [backendHost, myExt, syncUnreadBadge]
   );
 
   useEffect(() => {
@@ -331,7 +331,7 @@ export default function AgentVoicemailTab({
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${lightBg} ${text} border ${borderLight}`}
                 >
-                  {isAdminOrSup && scopeMode === "all" ? "Tüm Dahililer" : `Dahili ${myExt}`}
+                  Dahili {myExt}
                 </span>
                 {unreadCount > 0 && (
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-500 text-white">
@@ -347,32 +347,6 @@ export default function AgentVoicemailTab({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {isAdminOrSup && (
-              <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700">
-                <button
-                  type="button"
-                  onClick={() => handleChangeScope("all")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    scopeMode === "all"
-                      ? `${bg} text-white shadow-sm`
-                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  Tüm Dahililer
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChangeScope("mine")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    scopeMode === "mine"
-                      ? `${bg} text-white shadow-sm`
-                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  Dahili {myExt}
-                </button>
-              </div>
-            )}
             <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700">
               <button
                 type="button"
@@ -468,9 +442,9 @@ export default function AgentVoicemailTab({
                       : "border-slate-200/80 dark:border-slate-800"
                   }`}
                 >
-                  <div className="flex flex-col md:flex-row md:items-center gap-3">
-                    {/* Caller Info (Fixed-width on desktop so middle studio bar maximizes space) */}
-                    <div className="flex items-center gap-3 md:w-[235px] shrink-0 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    {/* Left: Full Caller Name + Full Phone Number + Metadata (Never Truncated) */}
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div
                         className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                           !vm.is_read
@@ -481,30 +455,27 @@ export default function AgentVoicemailTab({
                         <Headphones size={17} />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span
-                            className="text-sm font-extrabold text-slate-900 dark:text-white truncate"
-                            title={resolvedCallerName ? `${resolvedCallerName} (${displayCaller})` : displayCaller}
-                          >
-                            {resolvedCallerName ? `${resolvedCallerName} (${displayCaller})` : displayCaller}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                            {resolvedCallerName || displayCaller}
                           </span>
+                          {resolvedCallerName && (
+                            <span className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
+                              {displayCaller}
+                            </span>
+                          )}
                           {!vm.is_read ? (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white leading-none shrink-0">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white leading-none shrink-0">
                               YENİ
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 leading-none shrink-0">
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 leading-none shrink-0">
                               <CheckCircle2 size={10} />
                               Dinlendi
                             </span>
                           )}
                         </div>
                         <div className="flex items-center gap-2 mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 flex-wrap">
-                          {vm.extension && (scopeMode === "all" || String(vm.extension) !== myExt) && (
-                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${lightBg} ${text} border ${borderLight}`}>
-                              Dahili {vm.extension}{vm.target_name ? ` · ${vm.target_name}` : ""}
-                            </span>
-                          )}
                           <span className="inline-flex items-center gap-1 whitespace-nowrap">
                             <Calendar size={11} />
                             {formatTimestamp(vm.created_at)}
@@ -518,42 +489,53 @@ export default function AgentVoicemailTab({
                       </div>
                     </div>
 
-                    {/* Expanded Inline Studio Waveform Player */}
-                    <div className="flex-1 min-w-0">
-                      {canListenRecords ? (
-                        <WaveformAudioPlayer
-                          variant="studio"
-                          barCount={72}
-                          showDownload={false}
-                          src={audioSrc}
-                          initialDuration={resolvedDuration}
-                          onDurationLoaded={(sec) => {
-                            setLoadedDurations((prev) =>
-                              prev[vm.id] === sec ? prev : { ...prev, [vm.id]: sec }
-                            );
-                          }}
-                          title={`${displayCaller} sesli mesajı`}
-                          onPlay={() => {
+                    {/* Right: Uniform Icon-Only Action Group (Dinle + Metin + Geri Ara + Okundu + İndir + Sil) */}
+                    <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap justify-end">
+                      {canListenRecords && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActivePopup({ vm, type: "audio" });
                             if (!vm.is_read) handleToggleRead(vm, true);
                           }}
-                          className="w-full"
-                        />
-                      ) : (
-                        <span className="text-[11px] font-semibold text-slate-400 italic">
-                          Ses kaydı dinleme yetkisi kapalı
-                        </span>
+                          title="Sesli Mesajı Dinle"
+                          aria-label="Sesli Mesajı Dinle"
+                          className={`h-9 w-9 rounded-xl ${bg} ${hover} text-white flex items-center justify-center shadow-sm transition-all shrink-0 cursor-pointer`}
+                        >
+                          <Play size={14} className="fill-current ml-0.5" />
+                        </button>
                       )}
-                    </div>
 
-                    {/* Compact Icon-Only Action Group (Geri Ara icon-only -> max width for waveform) */}
-                    <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCopiedTranscript(false);
+                          setActivePopup({ vm, type: "text" });
+                        }}
+                        title={
+                          vm.transcript && String(vm.transcript).trim()
+                            ? "AI Deşifre Metnini Görüntüle"
+                            : "Metin Deşifresi Bulunmuyor"
+                        }
+                        aria-label="AI Deşifre Metnini Görüntüle"
+                        className={`h-9 w-9 rounded-xl border flex items-center justify-center transition-all shrink-0 cursor-pointer ${
+                          vm.transcript && String(vm.transcript).trim()
+                            ? `${lightBg} ${text} ${borderLight} hover:opacity-90`
+                            : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500 opacity-60 hover:opacity-90"
+                        }`}
+                      >
+                        <FileText size={15} />
+                      </button>
+
+                      <span className="w-px h-5 bg-slate-200 dark:bg-slate-700/80 mx-0.5" />
+
                       {isDialableCaller(rawCaller) && (
                         <button
                           type="button"
                           onClick={() => handleCallback(rawCaller)}
                           title="Geri Ara"
                           aria-label="Geri Ara"
-                          className={`h-9 w-9 rounded-xl ${bg} ${hover} text-white flex items-center justify-center shadow-sm transition-all shrink-0 cursor-pointer`}
+                          className={`h-9 w-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 ${text} hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0 cursor-pointer`}
                         >
                           <PhoneCall size={15} />
                         </button>
@@ -592,14 +574,6 @@ export default function AgentVoicemailTab({
                       </button>
                     </div>
                   </div>
-                  {vm.transcript && String(vm.transcript).trim() && (
-                    <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0">
-                        AI Deşifre
-                      </span>
-                      <p className="leading-relaxed">{vm.transcript}</p>
-                    </div>
-                  )}
                 </div>
               );
             })}
@@ -617,6 +591,150 @@ export default function AgentVoicemailTab({
           </div>
         )}
       </div>
+
+      {/* Audio / Transcript Popup Modal */}
+      {activePopup && (() => {
+        const pVm = messages.find((m) => String(m.id) === String(activePopup.vm?.id)) || activePopup.vm;
+        if (!pVm) return null;
+        const isAudio = activePopup.type === "audio";
+        const pRawCaller = pVm.caller_number || "Anonim";
+        const pDispCaller = maskPhoneLast4(pRawCaller, maskPhoneNumbers);
+        const pMatched = findContactByPhone(pRawCaller, contacts, directory);
+        const pName = pVm.caller_name || pMatched?.displayName || "";
+        const pDur = loadedDurations[pVm.id] || Number(pVm.duration || pVm.duration_seconds || 0) || 0;
+        const pAudioSrc = buildAuthedAudioUrl(`${getApiBase()}/api/voicemail/${pVm.id}/audio`);
+        const pTranscript = String(pVm.transcript || "").trim();
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200"
+            onClick={() => setActivePopup(null)}
+          >
+            <div
+              className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-5 space-y-4 animate-in zoom-in-95 duration-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-10 h-10 rounded-xl ${lightBg} ${text} border ${borderLight} flex items-center justify-center shrink-0`}>
+                    {isAudio ? <Play size={16} className="fill-current ml-0.5" /> : <FileText size={17} />}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                      {isAudio ? "Sesli Mesaj Dinle" : "Sesli Mesaj Metni (AI Deşifre)"}
+                      {pName ? ` · ${pName}` : ""}
+                    </h3>
+                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                      {pDispCaller} · {formatTimestamp(pVm.created_at)} · {formatDuration(pDur)}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActivePopup(null)}
+                  title="Kapat"
+                  className="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center cursor-pointer shrink-0 transition"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              {isAudio ? (
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
+                  {canListenRecords ? (
+                    <WaveformAudioPlayer
+                      variant="studio"
+                      barCount={56}
+                      showDownload={false}
+                      src={pAudioSrc}
+                      initialDuration={pDur}
+                      onDurationLoaded={(sec) => {
+                        setLoadedDurations((prev) =>
+                          prev[pVm.id] === sec ? prev : { ...prev, [pVm.id]: sec }
+                        );
+                      }}
+                      title={`${pDispCaller} sesli mesajı`}
+                      onPlay={() => {
+                        if (!pVm.is_read) handleToggleRead(pVm, true);
+                      }}
+                      className="w-full"
+                    />
+                  ) : (
+                    <p className="text-xs text-slate-500 text-center py-4">
+                      Ses kaydı dinleme yetkisi kapalı.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-2.5 max-h-64 overflow-y-auto">
+                  {pTranscript ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-[11px] font-extrabold uppercase tracking-wider ${text}`}>
+                          AI Deşifre Metni
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyTranscript(pTranscript)}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center gap-1 cursor-pointer transition"
+                        >
+                          {copiedTranscript ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                          <span>{copiedTranscript ? "Kopyalandı" : "Kopyala"}</span>
+                        </button>
+                      </div>
+                      <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
+                        {pTranscript}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-4">
+                      Bu sesli mesaj için henüz AI metin deşifresi oluşturulmadı.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Modal Footer */}
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                {isAudio ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCopiedTranscript(false);
+                      setActivePopup({ vm: pVm, type: "text" });
+                    }}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    <FileText size={13} />
+                    <span>Metni Gör (AI Deşifre)</span>
+                  </button>
+                ) : canListenRecords ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActivePopup({ vm: pVm, type: "audio" });
+                      if (!pVm.is_read) handleToggleRead(pVm, true);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold ${bg} ${hover} text-white inline-flex items-center gap-1.5 cursor-pointer transition`}
+                  >
+                    <Play size={13} className="fill-current" />
+                    <span>Ses Kaydını Dinle</span>
+                  </button>
+                ) : <span />}
+                <button
+                  type="button"
+                  onClick={() => setActivePopup(null)}
+                  className="px-4 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer transition"
+                >
+                  Kapat
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Custom Delete Confirmation Modal */}
       {deleteTarget && (

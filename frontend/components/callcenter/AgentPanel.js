@@ -916,15 +916,9 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
             ? fetch(`${protocol}//${host}/api/agent/chat?extension=${encodeURIComponent(myExt)}&user_id=${encodeURIComponent(myUid)}&deliver=1&t=${Date.now()}`)
             : Promise.resolve(null),
           canPollOmni ? fetch(`${protocol}//${host}/api/omnichannel/chats?t=${Date.now()}`) : Promise.resolve(null),
-          (() => {
-            const vmRoleLow = String(currentUser?.role || "").trim().toLowerCase();
-            const isVmAdmin = ["admin", "superadmin", "supervisor", "manager", "root", "yonetici", "yönetici"].includes(vmRoleLow);
-            const savedVmScope = typeof window !== "undefined" ? localStorage.getItem("nornia_vm_scope_mode") : null;
-            const vmQueryExt = isVmAdmin && savedVmScope !== "mine" ? "ALL" : myExt;
-            return vmQueryExt
-              ? fetch(`${protocol}//${host}/api/agent/voicemail?extension=${encodeURIComponent(vmQueryExt)}&only_unread=true&t=${Date.now()}`)
-              : Promise.resolve(null);
-          })()
+          myExt
+            ? fetch(`${protocol}//${host}/api/agent/voicemail?extension=${encodeURIComponent(myExt)}&only_unread=true&t=${Date.now()}`)
+            : Promise.resolve(null)
         ]);
         if (mounted && vmRes && vmRes.ok) {
           const vmData = await vmRes.json();
