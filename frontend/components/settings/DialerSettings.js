@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { 
   Play, 
   Pause, 
@@ -15,6 +15,8 @@ import {
   PhoneCall, 
   ListFilter,
   FileText,
+  FileSpreadsheet,
+  Download,
   AlertCircle,
   AlertTriangle,
   Plus,
@@ -60,6 +62,10 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   const [campaignError, setCampaignError] = useState("");
   const [uploadMessage, setUploadMessage] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState(false);
+  const [importFileLoading, setImportFileLoading] = useState(false);
+  const [importFileStatus, setImportFileStatus] = useState(null); // { type: "success"|"error", text: string }
+  const [isDragOverFile, setIsDragOverFile] = useState(false);
+  const excelFileInputRef = useRef(null);
 
   // Form Fields for Campaign Create/Edit
   const [editingId, setEditingId] = useState(null);
@@ -396,6 +402,207 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
     }
   };
 
+  // Smart phone & name extraction helpers for Excel / CSV / TXT import
+  const normalizeImportedPhone = (rawVal) => {
+    if (rawVal === null || rawVal === undefined) return "";
+    let s = String(rawVal).trim();
+    if (!s) return "";
+    // Handle Excel scientific notation or trailing ".0"
+    if (/^\d+(\.\d+)?[eE][+-]?\d+$/.test(s)) {
+      const n = Number(s);
+      if (!Number.isNaN(n)) s = Math.round(n).toString();
+    } else if (/^\d+\.0+$/.test(s)) {
+      s = s.split(".")[0];
+    }
+    const digits = s.replace(/\D/g, "");
+    if (digits.length < 7 || digits.length > 15) return "";
+    // Normalize 10-digit Turkish mobile/landline (e.g. 5321002030 -> 05321002030)
+    if (digits.length === 10 && /^[2-9]/.test(digits)) {
+      return `0${digits}`;
+    }
+    return digits;
+  };
+
+  const extractCellText = (cellVal) => {
+    if (cellVal === null || cellVal === undefined) return "";
+    if (typeof cellVal === "object") {
+      if (cellVal.text !== undefined) return String(cellVal.text).trim();
+      if (Array.isArray(cellVal.richText)) {
+        return cellVal.richText.map((r) => r?.text || "").join("").trim();
+      }
+      if (cellVal.result !== undefined) return String(cellVal.result).trim();
+      return String(cellVal).trim();
+    }
+    return String(cellVal).trim();
+  };
+
+  const isHeaderLikeRow = (cells) => {
+    const joined = cells.map((c) => String(c || "").toLocaleLowerCase("tr-TR")).join(" ");
+    const hasPhoneDigits = cells.some((c) => normalizeImportedPhone(c));
+    if (hasPhoneDigits) return false;
+    return /(telefon|numara|phone|gsm|mobil|cep|isim|ad|soyad|müşteri|musteri|name)/i.test(joined);
+  };
+
+  const parseRowsToUploadLines = (rows) => {
+    const seen = new Set();
+    // Preserve any existing numbers already typed in textarea
+    const existingLines = [];
+    String(uploadInput || "")
+      .split(/\r?\n/)
+      .forEach((ln) => {
+        const t = ln.trim();
+        if (!t) return;
+        const p = normalizeImportedPhone(t.split(/[,;\t]/)[0]);
+        if (p) seen.add(p);
+        existingLines.push(t);
+      });
+
+    const addedLines = [];
+    let skippedDup = 0;
+
+    rows.forEach((rawRow, rIdx) => {
+      const cells = (Array.isArray(rawRow) ? rawRow : [rawRow])
+        .map(extractCellText)
+        .filter((v) => v !== "");
+      if (cells.length === 0) return;
+      if (rIdx === 0 && isHeaderLikeRow(cells)) return;
+
+      // Auto-detect which column contains the phone number
+      let phoneIdx = -1;
+      let phoneVal = "";
+      for (let i = 0; i < cells.length; i++) {
+        const cand = normalizeImportedPhone(cells[i]);
+        if (cand) {
+          phoneIdx = i;
+          phoneVal = cand;
+          break;
+        }
+      }
+      if (!phoneVal) return;
+
+      if (seen.has(phoneVal)) {
+        skippedDup += 1;
+        return;
+      }
+      seen.add(phoneVal);
+
+      const nameParts = cells
+        .filter((_, idx) => idx !== phoneIdx)
+        .map((s) => s.replace(/,/g, " ").trim())
+        .filter(Boolean);
+      const fullName = nameParts.join(" ").trim();
+      addedLines.push(fullName ? `${phoneVal}, ${fullName}` : phoneVal);
+    });
+
+    return { existingLines, addedLines, skippedDup };
+  };
+
+  const handleImportSpreadsheetFile = async (file) => {
+    if (!file) return;
+    setImportFileLoading(true);
+    setImportFileStatus(null);
+    try {
+      const fname = String(file.name || "");
+      const ext = fname.split(".").pop()?.toLowerCase() || "";
+      let parsedRows = [];
+
+      if (ext === "xlsx") {
+        const ExcelJSMod = await import("exceljs");
+        const ExcelJS = ExcelJSMod.default || ExcelJSMod;
+        const workbook = new ExcelJS.Workbook();
+        const arrayBuf = await file.arrayBuffer();
+        await workbook.xlsx.load(arrayBuf);
+        const sheet = workbook.worksheets[0];
+        if (!sheet) {
+          setImportFileStatus({ type: "error", text: "Excel dosyasında okunabilir bir çalışma sayfası bulunamadı." });
+          return;
+        }
+        sheet.eachRow({ includeEmpty: false }, (row) => {
+          const vals = [];
+          row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+            vals[colNumber - 1] = extractCellText(cell.value);
+          });
+          parsedRows.push(vals);
+        });
+      } else if (ext === "csv" || ext === "txt") {
+        const textContent = await file.text();
+        parsedRows = textContent
+          .replace(/^\uFEFF/, "")
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => {
+            const delim = line.includes(";") ? ";" : line.includes("\t") ? "\t" : ",";
+            return line.split(delim).map((p) => p.replace(/^"|"$/g, "").trim());
+          });
+      } else {
+        setImportFileStatus({
+          type: "error",
+          text: "Lütfen .xlsx (Excel), .csv veya .txt formatında bir dosya seçin."
+        });
+        return;
+      }
+
+      const { existingLines, addedLines, skippedDup } = parseRowsToUploadLines(parsedRows);
+      if (addedLines.length === 0) {
+        setImportFileStatus({
+          type: "error",
+          text: skippedDup > 0
+            ? `Dosyadaki tüm numaralar (${skippedDup}) zaten listede mevcut.`
+            : "Dosyada geçerli telefon numarası bulunamadı."
+        });
+        return;
+      }
+
+      const combined = [...existingLines, ...addedLines].join("\n");
+      setUploadInput(combined);
+      setImportFileStatus({
+        type: "success",
+        text: `${fname}: ${addedLines.length} numara aktarıldı${skippedDup > 0 ? ` (${skippedDup} tekrar atlandı)` : ""}.`
+      });
+    } catch (err) {
+      console.error("[Dialer] Excel/CSV import error:", err);
+      setImportFileStatus({
+        type: "error",
+        text: "Dosya okunamadı. Eski .xls dosyası ise Excel'de .xlsx veya .csv olarak kaydedip yükleyin."
+      });
+    } finally {
+      setImportFileLoading(false);
+      if (excelFileInputRef.current) excelFileInputRef.current.value = "";
+    }
+  };
+
+  const handleDownloadSampleExcel = async () => {
+    try {
+      const ExcelJSMod = await import("exceljs");
+      const ExcelJS = ExcelJSMod.default || ExcelJSMod;
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("Arama Listesi");
+      ws.columns = [
+        { header: "Telefon Numarası", key: "phone", width: 22 },
+        { header: "Müşteri Adı Soyadı", key: "name", width: 28 },
+      ];
+      ws.getRow(1).font = { bold: true };
+      ws.addRow({ phone: "05321002030", name: "Ahmet Yılmaz" });
+      ws.addRow({ phone: "05332003040", name: "Mehmet Demir" });
+      ws.addRow({ phone: "05553004050", name: "Ayşe Kaya" });
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "nornia_dialer_ornek_liste.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("[Dialer] Sample Excel download error:", err);
+    }
+  };
+
   // Upload List to Campaign
   const handleUploadList = async (e) => {
     e.preventDefault();
@@ -411,6 +618,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
         setUploadSuccess(true);
         setUploadMessage(data.message);
         setUploadInput("");
+        setImportFileStatus(null);
         if (data.campaigns) setCampaigns(data.campaigns);
         setShowUploadModal(false);
         setTimeout(() => setUploadSuccess(false), 4000);
@@ -992,26 +1200,115 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
       {/* Upload Numbers Modal */}
       {showUploadModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white dark:bg-slate-900 w-full max-w-xl rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-200/80 dark:border-slate-800">
             <div className="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800">
               <h3 className="font-bold text-sm text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                <Upload size={16} className="text-rose-500" />
+                <Upload size={16} className={text} />
                 <span>Telefon Listesi Yükle ({selectedCampaign?.name})</span>
               </h3>
               <button
-                onClick={() => setShowUploadModal(false)}
+                type="button"
+                onClick={() => {
+                  setShowUploadModal(false);
+                  setImportFileStatus(null);
+                }}
                 className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
             <form onSubmit={handleUploadList} className="p-5 space-y-4">
+              {/* Excel / CSV / TXT File Import Dropzone */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                    Excel (.xlsx) / CSV / TXT Dosyasından İçe Aktar
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleDownloadSampleExcel}
+                    className={`inline-flex items-center gap-1 text-[11px] font-bold ${text} hover:underline cursor-pointer`}
+                    title="Örnek Excel şablonunu indir"
+                  >
+                    <Download size={12} />
+                    <span>Örnek Excel Şablonu (.xlsx)</span>
+                  </button>
+                </div>
+
+                <input
+                  ref={excelFileInputRef}
+                  type="file"
+                  accept=".xlsx,.csv,.txt"
+                  className="hidden"
+                  onChange={(e) => handleImportSpreadsheetFile(e.target.files?.[0])}
+                />
+
+                <div
+                  onClick={() => !importFileLoading && excelFileInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragOverFile(true);
+                  }}
+                  onDragLeave={() => setIsDragOverFile(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragOverFile(false);
+                    const f = e.dataTransfer?.files?.[0];
+                    if (f) handleImportSpreadsheetFile(f);
+                  }}
+                  className={`p-4 rounded-xl border-2 border-dashed transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                    isDragOverFile
+                      ? `${border} ${lightBg}`
+                      : "border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-950/60 hover:border-slate-300 dark:hover:border-slate-600"
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-10 h-10 rounded-xl ${lightBg} ${text} border ${borderLight} flex items-center justify-center shrink-0`}>
+                      <FileSpreadsheet size={18} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                        {importFileLoading
+                          ? "Dosya okunuyor..."
+                          : "Excel (.xlsx), CSV veya TXT dosyası seçin ya da buraya sürükleyin"}
+                      </p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        Telefon ve İsim sütunları otomatik algılanır, tekrar eden numaralar ayıklanır.
+                      </p>
+                    </div>
+                  </div>
+                  <span className={`px-3 py-1.5 rounded-lg text-[11px] font-bold shrink-0 ${bg} text-white`}>
+                    Dosya Seç
+                  </span>
+                </div>
+
+                {importFileStatus && (
+                  <div
+                    className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border ${
+                      importFileStatus.type === "success"
+                        ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300"
+                        : "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300"
+                    }`}
+                  >
+                    {importFileStatus.type === "success" ? <CheckCircle size={14} className="shrink-0" /> : <AlertCircle size={14} className="shrink-0" />}
+                    <span>{importFileStatus.text}</span>
+                  </div>
+                )}
+              </div>
+
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
-                  Telefon Numaraları (Her satıra bir numara veya "Numara, İsim")
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                    Telefon Numaraları (Her satıra bir numara veya "Numara, İsim")
+                  </label>
+                  {uploadInput.trim() && (
+                    <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                      {uploadInput.split(/\r?\n/).filter((l) => l.trim()).length} satır hazır
+                    </span>
+                  )}
+                </div>
                 <textarea
-                  rows={8}
+                  rows={7}
                   required
                   placeholder={"05321002030, Ahmet Yılmaz\n05332003040, Mehmet Demir\n05553004050"}
                   value={uploadInput}
@@ -1023,14 +1320,17 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
               <div className="flex gap-3 justify-end pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowUploadModal(false)}
-                  className="px-4 py-2 rounded-xl font-bold text-xs bg-rose-600 hover:bg-rose-500 text-white shadow-sm shadow-rose-500/20 transition cursor-pointer"
+                  onClick={() => {
+                    setShowUploadModal(false);
+                    setImportFileStatus(null);
+                  }}
+                  className="px-4 py-2 rounded-xl font-bold text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
                 >
                   Vazgeç
                 </button>
                 <button
                   type="submit"
-                  className={`px-4 py-2 ${bg} ${hover} text-white rounded-xl text-xs font-bold transition`}
+                  className={`px-4 py-2 ${bg} ${hover} text-white rounded-xl text-xs font-bold transition cursor-pointer`}
                 >
                   Numaraları Listeye Ekle
                 </button>
