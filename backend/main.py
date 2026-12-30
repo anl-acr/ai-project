@@ -561,6 +561,11 @@ async def on_startup_telemetry():
     except Exception as e_wt:
         print(f"[WallboardTelemetry Startup Warning]: {e_wt}")
     try:
+        from backend.services.dialer_webhook_service import start_dialer_web_source_poller
+        start_dialer_web_source_poller()
+    except Exception as e_dwp:
+        print(f"[DialerWebSourcePoller Startup Warning]: {e_dwp}")
+    try:
         # Ensure legacy PostgreSQL schemas have all newer model columns (non-blocking)
         _missing_col_ddls = [
             "ALTER TABLE ai_agents ADD COLUMN IF NOT EXISTS tenant_id VARCHAR DEFAULT 'tenant-default'",
@@ -14257,9 +14262,33 @@ async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
                 and int(r.get("retries") or 0) < max_retries
             ]
             if not pending:
-                camp["status"] = "completed"
-                save_settings(settings_db)
-                break
+                ws_cfg = camp.get("web_source") if isinstance(camp.get("web_source"), dict) else {}
+                if ws_cfg.get("enabled") and str(ws_cfg.get("url") or "").strip():
+                    try:
+                        from backend.services.dialer_webhook_service import sync_campaign_from_web_source
+                        sync_out = await sync_campaign_from_web_source(camp, save_fn=lambda: save_settings(settings_db))
+                        if sync_out.get("added", 0) > 0:
+                            records = camp.get("records") or []
+                            pending = [
+                                r for r in records
+                                if str(r.get("status") or "").lower() in ("pending", "retry")
+                                and int(r.get("retries") or 0) < max_retries
+                            ]
+                    except Exception as _e_wsp:
+                        print(f"[Dialer WebSource Auto-Pull Warning] camp={campaign_id}: {_e_wsp}")
+
+                if not pending:
+                    is_continuous = bool(
+                        (ws_cfg.get("enabled") and ws_cfg.get("continuous_mode"))
+                        or camp.get("api_continuous_mode")
+                    )
+                    if is_continuous:
+                        wait_sec = min(60, max(15, int(ws_cfg.get("sync_interval_minutes") or 1) * 30))
+                        await asyncio.sleep(wait_sec)
+                        continue
+                    camp["status"] = "completed"
+                    save_settings(settings_db)
+                    break
 
             # Resolve configured outbound trunk name (fallback Operator_Trunk)
             trunk_ep = "Operator_Trunk"
@@ -14533,6 +14562,10 @@ async def save_dialer_campaign(request: Request, user_info: dict = Depends(get_u
                     data["records"] = item.get("records", [])
                 if "status" not in data:
                     data["status"] = item.get("status", "paused")
+                if "web_source_meta" not in data and item.get("web_source_meta"):
+                    data["web_source_meta"] = item.get("web_source_meta")
+                if "result_webhook_meta" not in data and item.get("result_webhook_meta"):
+                    data["result_webhook_meta"] = item.get("result_webhook_meta")
                 campaigns[idx] = data
                 updated = True
                 break
@@ -14695,6 +14728,8 @@ def _sync_dialer_record_on_call_end(call_id: str, db_call: Any, resolved_status:
         ag_name = str(getattr(db_call, "agent_name", None) or "").strip()
         disp = str(getattr(db_call, "disposition", None) or getattr(db_call, "call_result", None) or "").strip()
 
+        matched_camp = None
+        matched_rec = None
         for camp in campaigns:
             if not isinstance(camp, dict):
                 continue
@@ -14726,12 +14761,27 @@ def _sync_dialer_record_on_call_end(call_id: str, db_call: Any, resolved_status:
                     rec["recording_path"] = rec_path
                 rec["last_dialstatus"] = ds_up or rs_low.upper()
                 rec["completed_at"] = datetime.datetime.utcnow().isoformat() + "Z"
+                matched_camp = camp
+                matched_rec = rec
                 updated = True
                 break
             if updated:
                 break
         if updated:
             save_settings(settings_db)
+            if matched_camp and matched_rec and isinstance(matched_camp.get("result_webhook"), dict) and matched_camp["result_webhook"].get("enabled"):
+                try:
+                    from backend.services.dialer_webhook_service import dispatch_dialer_result_webhook
+                    asyncio.create_task(
+                        dispatch_dialer_result_webhook(
+                            matched_camp,
+                            matched_rec,
+                            db_call=db_call,
+                            save_fn=lambda: save_settings(settings_db),
+                        )
+                    )
+                except Exception as _e_rw:
+                    print(f"[Dialer Result Webhook Schedule Warning]: {_e_rw}")
     except Exception as _e_dls:
         print(f"[Dialer CDR Sync Warning] call_id={call_id}: {_e_dls}")
 
@@ -15127,6 +15177,89 @@ async def upload_campaign_list(campaign_id: str, payload: CampaignUploadPayload)
     settings_db["dialer_campaigns"] = campaigns
     save_settings(settings_db)
     return {"status": "success", "message": f"{len(new_records)} numara kampanya listesine eklendi.", "added": len(new_records), "campaigns": campaigns}
+
+
+@app.post("/api/settings/dialer/test-source")
+@app.post("/settings/dialer/test-source")
+async def test_dialer_web_source(request: Request, user_info: dict = Depends(get_user_info)):
+    """Tests an external Dialer Web Service (PULL) configuration and previews up to 10 parsed leads."""
+    from backend.services.dialer_webhook_service import fetch_leads_from_web_source
+    payload = await request.json()
+    ws_cfg = payload.get("web_source") if isinstance(payload.get("web_source"), dict) else payload
+    res = await fetch_leads_from_web_source(ws_cfg, timeout_sec=10.0)
+    return {
+        "ok": res["ok"],
+        "error": res.get("error", ""),
+        "status_code": res.get("status_code", 0),
+        "elapsed_ms": res.get("elapsed_ms", 0),
+        "total_fetched": res.get("total_fetched", 0),
+        "preview": (res.get("leads") or [])[:10],
+    }
+
+
+@app.post("/api/settings/dialer/campaigns/{campaign_id}/sync-source")
+@app.post("/settings/dialer/campaigns/{campaign_id}/sync-source")
+async def sync_dialer_campaign_web_source(campaign_id: str, user_info: dict = Depends(get_user_info)):
+    """Triggers an immediate on-demand Web Service (PULL) sync for a Dialer campaign."""
+    from backend.services.dialer_webhook_service import sync_campaign_from_web_source
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    campaigns = settings_db.get("dialer_campaigns", []) or []
+    target = next((c for c in campaigns if str(c.get("id")) == str(campaign_id)), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Kampanya bulunamadı.")
+    c_tid = str(target.get("tenant_id") or "tenant-default")
+    if target_tenant not in ("all", "global") and not _tenant_owns_record(c_tid, target_tenant):
+        raise HTTPException(status_code=403, detail="Bu kampanyaya erişim yetkiniz yok.")
+
+    sync_res = await sync_campaign_from_web_source(target, save_fn=lambda: save_settings(settings_db))
+    return {
+        "status": "success" if sync_res["ok"] else "error",
+        "ok": sync_res["ok"],
+        "error": sync_res.get("error", ""),
+        "added": sync_res.get("added", 0),
+        "skipped_duplicates": sync_res.get("skipped_duplicates", 0),
+        "total_fetched": sync_res.get("total_fetched", 0),
+        "message": (
+            f"Web servisinden {sync_res.get('added', 0)} yeni numara eklendi"
+            + (f" ({sync_res.get('skipped_duplicates', 0)} tekrar atlandı)." if sync_res.get("skipped_duplicates", 0) > 0 else ".")
+            if sync_res["ok"]
+            else f"Web servis senkronizasyon hatası: {sync_res.get('error', 'Bilinmeyen hata')}"
+        ),
+        "meta": sync_res.get("meta"),
+        "campaigns": [c for c in campaigns if target_tenant in ("all", "global") or _tenant_owns_record(c.get("tenant_id"), target_tenant)],
+    }
+
+
+@app.post("/api/settings/dialer/test-webhook")
+@app.post("/settings/dialer/test-webhook")
+async def test_dialer_result_webhook(request: Request, user_info: dict = Depends(get_user_info)):
+    """Dispatches a synthetic test Result Webhook POST to verify customer receiver endpoint."""
+    from backend.services.dialer_webhook_service import dispatch_dialer_result_webhook
+    payload = await request.json()
+    rw_cfg = payload.get("result_webhook") if isinstance(payload.get("result_webhook"), dict) else payload
+    test_camp = {
+        "id": str(payload.get("campaign_id") or "campaign-test"),
+        "name": str(payload.get("campaign_name") or "Test Kampanyası"),
+        "result_webhook": {**rw_cfg, "enabled": True, "events": ["all"]},
+    }
+    test_rec = {
+        "id": 99999,
+        "external_id": "CRM-TEST-001",
+        "call_id": "test-call-uuid-001",
+        "phone": "05321002030",
+        "name": "Ahmet Yılmaz (Test)",
+        "status": "Answered",
+        "last_dialstatus": "ANSWER",
+        "talk_duration": 42,
+        "retries": 1,
+        "agent_name": "Nornia AI Asistan",
+        "disposition": "Bilgi Verildi",
+        "recording_path": "",
+        "variables": {"borc_tutari": "1.250 TL", "test": True},
+        "completed_at": datetime.datetime.utcnow().isoformat() + "Z",
+    }
+    res = await dispatch_dialer_result_webhook(test_camp, test_rec)
+    return res
 
 @app.get("/api/settings/call-flow")
 @app.get("/settings/call-flow")
@@ -80957,6 +81090,179 @@ async def ext_api_v1_supervisor_monitor(
 
 
 # --- 9. ARAMA KURALLARI EKLEME/SİLME, KONFERANS, HIZLI ARAMA, SESLİ POSTA, WEBHOOK & SİSTEM KAPASİTESİ ---
+
+@app.get("/api/v1/demo/dialer-leads")
+async def ext_api_v1_demo_dialer_leads():
+    """
+    Dahili Örnek Dialer Web Servis Kaynağı (Demo PULL Feed):
+    Müşteri API'si olmadan Dialer Web Servis çekimini test etmek için örnek JSON kayıtları döner.
+    """
+    return {
+        "status": "ok",
+        "source": "nornia-demo-crm",
+        "data": {
+            "items": [
+                {
+                    "id": "CRM-1001",
+                    "phone": "05321002030",
+                    "name": "Ahmet Yılmaz",
+                    "borc_tutari": "2.450 TL",
+                    "randevu_tarihi": "Yarın 14:00",
+                },
+                {
+                    "id": "CRM-1002",
+                    "phone": "05332003040",
+                    "name": "Mehmet Demir",
+                    "borc_tutari": "1.180 TL",
+                    "randevu_tarihi": "Cuma 11:30",
+                },
+                {
+                    "id": "CRM-1003",
+                    "phone": "05553004050",
+                    "name": "Ayşe Kaya",
+                    "borc_tutari": "890 TL",
+                    "randevu_tarihi": "Pazartesi 10:00",
+                },
+            ]
+        },
+    }
+
+
+@app.post("/api/v1/dialer/campaigns/{campaign_id}/leads")
+async def ext_api_v1_push_dialer_leads(campaign_id: str, request: Request):
+    """
+    Dış Sistemden Dialer Kampanyasına Anlık Numara Gönderme (PUSH API):
+    Tekli nesne veya toplu `leads` dizisi alır, tekrar kontrolü yapar ve `auto_start: true`
+    verilirse duraklatılmış kampanyayı otomatik olarak başlatır.
+    """
+    from backend.services.dialer_webhook_service import extract_leads_from_json_payload, merge_leads_into_campaign
+
+    auth = verify_external_api_request(request, settings_db, save_settings, "calls:write")
+    req_tenant = str(auth.get("tenant_id") or "tenant-default")
+    body_raw = await request.body()
+    payload = _parse_lenient_api_json(body_raw)
+
+    campaigns = settings_db.get("dialer_campaigns", []) or []
+    target = next((c for c in campaigns if str(c.get("id")) == str(campaign_id)), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Dialer kampanyası bulunamadı.")
+    c_tid = str(target.get("tenant_id") or "tenant-default")
+    if req_tenant not in ("all", "global") and not _tenant_owns_record(c_tid, req_tenant):
+        raise HTTPException(status_code=403, detail="Bu kampanyaya yazma yetkiniz yok.")
+
+    deduplicate = True
+    auto_start = False
+    if isinstance(payload, dict):
+        deduplicate = bool(payload.get("deduplicate", True))
+        auto_start = bool(payload.get("auto_start", False))
+
+    leads = extract_leads_from_json_payload(payload)
+    if not leads:
+        raise HTTPException(status_code=400, detail="Gönderilen JSON içinde geçerli telefon numarası ('phone') bulunamadı.")
+
+    merge_res = merge_leads_into_campaign(target, leads, source_label="api_push", deduplicate=deduplicate)
+
+    auto_started = False
+    if auto_start and merge_res["added"] > 0 and str(target.get("status") or "").lower() != "running":
+        target["status"] = "running"
+        old_task = _ACTIVE_DIALER_TASKS.pop(str(campaign_id), None)
+        if old_task and not old_task.done():
+            old_task.cancel()
+        _ACTIVE_DIALER_TASKS[str(campaign_id)] = asyncio.create_task(
+            _run_dialer_campaign_loop(str(campaign_id), c_tid)
+        )
+        auto_started = True
+
+    settings_db["dialer_campaigns"] = campaigns
+    save_settings(settings_db)
+
+    return {
+        "status": "success",
+        "campaign_id": str(campaign_id),
+        "campaign_name": str(target.get("name") or ""),
+        "campaign_status": str(target.get("status") or "paused"),
+        "auto_started": auto_started,
+        "added": merge_res["added"],
+        "skipped_duplicates": merge_res["skipped_duplicates"],
+        "total_records": merge_res["total_records"],
+    }
+
+
+@app.get("/api/v1/dialer/campaigns/{campaign_id}/status")
+async def ext_api_v1_get_dialer_campaign_status(
+    campaign_id: str,
+    request: Request,
+    external_id: Optional[str] = None,
+    status: Optional[str] = None,
+    limit: int = 200,
+):
+    """
+    Dialer Kampanyası Durumu & Harici ID Bazlı Arama Sonuçları Sorgulama (GET):
+    """
+    auth = verify_external_api_request(request, settings_db, save_settings, "calls:read")
+    req_tenant = str(auth.get("tenant_id") or "tenant-default")
+    campaigns = settings_db.get("dialer_campaigns", []) or []
+    target = next((c for c in campaigns if str(c.get("id")) == str(campaign_id)), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Dialer kampanyası bulunamadı.")
+    c_tid = str(target.get("tenant_id") or "tenant-default")
+    if req_tenant not in ("all", "global") and not _tenant_owns_record(c_tid, req_tenant):
+        raise HTTPException(status_code=403, detail="Bu kampanyaya erişim yetkiniz yok.")
+
+    recs = target.get("records") or []
+    summary = {"total": len(recs), "pending": 0, "dialing": 0, "answered": 0, "voicemail": 0, "retry": 0, "failed": 0}
+    filtered = []
+    ext_filter = str(external_id or "").strip()
+    st_filter = str(status or "").strip().lower()
+
+    for r in recs:
+        if not isinstance(r, dict):
+            continue
+        st = str(r.get("status") or "pending").strip().lower()
+        if st == "pending":
+            summary["pending"] += 1
+        elif st == "dialing":
+            summary["dialing"] += 1
+        elif st in ("answered", "completed"):
+            summary["answered"] += 1
+        elif st == "voicemail":
+            summary["voicemail"] += 1
+        elif st == "retry":
+            summary["retry"] += 1
+        else:
+            summary["failed"] += 1
+
+        if ext_filter and str(r.get("external_id") or "").strip() != ext_filter:
+            continue
+        if st_filter and st != st_filter:
+            continue
+        filtered.append({
+            "id": r.get("id"),
+            "external_id": r.get("external_id") or "",
+            "phone": r.get("phone") or "",
+            "name": r.get("name") or "",
+            "status": r.get("status") or "Pending",
+            "retries": int(r.get("retries") or 0),
+            "talk_duration": int(r.get("talk_duration") or 0),
+            "last_call": r.get("last_call") or "-",
+            "completed_at": r.get("completed_at") or "",
+            "disposition": r.get("disposition") or "",
+            "source": r.get("source") or "manual",
+            "webhook_status": r.get("webhook_status") or "",
+        })
+
+    lim = max(1, min(1000, int(limit or 200)))
+    return {
+        "status": "ok",
+        "campaign_id": str(campaign_id),
+        "campaign_name": str(target.get("name") or ""),
+        "campaign_status": str(target.get("status") or "paused"),
+        "summary": summary,
+        "web_source_meta": target.get("web_source_meta") or None,
+        "result_webhook_meta": target.get("result_webhook_meta") or None,
+        "records": filtered[:lim],
+    }
+
 
 @app.post("/api/v1/inbound-rules")
 async def ext_api_v1_create_inbound_rule(

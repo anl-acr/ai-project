@@ -17,6 +17,12 @@ import {
   FileText,
   FileSpreadsheet,
   Download,
+  Globe,
+  Webhook,
+  RefreshCw,
+  Copy,
+  Check,
+  Send,
   AlertCircle,
   AlertTriangle,
   Plus,
@@ -67,6 +73,40 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   const [isDragOverFile, setIsDragOverFile] = useState(false);
   const excelFileInputRef = useRef(null);
 
+  // Web Service PULL / Result Webhook test & sync states
+  const [wsTesting, setWsTesting] = useState(false);
+  const [wsTestResult, setWsTestResult] = useState(null);
+  const [rwTesting, setRwTesting] = useState(false);
+  const [rwTestResult, setRwTestResult] = useState(null);
+  const [syncingCampaignId, setSyncingCampaignId] = useState(null);
+  const [copiedPushCurl, setCopiedPushCurl] = useState(false);
+
+  const DEFAULT_WEB_SOURCE = {
+    enabled: false,
+    url: "",
+    method: "GET",
+    body_json: "",
+    auth_type: "none",
+    auth_header_name: "X-API-Key",
+    auth_token: "",
+    items_path: "data.items",
+    phone_field: "phone",
+    name_field: "name",
+    external_id_field: "id",
+    extra_fields: "",
+    sync_interval_minutes: 5,
+    continuous_mode: true,
+  };
+
+  const DEFAULT_RESULT_WEBHOOK = {
+    enabled: false,
+    url: "",
+    auth_type: "hmac",
+    auth_header_name: "X-Webhook-Secret",
+    auth_secret: "",
+    events: ["answered", "no_answer", "busy", "voicemail", "failed"],
+  };
+
   // Form Fields for Campaign Create/Edit
   const [editingId, setEditingId] = useState(null);
   const [formCampaign, setFormCampaign] = useState({
@@ -83,7 +123,10 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
     allowed_hours_start: "09:00",
     allowed_hours_end: "18:00",
     amd_enabled: false,
-    amd_voicemail_drop_text: ""
+    amd_voicemail_drop_text: "",
+    api_continuous_mode: false,
+    web_source: { ...DEFAULT_WEB_SOURCE },
+    result_webhook: { ...DEFAULT_RESULT_WEBHOOK }
   });
 
   // Manual list upload input
@@ -252,6 +295,8 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   // Handle open modal to create campaign
   const handleOpenCreateModal = () => {
     setCampaignError("");
+    setWsTestResult(null);
+    setRwTestResult(null);
     setEditingId(null);
     setFormCampaign({
       name: "",
@@ -267,7 +312,10 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
       allowed_hours_start: "09:00",
       allowed_hours_end: "18:00",
       amd_enabled: false,
-      amd_voicemail_drop_text: ""
+      amd_voicemail_drop_text: "",
+      api_continuous_mode: false,
+      web_source: { ...DEFAULT_WEB_SOURCE },
+      result_webhook: { ...DEFAULT_RESULT_WEBHOOK }
     });
     setShowCampaignModal(true);
   };
@@ -275,6 +323,8 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   // Handle open modal to edit campaign
   const handleOpenEditModal = (c) => {
     setCampaignError("");
+    setWsTestResult(null);
+    setRwTestResult(null);
     setEditingId(c.id);
     const destType = c.route_destination_type || "ai";
     let destVal = c.route_destination || "";
@@ -299,9 +349,80 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
       allowed_hours_start: c.allowed_hours_start || "09:00",
       allowed_hours_end: c.allowed_hours_end || "18:00",
       amd_enabled: Boolean(c.amd_enabled),
-      amd_voicemail_drop_text: c.amd_voicemail_drop_text || ""
+      amd_voicemail_drop_text: c.amd_voicemail_drop_text || "",
+      api_continuous_mode: Boolean(c.api_continuous_mode),
+      web_source: { ...DEFAULT_WEB_SOURCE, ...(c.web_source || {}) },
+      result_webhook: { ...DEFAULT_RESULT_WEBHOOK, ...(c.result_webhook || {}) }
     });
     setShowCampaignModal(true);
+  };
+
+  const handleTestWebSource = async () => {
+    setWsTesting(true);
+    setWsTestResult(null);
+    try {
+      const res = await tenantFetch(`${API_BASE}/api/settings/dialer/test-source`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ web_source: formCampaign.web_source })
+      });
+      const data = await res.json();
+      setWsTestResult(data);
+    } catch (err) {
+      setWsTestResult({ ok: false, error: String(err) });
+    } finally {
+      setWsTesting(false);
+    }
+  };
+
+  const handleTestResultWebhook = async () => {
+    setRwTesting(true);
+    setRwTestResult(null);
+    try {
+      const res = await tenantFetch(`${API_BASE}/api/settings/dialer/test-webhook`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          campaign_id: editingId || "campaign-test",
+          campaign_name: formCampaign.name || "Test Kampanyası",
+          result_webhook: formCampaign.result_webhook
+        })
+      });
+      const data = await res.json();
+      setRwTestResult(data);
+    } catch (err) {
+      setRwTestResult({ ok: false, error: String(err) });
+    } finally {
+      setRwTesting(false);
+    }
+  };
+
+  const handleSyncWebSourceNow = async (cId) => {
+    setSyncingCampaignId(cId);
+    try {
+      const res = await tenantFetch(`${API_BASE}/api/settings/dialer/campaigns/${cId}/sync-source`, {
+        method: "POST"
+      });
+      const data = await res.json();
+      if (data.campaigns) setCampaigns(data.campaigns);
+      setUploadSuccess(true);
+      setUploadMessage(data.message || (data.ok ? "Web servis senkronizasyonu tamamlandı." : data.error));
+      setTimeout(() => setUploadSuccess(false), 5000);
+    } catch (err) {
+      console.error("[Dialer] WebSource sync error:", err);
+    } finally {
+      setSyncingCampaignId(null);
+    }
+  };
+
+  const handleCopyPushCurl = async (campId) => {
+    const origin = typeof window !== "undefined" ? window.location.origin : API_BASE;
+    const cmd = `curl -X POST "${origin}/api/v1/dialer/campaigns/${campId}/leads" \\\n  -H "Content-Type: application/json" \\\n  -H "X-API-Key: <API_ANAHTARINIZ>" \\\n  -d '{"auto_start": true, "leads": [{"external_id": "CRM-101", "phone": "05321002030", "name": "Ahmet Yilmaz", "variables": {"borc_tutari": "2.450 TL"}}]}'`;
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedPushCurl(true);
+      setTimeout(() => setCopiedPushCurl(false), 1800);
+    } catch (_) {}
   };
 
   // Save Campaign (Create or Edit)
@@ -756,6 +877,37 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
                         <div className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
                           {trunkObj ? trunkObj.trunk_name : `Hat #${c.outbound_trunk_id}`} ({c.concurrent_calls} Eşzamanlı)
                         </div>
+                        {(c.web_source?.enabled || c.result_webhook?.enabled) && (
+                          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                            {c.web_source?.enabled && (
+                              <span
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                                  c.web_source_meta?.last_status === "error"
+                                    ? "bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800/60"
+                                    : `${lightBg} ${text} ${borderLight}`
+                                }`}
+                                title={c.web_source_meta?.last_error || `Web Servis PULL (${c.web_source.sync_interval_minutes || 5} dk)`}
+                              >
+                                <Globe size={9} />
+                                <span>
+                                  API Pull ({c.web_source.sync_interval_minutes || 5}dk)
+                                  {c.web_source_meta?.last_status === "ok" && typeof c.web_source_meta?.last_added === "number"
+                                    ? ` · +${c.web_source_meta.last_added}`
+                                    : ""}
+                                </span>
+                              </span>
+                            )}
+                            {c.result_webhook?.enabled && (
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/60"
+                                title={`Sonuç Webhook: ${c.result_webhook.url}`}
+                              >
+                                <Webhook size={9} />
+                                <span>Webhook</span>
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
 
                       {/* Route Destination */}
@@ -819,6 +971,18 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
                           >
                             <RotateCcw size={14} />
                           </button>
+
+                          {c.web_source?.enabled && (
+                            <button
+                              type="button"
+                              onClick={() => handleSyncWebSourceNow(c.id)}
+                              disabled={syncingCampaignId === c.id}
+                              className={`p-1.5 ${lightBg} ${text} hover:opacity-85 rounded-lg transition-colors cursor-pointer disabled:opacity-50`}
+                              title="Web Servisinden Numaraları Şimdi Çek"
+                            >
+                              <RefreshCw size={14} className={syncingCampaignId === c.id ? "animate-spin" : ""} />
+                            </button>
+                          )}
 
                           <button
                             onClick={() => {
@@ -1175,6 +1339,471 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
                   />
                 )}
               </div>
+
+              {/* FAZ 1: Web Service Veri Kaynağı (API PULL) */}
+              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Globe size={15} className={text} />
+                    <div>
+                      <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                        Web Servisinden Otomatik Numara Çekme (API Pull)
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Harici CRM/ERP JSON servisinden numaraları periyodik olarak çeker, tekrarları ayıklar ve arar.
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormCampaign(prev => ({
+                        ...prev,
+                        web_source: { ...(prev.web_source || DEFAULT_WEB_SOURCE), enabled: !prev.web_source?.enabled }
+                      }))
+                    }
+                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${formCampaign.web_source?.enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                  >
+                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${formCampaign.web_source?.enabled ? "translate-x-5" : "translate-x-0.5"}`} />
+                  </button>
+                </div>
+
+                {formCampaign.web_source?.enabled && (
+                  <div className="space-y-3 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Bağlantı &amp; Uç Nokta</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormCampaign(prev => ({
+                            ...prev,
+                            web_source: {
+                              ...(prev.web_source || DEFAULT_WEB_SOURCE),
+                              enabled: true,
+                              method: "GET",
+                              url: "http://127.0.0.1:8000/api/v1/demo/dialer-leads",
+                              auth_type: "none",
+                              items_path: "data.items",
+                              phone_field: "phone",
+                              name_field: "name",
+                              external_id_field: "id",
+                              extra_fields: "borc_tutari,randevu_tarihi",
+                            }
+                          }))
+                        }
+                        className={`text-[10px] font-bold ${text} hover:underline cursor-pointer`}
+                      >
+                        Dahili Demo Servisini Doldur
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-12 gap-2">
+                      <select
+                        value={formCampaign.web_source.method || "GET"}
+                        onChange={(e) =>
+                          setFormCampaign(prev => ({
+                            ...prev,
+                            web_source: { ...prev.web_source, method: e.target.value }
+                          }))
+                        }
+                        className={`col-span-3 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 ${ring}`}
+                      >
+                        <option value="GET">GET</option>
+                        <option value="POST">POST</option>
+                      </select>
+                      <input
+                        type="url"
+                        placeholder="https://crm.musteri.com/api/aranacaklar"
+                        value={formCampaign.web_source.url || ""}
+                        onChange={(e) =>
+                          setFormCampaign(prev => ({
+                            ...prev,
+                            web_source: { ...prev.web_source, url: e.target.value }
+                          }))
+                        }
+                        className={`col-span-9 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                      />
+                    </div>
+
+                    {formCampaign.web_source.method === "POST" && (
+                      <textarea
+                        rows={2}
+                        placeholder='{"status": "pending", "limit": 100}'
+                        value={formCampaign.web_source.body_json || ""}
+                        onChange={(e) =>
+                          setFormCampaign(prev => ({
+                            ...prev,
+                            web_source: { ...prev.web_source, body_json: e.target.value }
+                          }))
+                        }
+                        className={`w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                      />
+                    )}
+
+                    {/* Auth Row */}
+                    <div className="grid grid-cols-12 gap-2">
+                      <select
+                        value={formCampaign.web_source.auth_type || "none"}
+                        onChange={(e) =>
+                          setFormCampaign(prev => ({
+                            ...prev,
+                            web_source: { ...prev.web_source, auth_type: e.target.value }
+                          }))
+                        }
+                        className={`col-span-4 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 ${ring}`}
+                      >
+                        <option value="none">Kimlik Doğrulama Yok</option>
+                        <option value="bearer">Bearer Token</option>
+                        <option value="header">Özel Header (API Key)</option>
+                        <option value="basic">Basic Auth (user:pass)</option>
+                      </select>
+                      {formCampaign.web_source.auth_type === "header" && (
+                        <input
+                          type="text"
+                          placeholder="Header Adı (X-API-Key)"
+                          value={formCampaign.web_source.auth_header_name || ""}
+                          onChange={(e) =>
+                            setFormCampaign(prev => ({
+                              ...prev,
+                              web_source: { ...prev.web_source, auth_header_name: e.target.value }
+                            }))
+                          }
+                          className={`col-span-3 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                        />
+                      )}
+                      {formCampaign.web_source.auth_type !== "none" && (
+                        <input
+                          type="password"
+                          placeholder={formCampaign.web_source.auth_type === "basic" ? "kullanici:sifre" : "Token / API Anahtarı"}
+                          value={formCampaign.web_source.auth_token || ""}
+                          onChange={(e) =>
+                            setFormCampaign(prev => ({
+                              ...prev,
+                              web_source: { ...prev.web_source, auth_token: e.target.value }
+                            }))
+                          }
+                          className={`${formCampaign.web_source.auth_type === "header" ? "col-span-5" : "col-span-8"} px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                        />
+                      )}
+                    </div>
+
+                    {/* JSON Field Mapping */}
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                      <div>
+                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">Liste Yolu</label>
+                        <input
+                          type="text"
+                          placeholder="data.items"
+                          value={formCampaign.web_source.items_path || ""}
+                          onChange={(e) =>
+                            setFormCampaign(prev => ({
+                              ...prev,
+                              web_source: { ...prev.web_source, items_path: e.target.value }
+                            }))
+                          }
+                          className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">Telefon Alanı</label>
+                        <input
+                          type="text"
+                          placeholder="phone"
+                          value={formCampaign.web_source.phone_field || ""}
+                          onChange={(e) =>
+                            setFormCampaign(prev => ({
+                              ...prev,
+                              web_source: { ...prev.web_source, phone_field: e.target.value }
+                            }))
+                          }
+                          className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">İsim Alanı</label>
+                        <input
+                          type="text"
+                          placeholder="name"
+                          value={formCampaign.web_source.name_field || ""}
+                          onChange={(e) =>
+                            setFormCampaign(prev => ({
+                              ...prev,
+                              web_source: { ...prev.web_source, name_field: e.target.value }
+                            }))
+                          }
+                          className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">Harici Kayıt ID</label>
+                        <input
+                          type="text"
+                          placeholder="id"
+                          value={formCampaign.web_source.external_id_field || ""}
+                          onChange={(e) =>
+                            setFormCampaign(prev => ({
+                              ...prev,
+                              web_source: { ...prev.web_source, external_id_field: e.target.value }
+                            }))
+                          }
+                          className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-12 gap-2 items-end">
+                      <div className="col-span-6">
+                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">
+                          Ek AI Değişkenleri (Virgülle)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="borc_tutari, randevu_tarihi"
+                          value={formCampaign.web_source.extra_fields || ""}
+                          onChange={(e) =>
+                            setFormCampaign(prev => ({
+                              ...prev,
+                              web_source: { ...prev.web_source, extra_fields: e.target.value }
+                            }))
+                          }
+                          className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                        />
+                      </div>
+                      <div className="col-span-3">
+                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">Çekim Sıklığı</label>
+                        <select
+                          value={formCampaign.web_source.sync_interval_minutes || 5}
+                          onChange={(e) =>
+                            setFormCampaign(prev => ({
+                              ...prev,
+                              web_source: { ...prev.web_source, sync_interval_minutes: parseInt(e.target.value, 10) || 5 }
+                            }))
+                          }
+                          className={`w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs focus:outline-none focus:ring-2 ${ring}`}
+                        >
+                          <option value={1}>Her 1 dk</option>
+                          <option value={5}>Her 5 dk</option>
+                          <option value={15}>Her 15 dk</option>
+                          <option value={30}>Her 30 dk</option>
+                          <option value={60}>Her 60 dk</option>
+                        </select>
+                      </div>
+                      <div className="col-span-3">
+                        <button
+                          type="button"
+                          onClick={handleTestWebSource}
+                          disabled={wsTesting || !formCampaign.web_source.url}
+                          className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-bold ${bg} ${hover} text-white transition cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1`}
+                        >
+                          <RefreshCw size={12} className={wsTesting ? "animate-spin" : ""} />
+                          <span>{wsTesting ? "Test..." : "Test Et"}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formCampaign.web_source.continuous_mode)}
+                        onChange={(e) =>
+                          setFormCampaign(prev => ({
+                            ...prev,
+                            web_source: { ...prev.web_source, continuous_mode: e.target.checked }
+                          }))
+                        }
+                        className="rounded"
+                      />
+                      <span>Sürekli Akış Modu (Bekleyen numara bitince kampanya kapanmaz, yeni kayıtları çekmeye devam eder)</span>
+                    </label>
+
+                    {/* Live Test & Preview Result */}
+                    {wsTestResult && (
+                      <div
+                        className={`p-3 rounded-xl border text-xs space-y-2 ${
+                          wsTestResult.ok
+                            ? "bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/60"
+                            : "bg-rose-50/70 dark:bg-rose-950/25 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300"
+                        }`}
+                      >
+                        {wsTestResult.ok ? (
+                          <>
+                            <div className="flex items-center justify-between font-bold text-emerald-700 dark:text-emerald-300">
+                              <span>
+                                ✓ Bağlantı başarılı (HTTP {wsTestResult.status_code} · {wsTestResult.elapsed_ms} ms) — {wsTestResult.total_fetched} kayıt bulundu
+                              </span>
+                            </div>
+                            {Array.isArray(wsTestResult.preview) && wsTestResult.preview.length > 0 && (
+                              <div className="overflow-x-auto rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900">
+                                <table className="w-full text-[10px] text-left">
+                                  <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-400 uppercase">
+                                    <tr>
+                                      <th className="px-2 py-1">ID</th>
+                                      <th className="px-2 py-1">Telefon</th>
+                                      <th className="px-2 py-1">İsim</th>
+                                      <th className="px-2 py-1">Ek Alanlar</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono">
+                                    {wsTestResult.preview.slice(0, 5).map((r, i) => (
+                                      <tr key={i}>
+                                        <td className="px-2 py-1 text-slate-500">{r.external_id || "-"}</td>
+                                        <td className="px-2 py-1 font-bold text-slate-800 dark:text-slate-100">{r.phone}</td>
+                                        <td className="px-2 py-1 font-sans text-slate-700 dark:text-slate-200">{r.name || "-"}</td>
+                                        <td className="px-2 py-1 text-slate-500 truncate max-w-[180px]">
+                                          {r.variables && Object.keys(r.variables).length > 0 ? JSON.stringify(r.variables) : "-"}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <div className="font-semibold">{wsTestResult.error || "Test başarısız."}</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* FAZ 3: Arama Sonucu Geri Bildirim Webhook'u */}
+              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Webhook size={15} className="text-indigo-500" />
+                    <div>
+                      <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                        Arama Sonucu Geri Bildirimi (Result Webhook)
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Her çağrı tamamlandığında sonucu, süreyi ve AI özetini dış web servisinize POST eder.
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormCampaign(prev => ({
+                        ...prev,
+                        result_webhook: { ...(prev.result_webhook || DEFAULT_RESULT_WEBHOOK), enabled: !prev.result_webhook?.enabled }
+                      }))
+                    }
+                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${formCampaign.result_webhook?.enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                  >
+                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${formCampaign.result_webhook?.enabled ? "translate-x-5" : "translate-x-0.5"}`} />
+                  </button>
+                </div>
+
+                {formCampaign.result_webhook?.enabled && (
+                  <div className="space-y-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                    <div className="grid grid-cols-12 gap-2">
+                      <input
+                        type="url"
+                        placeholder="https://crm.musteri.com/api/nornia-dialer-result"
+                        value={formCampaign.result_webhook.url || ""}
+                        onChange={(e) =>
+                          setFormCampaign(prev => ({
+                            ...prev,
+                            result_webhook: { ...prev.result_webhook, url: e.target.value }
+                          }))
+                        }
+                        className={`col-span-9 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleTestResultWebhook}
+                        disabled={rwTesting || !formCampaign.result_webhook.url}
+                        className="col-span-3 px-2.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1"
+                      >
+                        <Send size={12} />
+                        <span>{rwTesting ? "Gönd..." : "Test Et"}</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-12 gap-2">
+                      <select
+                        value={formCampaign.result_webhook.auth_type || "hmac"}
+                        onChange={(e) =>
+                          setFormCampaign(prev => ({
+                            ...prev,
+                            result_webhook: { ...prev.result_webhook, auth_type: e.target.value }
+                          }))
+                        }
+                        className={`col-span-5 px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs focus:outline-none focus:ring-2 ${ring}`}
+                      >
+                        <option value="hmac">HMAC-SHA256 (X-Nornia-Signature)</option>
+                        <option value="bearer">Bearer Token</option>
+                        <option value="header">Özel Header</option>
+                        <option value="none">İmzasız / Açık</option>
+                      </select>
+                      {formCampaign.result_webhook.auth_type !== "none" && (
+                        <input
+                          type="password"
+                          placeholder="Webhook Gizli Anahtarı / Token"
+                          value={formCampaign.result_webhook.auth_secret || ""}
+                          onChange={(e) =>
+                            setFormCampaign(prev => ({
+                              ...prev,
+                              result_webhook: { ...prev.result_webhook, auth_secret: e.target.value }
+                            }))
+                          }
+                          className={`col-span-7 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                        />
+                      )}
+                    </div>
+                    {rwTestResult && (
+                      <div
+                        className={`px-3 py-2 rounded-lg text-[11px] font-semibold border ${
+                          rwTestResult.ok
+                            ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300"
+                            : "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300"
+                        }`}
+                      >
+                        {rwTestResult.ok
+                          ? `✓ Test bildirimi başarıyla iletildi (HTTP ${rwTestResult.status_code}).`
+                          : `Webhook hatası: ${rwTestResult.error || `HTTP ${rwTestResult.status_code}`}`}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* FAZ 2: Dış Sistemden Anlık Gönderim (Public API v1 PUSH) */}
+              {editingId && (
+                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                        Dış Sistemden Anlık Numara Gönderme (API Push v1)
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        CRM veya web siteniz bu uç noktaya <span className="font-mono">X-API-Key</span> ile anlık numara gönderebilir.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyPushCurl(editingId)}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      {copiedPushCurl ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                      <span>{copiedPushCurl ? "Kopyalandı" : "cURL Kopyala"}</span>
+                    </button>
+                  </div>
+                  <div className="px-3 py-1.5 rounded-lg bg-slate-900 text-emerald-400 font-mono text-[10px] overflow-x-auto">
+                    POST /api/v1/dialer/campaigns/{editingId}/leads
+                  </div>
+                  <label className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formCampaign.api_continuous_mode)}
+                      onChange={(e) => setFormCampaign(prev => ({ ...prev, api_continuous_mode: e.target.checked }))}
+                      className="rounded"
+                    />
+                    <span>API Dinleme Modu (Yeni PUSH numarası geldikçe aramak için kampanyayı sürekli açık tut)</span>
+                  </label>
+                </div>
+              )}
 
               <div className="flex gap-3 justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
