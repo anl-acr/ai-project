@@ -62,6 +62,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
 
   // Modals & Errors
   const [showCampaignModal, setShowCampaignModal] = useState(false);
+  const [campaignModalTab, setCampaignModalTab] = useState("general"); // general | routing | schedule | web_api | webhook
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [dashboardCampaignId, setDashboardCampaignId] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState({ show: false, id: null });
@@ -295,6 +296,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   // Handle open modal to create campaign
   const handleOpenCreateModal = () => {
     setCampaignError("");
+    setCampaignModalTab("general");
     setWsTestResult(null);
     setRwTestResult(null);
     setEditingId(null);
@@ -323,6 +325,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   // Handle open modal to edit campaign
   const handleOpenEditModal = (c) => {
     setCampaignError("");
+    setCampaignModalTab("general");
     setWsTestResult(null);
     setRwTestResult(null);
     setEditingId(c.id);
@@ -1034,797 +1037,1009 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
         )}
       </div>
 
-      {/* Add / Edit Campaign Modal */}
-      {showCampaignModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 w-full max-w-2xl rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
-              <h3 className="font-bold text-sm text-slate-800 dark:text-white uppercase tracking-wider">
-                {editingId ? "DIŞ ARAMA KAMPANYASINI DÜZENLE" : "YENİ DIŞ ARAMA KAMPANYASI"}
-              </h3>
-              <button
-                onClick={() => setShowCampaignModal(false)}
-                className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
+      {/* Add / Edit Campaign Modal (Left-Sidebar Tabbed Architecture) */}
+      {showCampaignModal && (() => {
+        const MODAL_TABS = [
+          {
+            id: "general",
+            label: "Genel & Arama",
+            desc: "Ad, mod, hat ve kanal",
+            icon: Sliders,
+            activeDot: false,
+          },
+          {
+            id: "routing",
+            label: "Hedef & AMD",
+            desc: "Yönlendirme ve telesekreter",
+            icon: PhoneCall,
+            activeDot: Boolean(formCampaign.amd_enabled),
+          },
+          {
+            id: "schedule",
+            label: "Çalışma Zamanı",
+            desc: "Gün ve saat aralığı",
+            icon: Clock,
+            activeDot: false,
+          },
+          {
+            id: "web_api",
+            label: "Web Servis (API)",
+            desc: "PULL çekim & PUSH API",
+            icon: Globe,
+            activeDot: Boolean(formCampaign.web_source?.enabled || formCampaign.api_continuous_mode),
+          },
+          {
+            id: "webhook",
+            label: "Sonuç Webhook",
+            desc: "Çağrı sonu geri bildirim",
+            icon: Webhook,
+            activeDot: Boolean(formCampaign.result_webhook?.enabled),
+          },
+        ];
 
-            {/* Native Red Error Banner */}
-            {campaignError && (
-              <div className="mx-4 mt-3 p-3 bg-rose-50 dark:bg-rose-950/15 border border-rose-200/50 dark:border-rose-900/30 rounded-xl text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-between animate-in fade-in duration-200 shrink-0">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle size={14} className="shrink-0 text-rose-500" />
-                  <span>{campaignError}</span>
+        const WEEK_DAYS = [
+          { id: "monday", label: "Pzt" },
+          { id: "tuesday", label: "Sal" },
+          { id: "wednesday", label: "Çar" },
+          { id: "thursday", label: "Per" },
+          { id: "friday", label: "Cum" },
+          { id: "saturday", label: "Cmt" },
+          { id: "sunday", label: "Paz" },
+        ];
+
+        const toggleAllowedDay = (dayId) => {
+          setFormCampaign((prev) => {
+            const cur = Array.isArray(prev.allowed_days) ? prev.allowed_days : [];
+            const exists = cur.includes(dayId);
+            const next = exists ? cur.filter((d) => d !== dayId) : [...cur, dayId];
+            return { ...prev, allowed_days: next };
+          });
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+            <div className="bg-white dark:bg-slate-900 w-full max-w-4xl h-[82vh] max-h-[760px] rounded-2xl shadow-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col">
+              {/* Fixed Modal Header */}
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-900">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-9 h-9 rounded-xl ${lightBg} ${text} border ${borderLight} flex items-center justify-center shrink-0`}>
+                    <PhoneCall size={17} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider truncate">
+                      {editingId ? "DIŞ ARAMA KAMPANYASINI DÜZENLE" : "YENİ DIŞ ARAMA KAMPANYASI"}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {formCampaign.name ? formCampaign.name : "Kampanya ayarlarını sol menüdeki kategorilerden yapılandırın"}
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setCampaignError("")}
+                  onClick={() => setShowCampaignModal(false)}
                   className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                  title="Kapat"
                 >
                   <X size={16} />
                 </button>
               </div>
-            )}
 
-            <form onSubmit={handleSaveCampaign} className="p-5 overflow-y-auto space-y-4">
-              {/* Campaign Name */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Kampanya Adı</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Örn: Satış Arama Kampanyası"
-                  value={formCampaign.name}
-                  onChange={(e) => setFormCampaign(prev => ({ ...prev, name: e.target.value }))}
-                  className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                />
-              </div>
-
-              {/* Mode & Trunk */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider flex items-center">
-                    Arama Modu
-                    <InfoTooltip text="Progressive: Temsilci boştaysa arar. Predictive: Tahminleme yapar. Power: Sabit hızda arar." />
-                  </label>
-                  <select
-                    value={formCampaign.dial_mode}
-                    onChange={(e) => setFormCampaign(prev => ({ ...prev, dial_mode: e.target.value }))}
-                    className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                  >
-                    <option value="progressive">Progressive (Temsilciye Duyarlı)</option>
-                    <option value="predictive">Predictive (Yapay Zeka Tahminli)</option>
-                    <option value="power">Power Dialer (Sabit Hızlı Arama)</option>
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">
-                    Arama Çıkış Hattı (Trunk)
-                  </label>
-                  <select
-                    value={formCampaign.outbound_trunk_id}
-                    onChange={(e) => setFormCampaign(prev => ({ ...prev, outbound_trunk_id: parseInt(e.target.value) || 1 }))}
-                    className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                  >
-                    {trunks.map(t => (
-                      <option key={t.id} value={t.id}>{t.trunk_name} ({t.did_number})</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Concurrent & Retries */}
-              <div className="grid grid-cols-3 gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Eşzamanlı Arama Limiti</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="50"
-                    value={formCampaign.concurrent_calls}
-                    onChange={(e) => setFormCampaign(prev => ({ ...prev, concurrent_calls: parseInt(e.target.value) || 1 }))}
-                    className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Tekrar Arama Denemesi</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="10"
-                    value={formCampaign.retry_count}
-                    onChange={(e) => setFormCampaign(prev => ({ ...prev, retry_count: parseInt(e.target.value) || 1 }))}
-                    className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Tekrar Aralığı (Dakika)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="1440"
-                    value={formCampaign.retry_interval_minutes}
-                    onChange={(e) => setFormCampaign(prev => ({ ...prev, retry_interval_minutes: parseInt(e.target.value) || 5 }))}
-                    className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                  />
-                </div>
-              </div>
-
-              {/* Destination Routing */}
-              <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Çağrı Yanıtlandığında Hedef</label>
-                    <select
-                      value={formCampaign.route_destination_type}
-                      onChange={(e) => {
-                        const nextType = e.target.value;
-                        setFormCampaign(prev => ({
-                          ...prev,
-                          route_destination_type: nextType,
-                          route_destination: getDefaultDestinationForType(nextType)
-                        }));
-                      }}
-                      className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                    >
-                      <option value="ai">Yapay Zeka Asistanı</option>
-                      <option value="announcement">Anons Oku &amp; Kapat</option>
-                      <option value="call_flow">Arama Akışına Git</option>
-                      <option value="queue">Kuyruk</option>
-                      <option value="ring_group">Çalma Grubu</option>
-                      <option value="extension">Temsilci Dahili Numarası</option>
-                    </select>
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">
-                      {formCampaign.route_destination_type === "announcement"
-                        ? "Çalınacak Anons"
-                        : formCampaign.route_destination_type === "call_flow"
-                          ? "Arama Akışı Seçimi"
-                          : "Hedef Seçimi"}
-                    </label>
-                    {formCampaign.route_destination_type === "ai" ? (
-                      <select
-                        value={formCampaign.route_destination}
-                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
-                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                      >
-                        {aiAgents.map(a => (
-                          <option key={a.id || a.name} value={a.id || a.name}>{a.name} ({a.role || 'Asistan'})</option>
-                        ))}
-                        {aiAgents.length === 0 && <option value="Sales_AI">Sales_AI (Satış Asistanı)</option>}
-                      </select>
-                    ) : formCampaign.route_destination_type === "announcement" ? (
-                      <select
-                        value={formCampaign.route_destination}
-                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
-                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                      >
-                        {announcements.length === 0 ? (
-                          <option value="">Kayıtlı anons bulunamadı</option>
-                        ) : (
-                          announcements.map(a => (
-                            <option key={a.id || a.filename || a.name} value={a.id || a.filename || a.name}>
-                              {a.name || a.title || a.filename}
-                            </option>
-                          ))
-                        )}
-                      </select>
-                    ) : formCampaign.route_destination_type === "call_flow" ? (
-                      <select
-                        value={formCampaign.route_destination}
-                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
-                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                      >
-                        {callFlows.length === 0 ? (
-                          <option value="">Kayıtlı arama akışı bulunamadı</option>
-                        ) : (
-                          callFlows.map(w => (
-                            <option key={w.id} value={w.id}>
-                              {w.name}{w.extension ? ` (${w.extension})` : ""}
-                            </option>
-                          ))
-                        )}
-                      </select>
-                    ) : formCampaign.route_destination_type === "queue" && queues.length > 0 ? (
-                      <select
-                        value={formCampaign.route_destination}
-                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
-                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                      >
-                        {queues.map(q => (
-                          <option key={q.id || q.extension} value={q.extension || q.id}>
-                            {q.name} ({q.extension})
-                          </option>
-                        ))}
-                      </select>
-                    ) : formCampaign.route_destination_type === "ring_group" && ringGroups.length > 0 ? (
-                      <select
-                        value={formCampaign.route_destination}
-                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
-                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                      >
-                        {ringGroups.map(rg => (
-                          <option key={rg.id || rg.extension} value={rg.extension || rg.id}>
-                            {rg.name} ({rg.extension})
-                          </option>
-                        ))}
-                      </select>
-                    ) : formCampaign.route_destination_type === "extension" && users.length > 0 ? (
-                      <select
-                        value={formCampaign.route_destination}
-                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
-                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                      >
-                        {users.map(u => (
-                          <option key={u.id || u.extension} value={u.extension}>
-                            {u.full_name} ({u.extension})
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        placeholder="Örn: 1000 veya 2000"
-                        value={formCampaign.route_destination}
-                        onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
-                        className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                      />
-                    )}
-                  </div>
-                </div>
-                {formCampaign.route_destination_type === "announcement" && (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Aranan kişi telefonu açtığında seçilen anons okunur ve çağrı otomatik olarak sonlandırılır.
-                  </p>
-                )}
-                {formCampaign.route_destination_type === "call_flow" && (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Aranan kişi telefonu açtığında çağrı seçilen görsel arama akışına (IVR / tuşlama / aktarım akışı) yönlendirilir.
-                  </p>
-                )}
-              </div>
-
-              {/* Working Hours */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Başlangıç Saati</label>
-                  <input
-                    type="time"
-                    value={formCampaign.allowed_hours_start}
-                    onChange={(e) => setFormCampaign(prev => ({ ...prev, allowed_hours_start: e.target.value }))}
-                    className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Bitiş Saati</label>
-                  <input
-                    type="time"
-                    value={formCampaign.allowed_hours_end}
-                    onChange={(e) => setFormCampaign(prev => ({ ...prev, allowed_hours_end: e.target.value }))}
-                    className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
-                  />
-                </div>
-              </div>
-
-              {/* AMD (Answering Machine Detection) & Voicemail Drop */}
-              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Telesekreter Algılama (AMD) & Sesli Mesaj Bırakma</div>
-                    <div className="text-[10px] text-slate-500">Karşı taraf telesekreterse AI çağrısı açılmaz; opsiyonel mesaj bırakılıp kapatılır.</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setFormCampaign(prev => ({ ...prev, amd_enabled: !prev.amd_enabled }))}
-                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${formCampaign.amd_enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
-                  >
-                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${formCampaign.amd_enabled ? "translate-x-5" : "translate-x-0.5"}`} />
-                  </button>
-                </div>
-                {formCampaign.amd_enabled && (
-                  <input
-                    type="text"
-                    placeholder="Telesekretere bırakılacak mesaj (boş bırakılırsa sessizce kapatılır)..."
-                    value={formCampaign.amd_voicemail_drop_text || ""}
-                    onChange={(e) => setFormCampaign(prev => ({ ...prev, amd_voicemail_drop_text: e.target.value }))}
-                    className={`w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 ${ring}`}
-                  />
-                )}
-              </div>
-
-              {/* FAZ 1: Web Service Veri Kaynağı (API PULL) */}
-              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-3">
-                <div className="flex items-center justify-between gap-3">
+              {/* Native Red Error Banner */}
+              {campaignError && (
+                <div className="mx-5 mt-3 p-3 bg-rose-50 dark:bg-rose-950/15 border border-rose-200/50 dark:border-rose-900/30 rounded-xl text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-between animate-in fade-in duration-200 shrink-0">
                   <div className="flex items-center gap-2">
-                    <Globe size={15} className={text} />
-                    <div>
-                      <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                        Web Servisinden Otomatik Numara Çekme (API Pull)
-                      </div>
-                      <div className="text-[10px] text-slate-500">
-                        Harici CRM/ERP JSON servisinden numaraları periyodik olarak çeker, tekrarları ayıklar ve arar.
-                      </div>
-                    </div>
+                    <AlertTriangle size={14} className="shrink-0 text-rose-500" />
+                    <span>{campaignError}</span>
                   </div>
                   <button
                     type="button"
-                    onClick={() =>
-                      setFormCampaign(prev => ({
-                        ...prev,
-                        web_source: { ...(prev.web_source || DEFAULT_WEB_SOURCE), enabled: !prev.web_source?.enabled }
-                      }))
-                    }
-                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${formCampaign.web_source?.enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                    onClick={() => setCampaignError("")}
+                    className="h-7 w-7 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 hover:text-rose-600 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                    title="Kapat"
                   >
-                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${formCampaign.web_source?.enabled ? "translate-x-5" : "translate-x-0.5"}`} />
+                    <X size={14} />
                   </button>
-                </div>
-
-                {formCampaign.web_source?.enabled && (
-                  <div className="space-y-3 pt-2 border-t border-slate-200/70 dark:border-slate-800">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Bağlantı &amp; Uç Nokta</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFormCampaign(prev => ({
-                            ...prev,
-                            web_source: {
-                              ...(prev.web_source || DEFAULT_WEB_SOURCE),
-                              enabled: true,
-                              method: "GET",
-                              url: "http://127.0.0.1:8000/api/v1/demo/dialer-leads",
-                              auth_type: "none",
-                              items_path: "data.items",
-                              phone_field: "phone",
-                              name_field: "name",
-                              external_id_field: "id",
-                              extra_fields: "borc_tutari,randevu_tarihi",
-                            }
-                          }))
-                        }
-                        className={`text-[10px] font-bold ${text} hover:underline cursor-pointer`}
-                      >
-                        Dahili Demo Servisini Doldur
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-12 gap-2">
-                      <select
-                        value={formCampaign.web_source.method || "GET"}
-                        onChange={(e) =>
-                          setFormCampaign(prev => ({
-                            ...prev,
-                            web_source: { ...prev.web_source, method: e.target.value }
-                          }))
-                        }
-                        className={`col-span-3 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 ${ring}`}
-                      >
-                        <option value="GET">GET</option>
-                        <option value="POST">POST</option>
-                      </select>
-                      <input
-                        type="url"
-                        placeholder="https://crm.musteri.com/api/aranacaklar"
-                        value={formCampaign.web_source.url || ""}
-                        onChange={(e) =>
-                          setFormCampaign(prev => ({
-                            ...prev,
-                            web_source: { ...prev.web_source, url: e.target.value }
-                          }))
-                        }
-                        className={`col-span-9 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
-                      />
-                    </div>
-
-                    {formCampaign.web_source.method === "POST" && (
-                      <textarea
-                        rows={2}
-                        placeholder='{"status": "pending", "limit": 100}'
-                        value={formCampaign.web_source.body_json || ""}
-                        onChange={(e) =>
-                          setFormCampaign(prev => ({
-                            ...prev,
-                            web_source: { ...prev.web_source, body_json: e.target.value }
-                          }))
-                        }
-                        className={`w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
-                      />
-                    )}
-
-                    {/* Auth Row */}
-                    <div className="grid grid-cols-12 gap-2">
-                      <select
-                        value={formCampaign.web_source.auth_type || "none"}
-                        onChange={(e) =>
-                          setFormCampaign(prev => ({
-                            ...prev,
-                            web_source: { ...prev.web_source, auth_type: e.target.value }
-                          }))
-                        }
-                        className={`col-span-4 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 ${ring}`}
-                      >
-                        <option value="none">Kimlik Doğrulama Yok</option>
-                        <option value="bearer">Bearer Token</option>
-                        <option value="header">Özel Header (API Key)</option>
-                        <option value="basic">Basic Auth (user:pass)</option>
-                      </select>
-                      {formCampaign.web_source.auth_type === "header" && (
-                        <input
-                          type="text"
-                          placeholder="Header Adı (X-API-Key)"
-                          value={formCampaign.web_source.auth_header_name || ""}
-                          onChange={(e) =>
-                            setFormCampaign(prev => ({
-                              ...prev,
-                              web_source: { ...prev.web_source, auth_header_name: e.target.value }
-                            }))
-                          }
-                          className={`col-span-3 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
-                        />
-                      )}
-                      {formCampaign.web_source.auth_type !== "none" && (
-                        <input
-                          type="password"
-                          placeholder={formCampaign.web_source.auth_type === "basic" ? "kullanici:sifre" : "Token / API Anahtarı"}
-                          value={formCampaign.web_source.auth_token || ""}
-                          onChange={(e) =>
-                            setFormCampaign(prev => ({
-                              ...prev,
-                              web_source: { ...prev.web_source, auth_token: e.target.value }
-                            }))
-                          }
-                          className={`${formCampaign.web_source.auth_type === "header" ? "col-span-5" : "col-span-8"} px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
-                        />
-                      )}
-                    </div>
-
-                    {/* JSON Field Mapping */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                      <div>
-                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">Liste Yolu</label>
-                        <input
-                          type="text"
-                          placeholder="data.items"
-                          value={formCampaign.web_source.items_path || ""}
-                          onChange={(e) =>
-                            setFormCampaign(prev => ({
-                              ...prev,
-                              web_source: { ...prev.web_source, items_path: e.target.value }
-                            }))
-                          }
-                          className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">Telefon Alanı</label>
-                        <input
-                          type="text"
-                          placeholder="phone"
-                          value={formCampaign.web_source.phone_field || ""}
-                          onChange={(e) =>
-                            setFormCampaign(prev => ({
-                              ...prev,
-                              web_source: { ...prev.web_source, phone_field: e.target.value }
-                            }))
-                          }
-                          className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">İsim Alanı</label>
-                        <input
-                          type="text"
-                          placeholder="name"
-                          value={formCampaign.web_source.name_field || ""}
-                          onChange={(e) =>
-                            setFormCampaign(prev => ({
-                              ...prev,
-                              web_source: { ...prev.web_source, name_field: e.target.value }
-                            }))
-                          }
-                          className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">Harici Kayıt ID</label>
-                        <input
-                          type="text"
-                          placeholder="id"
-                          value={formCampaign.web_source.external_id_field || ""}
-                          onChange={(e) =>
-                            setFormCampaign(prev => ({
-                              ...prev,
-                              web_source: { ...prev.web_source, external_id_field: e.target.value }
-                            }))
-                          }
-                          className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-12 gap-2 items-end">
-                      <div className="col-span-6">
-                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">
-                          Ek AI Değişkenleri (Virgülle)
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="borc_tutari, randevu_tarihi"
-                          value={formCampaign.web_source.extra_fields || ""}
-                          onChange={(e) =>
-                            setFormCampaign(prev => ({
-                              ...prev,
-                              web_source: { ...prev.web_source, extra_fields: e.target.value }
-                            }))
-                          }
-                          className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
-                        />
-                      </div>
-                      <div className="col-span-3">
-                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">Çekim Sıklığı</label>
-                        <select
-                          value={formCampaign.web_source.sync_interval_minutes || 5}
-                          onChange={(e) =>
-                            setFormCampaign(prev => ({
-                              ...prev,
-                              web_source: { ...prev.web_source, sync_interval_minutes: parseInt(e.target.value, 10) || 5 }
-                            }))
-                          }
-                          className={`w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs focus:outline-none focus:ring-2 ${ring}`}
-                        >
-                          <option value={1}>Her 1 dk</option>
-                          <option value={5}>Her 5 dk</option>
-                          <option value={15}>Her 15 dk</option>
-                          <option value={30}>Her 30 dk</option>
-                          <option value={60}>Her 60 dk</option>
-                        </select>
-                      </div>
-                      <div className="col-span-3">
-                        <button
-                          type="button"
-                          onClick={handleTestWebSource}
-                          disabled={wsTesting || !formCampaign.web_source.url}
-                          className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-bold ${bg} ${hover} text-white transition cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1`}
-                        >
-                          <RefreshCw size={12} className={wsTesting ? "animate-spin" : ""} />
-                          <span>{wsTesting ? "Test..." : "Test Et"}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <label className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(formCampaign.web_source.continuous_mode)}
-                        onChange={(e) =>
-                          setFormCampaign(prev => ({
-                            ...prev,
-                            web_source: { ...prev.web_source, continuous_mode: e.target.checked }
-                          }))
-                        }
-                        className="rounded"
-                      />
-                      <span>Sürekli Akış Modu (Bekleyen numara bitince kampanya kapanmaz, yeni kayıtları çekmeye devam eder)</span>
-                    </label>
-
-                    {/* Live Test & Preview Result */}
-                    {wsTestResult && (
-                      <div
-                        className={`p-3 rounded-xl border text-xs space-y-2 ${
-                          wsTestResult.ok
-                            ? "bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/60"
-                            : "bg-rose-50/70 dark:bg-rose-950/25 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300"
-                        }`}
-                      >
-                        {wsTestResult.ok ? (
-                          <>
-                            <div className="flex items-center justify-between font-bold text-emerald-700 dark:text-emerald-300">
-                              <span>
-                                ✓ Bağlantı başarılı (HTTP {wsTestResult.status_code} · {wsTestResult.elapsed_ms} ms) — {wsTestResult.total_fetched} kayıt bulundu
-                              </span>
-                            </div>
-                            {Array.isArray(wsTestResult.preview) && wsTestResult.preview.length > 0 && (
-                              <div className="overflow-x-auto rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900">
-                                <table className="w-full text-[10px] text-left">
-                                  <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-400 uppercase">
-                                    <tr>
-                                      <th className="px-2 py-1">ID</th>
-                                      <th className="px-2 py-1">Telefon</th>
-                                      <th className="px-2 py-1">İsim</th>
-                                      <th className="px-2 py-1">Ek Alanlar</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono">
-                                    {wsTestResult.preview.slice(0, 5).map((r, i) => (
-                                      <tr key={i}>
-                                        <td className="px-2 py-1 text-slate-500">{r.external_id || "-"}</td>
-                                        <td className="px-2 py-1 font-bold text-slate-800 dark:text-slate-100">{r.phone}</td>
-                                        <td className="px-2 py-1 font-sans text-slate-700 dark:text-slate-200">{r.name || "-"}</td>
-                                        <td className="px-2 py-1 text-slate-500 truncate max-w-[180px]">
-                                          {r.variables && Object.keys(r.variables).length > 0 ? JSON.stringify(r.variables) : "-"}
-                                        </td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              </div>
-                            )}
-                          </>
-                        ) : (
-                          <div className="font-semibold">{wsTestResult.error || "Test başarısız."}</div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* FAZ 3: Arama Sonucu Geri Bildirim Webhook'u */}
-              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Webhook size={15} className="text-indigo-500" />
-                    <div>
-                      <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                        Arama Sonucu Geri Bildirimi (Result Webhook)
-                      </div>
-                      <div className="text-[10px] text-slate-500">
-                        Her çağrı tamamlandığında sonucu, süreyi ve AI özetini dış web servisinize POST eder.
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setFormCampaign(prev => ({
-                        ...prev,
-                        result_webhook: { ...(prev.result_webhook || DEFAULT_RESULT_WEBHOOK), enabled: !prev.result_webhook?.enabled }
-                      }))
-                    }
-                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${formCampaign.result_webhook?.enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
-                  >
-                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${formCampaign.result_webhook?.enabled ? "translate-x-5" : "translate-x-0.5"}`} />
-                  </button>
-                </div>
-
-                {formCampaign.result_webhook?.enabled && (
-                  <div className="space-y-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
-                    <div className="grid grid-cols-12 gap-2">
-                      <input
-                        type="url"
-                        placeholder="https://crm.musteri.com/api/nornia-dialer-result"
-                        value={formCampaign.result_webhook.url || ""}
-                        onChange={(e) =>
-                          setFormCampaign(prev => ({
-                            ...prev,
-                            result_webhook: { ...prev.result_webhook, url: e.target.value }
-                          }))
-                        }
-                        className={`col-span-9 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
-                      />
-                      <button
-                        type="button"
-                        onClick={handleTestResultWebhook}
-                        disabled={rwTesting || !formCampaign.result_webhook.url}
-                        className="col-span-3 px-2.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1"
-                      >
-                        <Send size={12} />
-                        <span>{rwTesting ? "Gönd..." : "Test Et"}</span>
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-12 gap-2">
-                      <select
-                        value={formCampaign.result_webhook.auth_type || "hmac"}
-                        onChange={(e) =>
-                          setFormCampaign(prev => ({
-                            ...prev,
-                            result_webhook: { ...prev.result_webhook, auth_type: e.target.value }
-                          }))
-                        }
-                        className={`col-span-5 px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs focus:outline-none focus:ring-2 ${ring}`}
-                      >
-                        <option value="hmac">HMAC-SHA256 (X-Nornia-Signature)</option>
-                        <option value="bearer">Bearer Token</option>
-                        <option value="header">Özel Header</option>
-                        <option value="none">İmzasız / Açık</option>
-                      </select>
-                      {formCampaign.result_webhook.auth_type !== "none" && (
-                        <input
-                          type="password"
-                          placeholder="Webhook Gizli Anahtarı / Token"
-                          value={formCampaign.result_webhook.auth_secret || ""}
-                          onChange={(e) =>
-                            setFormCampaign(prev => ({
-                              ...prev,
-                              result_webhook: { ...prev.result_webhook, auth_secret: e.target.value }
-                            }))
-                          }
-                          className={`col-span-7 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
-                        />
-                      )}
-                    </div>
-                    {rwTestResult && (
-                      <div
-                        className={`px-3 py-2 rounded-lg text-[11px] font-semibold border ${
-                          rwTestResult.ok
-                            ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300"
-                            : "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300"
-                        }`}
-                      >
-                        {rwTestResult.ok
-                          ? `✓ Test bildirimi başarıyla iletildi (HTTP ${rwTestResult.status_code}).`
-                          : `Webhook hatası: ${rwTestResult.error || `HTTP ${rwTestResult.status_code}`}`}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* FAZ 2: Dış Sistemden Anlık Gönderim (Public API v1 PUSH) */}
-              {editingId && (
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                        Dış Sistemden Anlık Numara Gönderme (API Push v1)
-                      </div>
-                      <div className="text-[10px] text-slate-500">
-                        CRM veya web siteniz bu uç noktaya <span className="font-mono">X-API-Key</span> ile anlık numara gönderebilir.
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyPushCurl(editingId)}
-                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center gap-1 cursor-pointer shrink-0"
-                    >
-                      {copiedPushCurl ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
-                      <span>{copiedPushCurl ? "Kopyalandı" : "cURL Kopyala"}</span>
-                    </button>
-                  </div>
-                  <div className="px-3 py-1.5 rounded-lg bg-slate-900 text-emerald-400 font-mono text-[10px] overflow-x-auto">
-                    POST /api/v1/dialer/campaigns/{editingId}/leads
-                  </div>
-                  <label className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(formCampaign.api_continuous_mode)}
-                      onChange={(e) => setFormCampaign(prev => ({ ...prev, api_continuous_mode: e.target.checked }))}
-                      className="rounded"
-                    />
-                    <span>API Dinleme Modu (Yeni PUSH numarası geldikçe aramak için kampanyayı sürekli açık tut)</span>
-                  </label>
                 </div>
               )}
 
-              <div className="flex gap-3 justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setShowCampaignModal(false)}
-                  className="px-4 py-2 rounded-xl font-bold text-xs bg-rose-600 hover:bg-rose-500 text-white shadow-sm shadow-rose-500/20 transition cursor-pointer"
-                >
-                  Vazgeç
-                </button>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className={`px-4 py-2 ${bg} ${hover} text-white rounded-xl text-xs font-bold transition shadow-md shadow-rose-600/15`}
-                >
-                  {loading ? "Kaydediliyor..." : "Kampanyayı Kaydet"}
-                </button>
-              </div>
-            </form>
+              {/* Form wrapping Two-Column Sidebar + Content + Fixed Footer */}
+              <form onSubmit={handleSaveCampaign} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+                <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
+                  {/* Left Sidebar Navigation */}
+                  <aside className="w-full md:w-56 shrink-0 border-b md:border-b-0 md:border-r border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-2.5 md:p-3 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto">
+                    {MODAL_TABS.map((tab) => {
+                      const TabIcon = tab.icon;
+                      const isActive = campaignModalTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setCampaignModalTab(tab.id)}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition-all shrink-0 md:w-full cursor-pointer ${
+                            isActive
+                              ? `${bg} text-white shadow-sm`
+                              : "text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/70"
+                          }`}
+                        >
+                          <TabIcon size={15} className="shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-extrabold leading-tight truncate flex items-center justify-between gap-1.5">
+                              <span>{tab.label}</span>
+                              {tab.activeDot && (
+                                <span
+                                  className={`w-2 h-2 rounded-full shrink-0 ${
+                                    isActive ? "bg-white" : "bg-emerald-500"
+                                  }`}
+                                  title="Aktif"
+                                />
+                              )}
+                            </div>
+                            <div
+                              className={`text-[10px] truncate mt-0.5 hidden md:block ${
+                                isActive ? "text-white/80" : "text-slate-400 dark:text-slate-500"
+                              }`}
+                            >
+                              {tab.desc}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </aside>
+
+                  {/* Right Scrollable Content Pane */}
+                  <div className="flex-1 overflow-y-auto p-5 md:p-6 space-y-5">
+                    {/* TAB 1: GENEL & ARAMA */}
+                    {campaignModalTab === "general" && (
+                      <div className="space-y-5">
+                        <div>
+                          <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                            Genel Kampanya &amp; Arama Ayarları
+                          </h4>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Kampanyanın temel adını, çıkış trunk hattını, arama hızını ve tekrar deneme kurallarını belirleyin.
+                          </p>
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
+                          <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Kampanya Adı</label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="Örn: Satış Arama Kampanyası"
+                            value={formCampaign.name}
+                            onChange={(e) => setFormCampaign(prev => ({ ...prev, name: e.target.value }))}
+                            className={`px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="flex flex-col gap-1.5">
+                            <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider flex items-center">
+                              Arama Modu
+                              <InfoTooltip text="Progressive: Temsilci boştaysa arar. Predictive: Tahminleme yapar. Power: Sabit hızda arar." />
+                            </label>
+                            <select
+                              value={formCampaign.dial_mode}
+                              onChange={(e) => setFormCampaign(prev => ({ ...prev, dial_mode: e.target.value }))}
+                              className={`px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                            >
+                              <option value="progressive">Progressive (Temsilciye Duyarlı)</option>
+                              <option value="predictive">Predictive (Yapay Zeka Tahminli)</option>
+                              <option value="power">Power Dialer (Sabit Hızlı Arama)</option>
+                            </select>
+                          </div>
+
+                          <div className="flex flex-col gap-1.5">
+                            <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">
+                              Arama Çıkış Hattı (Trunk)
+                            </label>
+                            <select
+                              value={formCampaign.outbound_trunk_id}
+                              onChange={(e) => setFormCampaign(prev => ({ ...prev, outbound_trunk_id: parseInt(e.target.value) || 1 }))}
+                              className={`px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                            >
+                              {trunks.map(t => (
+                                <option key={t.id} value={t.id}>{t.trunk_name} ({t.did_number})</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                          <div className="flex flex-col gap-1.5">
+                            <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Eşzamanlı Arama Limiti</label>
+                            <input
+                              type="number"
+                              min="1"
+                              max="50"
+                              value={formCampaign.concurrent_calls}
+                              onChange={(e) => setFormCampaign(prev => ({ ...prev, concurrent_calls: parseInt(e.target.value) || 1 }))}
+                              className={`px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                            />
+                          </div>
+
+                          <div className="flex flex-col gap-1.5">
+                            <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Tekrar Arama Denemesi</label>
+                            <input
+                              type="number"
+                              min="1"
+                              max="10"
+                              value={formCampaign.retry_count}
+                              onChange={(e) => setFormCampaign(prev => ({ ...prev, retry_count: parseInt(e.target.value) || 1 }))}
+                              className={`px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                            />
+                          </div>
+
+                          <div className="flex flex-col gap-1.5">
+                            <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Tekrar Aralığı (Dakika)</label>
+                            <input
+                              type="number"
+                              min="1"
+                              max="1440"
+                              value={formCampaign.retry_interval_minutes}
+                              onChange={(e) => setFormCampaign(prev => ({ ...prev, retry_interval_minutes: parseInt(e.target.value) || 5 }))}
+                              className={`px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 2: HEDEF & AMD */}
+                    {campaignModalTab === "routing" && (
+                      <div className="space-y-5">
+                        <div>
+                          <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                            Çağrı Hedefi &amp; Telesekreter Algılama (AMD)
+                          </h4>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Aranan kişi yanıt verdiğinde çağrının nereye bağlanacağını ve telesekreter davranışını seçin.
+                          </p>
+                        </div>
+
+                        <div className="space-y-2.5 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="flex flex-col gap-1.5">
+                              <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Çağrı Yanıtlandığında Hedef</label>
+                              <select
+                                value={formCampaign.route_destination_type}
+                                onChange={(e) => {
+                                  const nextType = e.target.value;
+                                  setFormCampaign(prev => ({
+                                    ...prev,
+                                    route_destination_type: nextType,
+                                    route_destination: getDefaultDestinationForType(nextType)
+                                  }));
+                                }}
+                                className={`px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                              >
+                                <option value="ai">Yapay Zeka Asistanı</option>
+                                <option value="announcement">Anons Oku &amp; Kapat</option>
+                                <option value="call_flow">Arama Akışına Git</option>
+                                <option value="queue">Kuyruk</option>
+                                <option value="ring_group">Çalma Grubu</option>
+                                <option value="extension">Temsilci Dahili Numarası</option>
+                              </select>
+                            </div>
+
+                            <div className="flex flex-col gap-1.5">
+                              <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">
+                                {formCampaign.route_destination_type === "announcement"
+                                  ? "Çalınacak Anons"
+                                  : formCampaign.route_destination_type === "call_flow"
+                                    ? "Arama Akışı Seçimi"
+                                    : "Hedef Seçimi"}
+                              </label>
+                              {formCampaign.route_destination_type === "ai" ? (
+                                <select
+                                  value={formCampaign.route_destination}
+                                  onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                                  className={`px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                                >
+                                  {aiAgents.map(a => (
+                                    <option key={a.id || a.name} value={a.id || a.name}>{a.name} ({a.role || 'Asistan'})</option>
+                                  ))}
+                                  {aiAgents.length === 0 && <option value="Sales_AI">Sales_AI (Satış Asistanı)</option>}
+                                </select>
+                              ) : formCampaign.route_destination_type === "announcement" ? (
+                                <select
+                                  value={formCampaign.route_destination}
+                                  onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                                  className={`px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                                >
+                                  {announcements.length === 0 ? (
+                                    <option value="">Kayıtlı anons bulunamadı</option>
+                                  ) : (
+                                    announcements.map(a => (
+                                      <option key={a.id || a.filename || a.name} value={a.id || a.filename || a.name}>
+                                        {a.name || a.title || a.filename}
+                                      </option>
+                                    ))
+                                  )}
+                                </select>
+                              ) : formCampaign.route_destination_type === "call_flow" ? (
+                                <select
+                                  value={formCampaign.route_destination}
+                                  onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                                  className={`px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                                >
+                                  {callFlows.length === 0 ? (
+                                    <option value="">Kayıtlı arama akışı bulunamadı</option>
+                                  ) : (
+                                    callFlows.map(w => (
+                                      <option key={w.id} value={w.id}>
+                                        {w.name}{w.extension ? ` (${w.extension})` : ""}
+                                      </option>
+                                    ))
+                                  )}
+                                </select>
+                              ) : formCampaign.route_destination_type === "queue" && queues.length > 0 ? (
+                                <select
+                                  value={formCampaign.route_destination}
+                                  onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                                  className={`px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                                >
+                                  {queues.map(q => (
+                                    <option key={q.id || q.extension} value={q.extension || q.id}>
+                                      {q.name} ({q.extension})
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : formCampaign.route_destination_type === "ring_group" && ringGroups.length > 0 ? (
+                                <select
+                                  value={formCampaign.route_destination}
+                                  onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                                  className={`px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                                >
+                                  {ringGroups.map(rg => (
+                                    <option key={rg.id || rg.extension} value={rg.extension || rg.id}>
+                                      {rg.name} ({rg.extension})
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : formCampaign.route_destination_type === "extension" && users.length > 0 ? (
+                                <select
+                                  value={formCampaign.route_destination}
+                                  onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                                  className={`px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                                >
+                                  {users.map(u => (
+                                    <option key={u.id || u.extension} value={u.extension}>
+                                      {u.full_name} ({u.extension})
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  type="text"
+                                  placeholder="Örn: 1000 veya 2000"
+                                  value={formCampaign.route_destination}
+                                  onChange={(e) => setFormCampaign(prev => ({ ...prev, route_destination: e.target.value }))}
+                                  className={`px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                                />
+                              )}
+                            </div>
+                          </div>
+                          {formCampaign.route_destination_type === "announcement" && (
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Aranan kişi telefonu açtığında seçilen anons okunur ve çağrı otomatik olarak sonlandırılır.
+                            </p>
+                          )}
+                          {formCampaign.route_destination_type === "call_flow" && (
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Aranan kişi telefonu açtığında çağrı seçilen görsel arama akışına (IVR / tuşlama / aktarım akışı) yönlendirilir.
+                            </p>
+                          )}
+                        </div>
+
+                        {/* AMD Card */}
+                        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Telesekreter Algılama (AMD) &amp; Sesli Mesaj Bırakma</div>
+                              <div className="text-[10px] text-slate-500 mt-0.5">Karşı taraf telesekreterse AI/temsilci bağlanmaz; opsiyonel mesaj bırakılıp kapatılır.</div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setFormCampaign(prev => ({ ...prev, amd_enabled: !prev.amd_enabled }))}
+                              className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${formCampaign.amd_enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                            >
+                              <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${formCampaign.amd_enabled ? "translate-x-5" : "translate-x-0.5"}`} />
+                            </button>
+                          </div>
+                          {formCampaign.amd_enabled && (
+                            <input
+                              type="text"
+                              placeholder="Telesekretere bırakılacak mesaj (boş bırakılırsa sessizce kapatılır)..."
+                              value={formCampaign.amd_voicemail_drop_text || ""}
+                              onChange={(e) => setFormCampaign(prev => ({ ...prev, amd_voicemail_drop_text: e.target.value }))}
+                              className={`w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 ${ring}`}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 3: ÇALIŞMA ZAMANI */}
+                    {campaignModalTab === "schedule" && (
+                      <div className="space-y-5">
+                        <div>
+                          <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                            Arama Günleri &amp; Saat Penceresi (TSİ)
+                          </h4>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Dış arama motoru yalnızca seçili gün ve saat aralığında arama başlatır; mesai dışında otomatik bekler.
+                          </p>
+                        </div>
+
+                        <div className="space-y-2">
+                          <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider block">
+                            İzin Verilen Günler
+                          </label>
+                          <div className="flex flex-wrap gap-2">
+                            {WEEK_DAYS.map((d) => {
+                              const active = (formCampaign.allowed_days || []).includes(d.id);
+                              return (
+                                <button
+                                  key={d.id}
+                                  type="button"
+                                  onClick={() => toggleAllowedDay(d.id)}
+                                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                                    active
+                                      ? `${bg} text-white border-transparent shadow-sm`
+                                      : "bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                  }`}
+                                >
+                                  {d.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="flex flex-col gap-1.5">
+                            <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Başlangıç Saati</label>
+                            <input
+                              type="time"
+                              value={formCampaign.allowed_hours_start}
+                              onChange={(e) => setFormCampaign(prev => ({ ...prev, allowed_hours_start: e.target.value }))}
+                              className={`px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                            />
+                          </div>
+
+                          <div className="flex flex-col gap-1.5">
+                            <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Bitiş Saati</label>
+                            <input
+                              type="time"
+                              value={formCampaign.allowed_hours_end}
+                              onChange={(e) => setFormCampaign(prev => ({ ...prev, allowed_hours_end: e.target.value }))}
+                              className={`px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 4: WEB SERVİS (API PULL & PUSH) */}
+                    {campaignModalTab === "web_api" && (
+                      <div className="space-y-5">
+                        <div>
+                          <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                            Web Servis &amp; Public API Entegrasyonu
+                          </h4>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Harici CRM/ERP servisinden otomatik numara çekebilir (PULL) veya dış sisteminizden anlık kayıt gönderebilirsiniz (PUSH).
+                          </p>
+                        </div>
+
+                        {/* PULL Card */}
+                        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2">
+                              <Globe size={15} className={text} />
+                              <div>
+                                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                                  Otomatik Numara Çekme (API Pull)
+                                </div>
+                                <div className="text-[10px] text-slate-500">
+                                  Harici JSON servisinden numaraları belirli aralıklarla çeker ve tekrarları ayıklar.
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFormCampaign(prev => ({
+                                  ...prev,
+                                  web_source: { ...(prev.web_source || DEFAULT_WEB_SOURCE), enabled: !prev.web_source?.enabled }
+                                }))
+                              }
+                              className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${formCampaign.web_source?.enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                            >
+                              <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${formCampaign.web_source?.enabled ? "translate-x-5" : "translate-x-0.5"}`} />
+                            </button>
+                          </div>
+
+                          {formCampaign.web_source?.enabled && (
+                            <div className="space-y-3 pt-2.5 border-t border-slate-200/70 dark:border-slate-800">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Bağlantı &amp; Uç Nokta</span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setFormCampaign(prev => ({
+                                      ...prev,
+                                      web_source: {
+                                        ...(prev.web_source || DEFAULT_WEB_SOURCE),
+                                        enabled: true,
+                                        method: "GET",
+                                        url: "http://127.0.0.1:8000/api/v1/demo/dialer-leads",
+                                        auth_type: "none",
+                                        items_path: "data.items",
+                                        phone_field: "phone",
+                                        name_field: "name",
+                                        external_id_field: "id",
+                                        extra_fields: "borc_tutari,randevu_tarihi",
+                                      }
+                                    }))
+                                  }
+                                  className={`text-[11px] font-bold ${text} hover:underline cursor-pointer`}
+                                >
+                                  Dahili Demo Servisini Doldur
+                                </button>
+                              </div>
+
+                              <div className="grid grid-cols-12 gap-2">
+                                <select
+                                  value={formCampaign.web_source.method || "GET"}
+                                  onChange={(e) =>
+                                    setFormCampaign(prev => ({
+                                      ...prev,
+                                      web_source: { ...prev.web_source, method: e.target.value }
+                                    }))
+                                  }
+                                  className={`col-span-3 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 ${ring}`}
+                                >
+                                  <option value="GET">GET</option>
+                                  <option value="POST">POST</option>
+                                </select>
+                                <input
+                                  type="url"
+                                  placeholder="https://crm.musteri.com/api/aranacaklar"
+                                  value={formCampaign.web_source.url || ""}
+                                  onChange={(e) =>
+                                    setFormCampaign(prev => ({
+                                      ...prev,
+                                      web_source: { ...prev.web_source, url: e.target.value }
+                                    }))
+                                  }
+                                  className={`col-span-9 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                                />
+                              </div>
+
+                              {formCampaign.web_source.method === "POST" && (
+                                <textarea
+                                  rows={2}
+                                  placeholder='{"status": "pending", "limit": 100}'
+                                  value={formCampaign.web_source.body_json || ""}
+                                  onChange={(e) =>
+                                    setFormCampaign(prev => ({
+                                      ...prev,
+                                      web_source: { ...prev.web_source, body_json: e.target.value }
+                                    }))
+                                  }
+                                  className={`w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                                />
+                              )}
+
+                              <div className="grid grid-cols-12 gap-2">
+                                <select
+                                  value={formCampaign.web_source.auth_type || "none"}
+                                  onChange={(e) =>
+                                    setFormCampaign(prev => ({
+                                      ...prev,
+                                      web_source: { ...prev.web_source, auth_type: e.target.value }
+                                    }))
+                                  }
+                                  className={`col-span-4 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 ${ring}`}
+                                >
+                                  <option value="none">Kimlik Doğrulama Yok</option>
+                                  <option value="bearer">Bearer Token</option>
+                                  <option value="header">Özel Header (API Key)</option>
+                                  <option value="basic">Basic Auth (user:pass)</option>
+                                </select>
+                                {formCampaign.web_source.auth_type === "header" && (
+                                  <input
+                                    type="text"
+                                    placeholder="Header (X-API-Key)"
+                                    value={formCampaign.web_source.auth_header_name || ""}
+                                    onChange={(e) =>
+                                      setFormCampaign(prev => ({
+                                        ...prev,
+                                        web_source: { ...prev.web_source, auth_header_name: e.target.value }
+                                      }))
+                                    }
+                                    className={`col-span-3 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                                  />
+                                )}
+                                {formCampaign.web_source.auth_type !== "none" && (
+                                  <input
+                                    type="password"
+                                    placeholder={formCampaign.web_source.auth_type === "basic" ? "kullanici:sifre" : "Token / API Anahtarı"}
+                                    value={formCampaign.web_source.auth_token || ""}
+                                    onChange={(e) =>
+                                      setFormCampaign(prev => ({
+                                        ...prev,
+                                        web_source: { ...prev.web_source, auth_token: e.target.value }
+                                      }))
+                                    }
+                                    className={`${formCampaign.web_source.auth_type === "header" ? "col-span-5" : "col-span-8"} px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                                  />
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                <div>
+                                  <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">Liste Yolu</label>
+                                  <input
+                                    type="text"
+                                    placeholder="data.items"
+                                    value={formCampaign.web_source.items_path || ""}
+                                    onChange={(e) =>
+                                      setFormCampaign(prev => ({
+                                        ...prev,
+                                        web_source: { ...prev.web_source, items_path: e.target.value }
+                                      }))
+                                    }
+                                    className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">Telefon Alanı</label>
+                                  <input
+                                    type="text"
+                                    placeholder="phone"
+                                    value={formCampaign.web_source.phone_field || ""}
+                                    onChange={(e) =>
+                                      setFormCampaign(prev => ({
+                                        ...prev,
+                                        web_source: { ...prev.web_source, phone_field: e.target.value }
+                                      }))
+                                    }
+                                    className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">İsim Alanı</label>
+                                  <input
+                                    type="text"
+                                    placeholder="name"
+                                    value={formCampaign.web_source.name_field || ""}
+                                    onChange={(e) =>
+                                      setFormCampaign(prev => ({
+                                        ...prev,
+                                        web_source: { ...prev.web_source, name_field: e.target.value }
+                                      }))
+                                    }
+                                    className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">Harici Kayıt ID</label>
+                                  <input
+                                    type="text"
+                                    placeholder="id"
+                                    value={formCampaign.web_source.external_id_field || ""}
+                                    onChange={(e) =>
+                                      setFormCampaign(prev => ({
+                                        ...prev,
+                                        web_source: { ...prev.web_source, external_id_field: e.target.value }
+                                      }))
+                                    }
+                                    className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-12 gap-2 items-end">
+                                <div className="col-span-6">
+                                  <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">
+                                    Ek AI Değişkenleri (Virgülle)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    placeholder="borc_tutari, randevu_tarihi"
+                                    value={formCampaign.web_source.extra_fields || ""}
+                                    onChange={(e) =>
+                                      setFormCampaign(prev => ({
+                                        ...prev,
+                                        web_source: { ...prev.web_source, extra_fields: e.target.value }
+                                      }))
+                                    }
+                                    className={`w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                                  />
+                                </div>
+                                <div className="col-span-3">
+                                  <label className="block text-[9px] font-bold uppercase text-slate-400 mb-1">Çekim Sıklığı</label>
+                                  <select
+                                    value={formCampaign.web_source.sync_interval_minutes || 5}
+                                    onChange={(e) =>
+                                      setFormCampaign(prev => ({
+                                        ...prev,
+                                        web_source: { ...prev.web_source, sync_interval_minutes: parseInt(e.target.value, 10) || 5 }
+                                      }))
+                                    }
+                                    className={`w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs focus:outline-none focus:ring-2 ${ring}`}
+                                  >
+                                    <option value={1}>Her 1 dk</option>
+                                    <option value={5}>Her 5 dk</option>
+                                    <option value={15}>Her 15 dk</option>
+                                    <option value={30}>Her 30 dk</option>
+                                    <option value={60}>Her 60 dk</option>
+                                  </select>
+                                </div>
+                                <div className="col-span-3">
+                                  <button
+                                    type="button"
+                                    onClick={handleTestWebSource}
+                                    disabled={wsTesting || !formCampaign.web_source.url}
+                                    className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-bold ${bg} ${hover} text-white transition cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1`}
+                                  >
+                                    <RefreshCw size={12} className={wsTesting ? "animate-spin" : ""} />
+                                    <span>{wsTesting ? "Test..." : "Test Et"}</span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              <label className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(formCampaign.web_source.continuous_mode)}
+                                  onChange={(e) =>
+                                    setFormCampaign(prev => ({
+                                      ...prev,
+                                      web_source: { ...prev.web_source, continuous_mode: e.target.checked }
+                                    }))
+                                  }
+                                  className="rounded"
+                                />
+                                <span>Sürekli Akış Modu (Bekleyen numara bitince kampanya kapanmaz, yeni kayıtları çekmeye devam eder)</span>
+                              </label>
+
+                              {wsTestResult && (
+                                <div
+                                  className={`p-3 rounded-xl border text-xs space-y-2 ${
+                                    wsTestResult.ok
+                                      ? "bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/60"
+                                      : "bg-rose-50/70 dark:bg-rose-950/25 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300"
+                                  }`}
+                                >
+                                  {wsTestResult.ok ? (
+                                    <>
+                                      <div className="font-bold text-emerald-700 dark:text-emerald-300">
+                                        ✓ Bağlantı başarılı (HTTP {wsTestResult.status_code} · {wsTestResult.elapsed_ms} ms) — {wsTestResult.total_fetched} kayıt bulundu
+                                      </div>
+                                      {Array.isArray(wsTestResult.preview) && wsTestResult.preview.length > 0 && (
+                                        <div className="overflow-x-auto rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900">
+                                          <table className="w-full text-[10px] text-left">
+                                            <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-400 uppercase">
+                                              <tr>
+                                                <th className="px-2 py-1">ID</th>
+                                                <th className="px-2 py-1">Telefon</th>
+                                                <th className="px-2 py-1">İsim</th>
+                                                <th className="px-2 py-1">Ek Alanlar</th>
+                                              </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono">
+                                              {wsTestResult.preview.slice(0, 5).map((r, i) => (
+                                                <tr key={i}>
+                                                  <td className="px-2 py-1 text-slate-500">{r.external_id || "-"}</td>
+                                                  <td className="px-2 py-1 font-bold text-slate-800 dark:text-slate-100">{r.phone}</td>
+                                                  <td className="px-2 py-1 font-sans text-slate-700 dark:text-slate-200">{r.name || "-"}</td>
+                                                  <td className="px-2 py-1 text-slate-500 truncate max-w-[200px]">
+                                                    {r.variables && Object.keys(r.variables).length > 0 ? JSON.stringify(r.variables) : "-"}
+                                                  </td>
+                                                </tr>
+                                              ))}
+                                            </tbody>
+                                          </table>
+                                        </div>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <div className="font-semibold">{wsTestResult.error || "Test başarısız."}</div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* PUSH Card */}
+                        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                                Dış Sistemden Anlık Numara Gönderme (API Push v1)
+                              </div>
+                              <div className="text-[10px] text-slate-500 mt-0.5">
+                                CRM veya web siteniz bu uç noktaya <span className="font-mono">X-API-Key</span> ile anlık numara gönderebilir.
+                              </div>
+                            </div>
+                            {editingId && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopyPushCurl(editingId)}
+                                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                              >
+                                {copiedPushCurl ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                                <span>{copiedPushCurl ? "Kopyalandı" : "cURL Kopyala"}</span>
+                              </button>
+                            )}
+                          </div>
+                          <div className="px-3 py-2 rounded-lg bg-slate-900 text-emerald-400 font-mono text-[11px] overflow-x-auto">
+                            {editingId
+                              ? `POST /api/v1/dialer/campaigns/${editingId}/leads`
+                              : "Kampanya kaydedildikten sonra özel API Push uç noktası otomatik oluşacaktır."}
+                          </div>
+                          <label className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(formCampaign.api_continuous_mode)}
+                              onChange={(e) => setFormCampaign(prev => ({ ...prev, api_continuous_mode: e.target.checked }))}
+                              className="rounded"
+                            />
+                            <span>API Dinleme Modu (Yeni PUSH numarası geldikçe aramak için kampanyayı sürekli açık tut)</span>
+                          </label>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 5: SONUÇ WEBHOOK */}
+                    {campaignModalTab === "webhook" && (
+                      <div className="space-y-5">
+                        <div>
+                          <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                            Arama Sonucu Geri Bildirimi (Result Webhook)
+                          </h4>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Her arama tamamlandığında sonucu, konuşma süresini, harici kayıt ID&apos;sini ve AI özetini dış web servisinize otomatik POST edin.
+                          </p>
+                        </div>
+
+                        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2">
+                              <Webhook size={15} className="text-indigo-500" />
+                              <div>
+                                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                                  Sonuç Webhook Bildirimini Etkinleştir
+                                </div>
+                                <div className="text-[10px] text-slate-500">
+                                  HMAC-SHA256 imza, Bearer Token veya özel header ile güvenli teslimat.
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFormCampaign(prev => ({
+                                  ...prev,
+                                  result_webhook: { ...(prev.result_webhook || DEFAULT_RESULT_WEBHOOK), enabled: !prev.result_webhook?.enabled }
+                                }))
+                              }
+                              className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${formCampaign.result_webhook?.enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                            >
+                              <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${formCampaign.result_webhook?.enabled ? "translate-x-5" : "translate-x-0.5"}`} />
+                            </button>
+                          </div>
+
+                          {formCampaign.result_webhook?.enabled && (
+                            <div className="space-y-3 pt-2.5 border-t border-slate-200/70 dark:border-slate-800">
+                              <div className="grid grid-cols-12 gap-2">
+                                <input
+                                  type="url"
+                                  placeholder="https://crm.musteri.com/api/nornia-dialer-result"
+                                  value={formCampaign.result_webhook.url || ""}
+                                  onChange={(e) =>
+                                    setFormCampaign(prev => ({
+                                      ...prev,
+                                      result_webhook: { ...prev.result_webhook, url: e.target.value }
+                                    }))
+                                  }
+                                  className={`col-span-9 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={handleTestResultWebhook}
+                                  disabled={rwTesting || !formCampaign.result_webhook.url}
+                                  className="col-span-3 px-2.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1"
+                                >
+                                  <Send size={12} />
+                                  <span>{rwTesting ? "Gönd..." : "Test Et"}</span>
+                                </button>
+                              </div>
+                              <div className="grid grid-cols-12 gap-2">
+                                <select
+                                  value={formCampaign.result_webhook.auth_type || "hmac"}
+                                  onChange={(e) =>
+                                    setFormCampaign(prev => ({
+                                      ...prev,
+                                      result_webhook: { ...prev.result_webhook, auth_type: e.target.value }
+                                    }))
+                                  }
+                                  className={`col-span-5 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 ${ring}`}
+                                >
+                                  <option value="hmac">HMAC-SHA256 (X-Nornia-Signature)</option>
+                                  <option value="bearer">Bearer Token</option>
+                                  <option value="header">Özel Header</option>
+                                  <option value="none">İmzasız / Açık</option>
+                                </select>
+                                {formCampaign.result_webhook.auth_type !== "none" && (
+                                  <input
+                                    type="password"
+                                    placeholder="Webhook Gizli Anahtarı / Token"
+                                    value={formCampaign.result_webhook.auth_secret || ""}
+                                    onChange={(e) =>
+                                      setFormCampaign(prev => ({
+                                        ...prev,
+                                        result_webhook: { ...prev.result_webhook, auth_secret: e.target.value }
+                                      }))
+                                    }
+                                    className={`col-span-7 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 ${ring}`}
+                                  />
+                                )}
+                              </div>
+
+                              {rwTestResult && (
+                                <div
+                                  className={`px-3 py-2 rounded-lg text-[11px] font-semibold border ${
+                                    rwTestResult.ok
+                                      ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300"
+                                      : "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300"
+                                  }`}
+                                >
+                                  {rwTestResult.ok
+                                    ? `✓ Test bildirimi başarıyla iletildi (HTTP ${rwTestResult.status_code}).`
+                                    : `Webhook hatası: ${rwTestResult.error || `HTTP ${rwTestResult.status_code}`}`}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Fixed Modal Footer */}
+                <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex items-center justify-between gap-3 shrink-0">
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500 hidden sm:inline">
+                    Tüm sekmelerdeki değişiklikler tek seferde kaydedilir.
+                  </span>
+                  <div className="flex items-center gap-2.5 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => setShowCampaignModal(false)}
+                      className="px-4 py-2 rounded-xl font-bold text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                    >
+                      Vazgeç
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className={`px-4 py-2 ${bg} ${hover} text-white rounded-xl text-xs font-bold transition shadow-md cursor-pointer disabled:opacity-50`}
+                    >
+                      {loading ? "Kaydediliyor..." : "Kampanyayı Kaydet"}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Upload Numbers Modal */}
       {showUploadModal && (
