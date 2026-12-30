@@ -28,6 +28,9 @@ export default function AgentVoicemailTab({
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
 
   const myExt = String(currentUser?.extension || "").trim();
+  const userRoleLow = String(currentUser?.role || "").trim().toLowerCase();
+  const isAdminOrSup = ["admin", "superadmin", "supervisor", "yonetici", "yönetici"].includes(userRoleLow);
+  const [scopeMode, setScopeMode] = useState("mine"); // "mine" | "all" (only for admin/supervisor)
   const maskPhoneNumbers = Boolean(callPanelPerms?.maskPhoneNumbers);
   const canListenRecords = callPanelPerms?.canListenRecords !== false;
   const [actionError, setActionError] = useState("");
@@ -82,8 +85,9 @@ export default function AgentVoicemailTab({
       if (silent && typeof document !== "undefined" && document.visibilityState === "hidden") return;
       if (!silent) setLoading(true);
       try {
+        const queryExt = isAdminOrSup && scopeMode === "all" ? "ALL" : myExt;
         const res = await fetch(
-          `${getApiBase()}/api/agent/voicemail?extension=${encodeURIComponent(myExt)}&t=${Date.now()}`
+          `${getApiBase()}/api/agent/voicemail?extension=${encodeURIComponent(queryExt)}&t=${Date.now()}`
         );
         if (res.ok) {
           const data = await res.json();
@@ -102,7 +106,7 @@ export default function AgentVoicemailTab({
         setRefreshing(false);
       }
     },
-    [backendHost, myExt, syncUnreadBadge]
+    [backendHost, myExt, isAdminOrSup, scopeMode, syncUnreadBadge]
   );
 
   useEffect(() => {
@@ -321,11 +325,37 @@ export default function AgentVoicemailTab({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            {isAdminOrSup && (
+              <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setScopeMode("mine")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    scopeMode === "mine"
+                      ? `${bg} text-white shadow-sm`
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  Dahili {myExt}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScopeMode("all")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    scopeMode === "all"
+                      ? `${bg} text-white shadow-sm`
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  Tüm Dahililer
+                </button>
+              </div>
+            )}
             <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setFilterMode("all")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   filterMode === "all"
                     ? `${bg} text-white shadow-sm`
                     : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
@@ -336,7 +366,7 @@ export default function AgentVoicemailTab({
               <button
                 type="button"
                 onClick={() => setFilterMode("unread")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   filterMode === "unread"
                     ? `${bg} text-white shadow-sm`
                     : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
@@ -345,6 +375,18 @@ export default function AgentVoicemailTab({
                 Okunmamış ({unreadCount})
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setRefreshing(true);
+                fetchVoicemails(false);
+              }}
+              disabled={refreshing}
+              title="Sesli Postaları Yenile"
+              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+            </button>
           </div>
         </div>
 
@@ -435,13 +477,18 @@ export default function AgentVoicemailTab({
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1">
+                        <div className="flex items-center gap-2 mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 flex-wrap">
+                          {vm.extension && (scopeMode === "all" || String(vm.extension) !== myExt) && (
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${lightBg} ${text} border ${borderLight}`}>
+                              Dahili {vm.extension}{vm.target_name ? ` · ${vm.target_name}` : ""}
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
                             <Calendar size={11} />
                             {formatTimestamp(vm.created_at)}
                           </span>
                           <span>•</span>
-                          <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                          <span className="inline-flex items-center gap-1 font-mono tabular-nums whitespace-nowrap">
                             <Clock size={11} />
                             {formatDuration(resolvedDuration)}
                           </span>
@@ -523,6 +570,14 @@ export default function AgentVoicemailTab({
                       </button>
                     </div>
                   </div>
+                  {vm.transcript && String(vm.transcript).trim() && (
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0">
+                        AI Deşifre
+                      </span>
+                      <p className="leading-relaxed">{vm.transcript}</p>
+                    </div>
+                  )}
                 </div>
               );
             })}

@@ -450,6 +450,7 @@ async def send_voicemail_email_notification(
     created_at_utc: datetime.datetime,
     settings_db: dict,
     transcript: Optional[str] = None,
+    caller_name: Optional[str] = None,
 ) -> bool:
     to_addr = str(to_email or "").strip()
     if not to_addr or "@" not in to_addr:
@@ -479,7 +480,19 @@ async def send_voicemail_email_notification(
         time_str = dt_tr.strftime("%d.%m.%Y %H:%M:%S")
         safe_name = _html.escape(str(user_full_name or extension).strip())
         safe_ext = _html.escape(str(extension or "-").strip())
-        safe_caller = _html.escape(str(caller_number or "-").strip())
+        caller_num_clean = str(caller_number or "-").strip()
+        caller_name_clean = str(caller_name or "").strip()
+        if caller_name_clean and caller_name_clean.lower() != caller_num_clean.lower():
+            caller_line_plain = f"{caller_num_clean} ({caller_name_clean})"
+            safe_caller_html = (
+                f"{_html.escape(caller_num_clean)} "
+                f"<span style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 600; color: #334155;\">({_html.escape(caller_name_clean)})</span>"
+            )
+            subject = f"Nornia — Yeni Sesli Mesaj ({caller_num_clean} — {caller_name_clean})"
+        else:
+            caller_line_plain = caller_num_clean
+            safe_caller_html = _html.escape(caller_num_clean)
+            subject = f"Nornia — Yeni Sesli Mesaj ({caller_num_clean})"
 
         transcript_clean = str(transcript or "").strip()
         transcript_plain = f"\n- Mesaj Metni (AI Deşifre):\n  \"{transcript_clean}\"\n" if transcript_clean else ""
@@ -494,11 +507,10 @@ async def send_voicemail_email_notification(
             else ""
         )
 
-        subject = f"Nornia — Yeni Sesli Mesaj ({caller_number})"
         body_plain = (
             f"Merhaba {user_full_name or extension},\n\n"
             f"Dahili hattınıza ({extension}) yeni bir sesli mesaj bırakıldı.\n\n"
-            f"- Arayan Numara: {caller_number}\n"
+            f"- Arayan Numara: {caller_line_plain}\n"
             f"- Dahili: {extension}\n"
             f"- Tarih / Saat: {time_str} (TSİ)\n"
             f"- Mesaj Süresi: {duration_seconds} saniye\n"
@@ -515,7 +527,7 @@ async def send_voicemail_email_notification(
           <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
             <tr>
               <td style="padding: 6px 0; color: #64748b; width: 42%; border-bottom: 1px solid #eef2f6;">Arayan Numara</td>
-              <td style="padding: 6px 0; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_caller}</td>
+              <td style="padding: 6px 0; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_caller_html}</td>
             </tr>
             <tr>
               <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Dahili Numara</td>

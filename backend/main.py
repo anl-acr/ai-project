@@ -9924,7 +9924,7 @@ same => n(done_ob_h),NoOp(Dis Arama Failover Hangup tamamlandi)
 ; ARG1 = hedef dahili / kuyruk uzantisi
 exten => s,1,Set(VM_TARGET_EXT=${{ARG1}})
 same => n,Answer()
-same => n,Wait(0.3)
+same => n,Wait(0.8)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=3)
 same => n,Set(VM_PREP=${{CURL(http://{backend_host}/api/voicemail/prepare?extension=${{URIENCODE(${{VM_TARGET_EXT}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&call_id=${{URIENCODE(${{CALL_UUID}})}})}})
@@ -9936,9 +9936,11 @@ same => n,GotoIf($["${{VM_GREET_WAV}}" != ""]?vm_play_custom:vm_play_def_tr)
 same => n(vm_play_custom),Playback(${{VM_GREET_WAV}})
 same => n,Goto(vm_do_rec)
 same => n(vm_play_def_tr),Playback(/var/spool/asterisk/monitor/tr_sesli_mesaj)
-same => n(vm_do_rec),Playback(beep)
-same => n,Record(${{VM_REC_FILE}},5,120,kq)
+same => n(vm_do_rec),Wait(0.3)
+same => n,Playback(beep)
+same => n,Record(${{VM_REC_FILE}},0,120,kq)
 same => n,Set(VM_FIN=${{CURL(http://{backend_host}/api/voicemail/complete?vm_id=${{URIENCODE(${{VM_ID}})}}&call_id=${{URIENCODE(${{CALL_UUID}})}}&extension=${{URIENCODE(${{VM_TARGET_EXT}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}})}})
+same => n,Playback(/var/spool/asterisk/monitor/tr_sesli_mesaj_kaydedildi)
 same => n,Set(FALLBACK_HANDLED=1)
 same => n,Return()
 same => n(vm_rec_fallback),Playback(/var/spool/asterisk/monitor/tr_sesli_mesaj)
@@ -54705,12 +54707,52 @@ async def _finalize_voicemail_recording(
     now_utc = datetime.datetime.utcnow()
     audio_api_url = f"/api/voicemail/{eff_vm_id}/audio"
 
+    # Resolve caller display name from tenant users (extensions / mobile) and Contacts (Rehber)
+    eff_caller_name = ""
+    try:
+        c_digits = re.sub(r"\D", "", eff_caller)
+        for u_it in (settings_db.get("users") or []):
+            if not isinstance(u_it, dict) or not _tenant_owns_record(u_it.get("tenant_id"), eff_tenant):
+                continue
+            u_full = str(u_it.get("full_name") or u_it.get("name") or "").strip()
+            if not u_full:
+                continue
+            if str(u_it.get("extension") or "").strip() == eff_caller:
+                eff_caller_name = u_full
+                break
+            for pk in ("phone", "gsm", "mobile", "phone_number"):
+                pv = re.sub(r"\D", "", str(u_it.get(pk) or ""))
+                if len(pv) >= 10 and len(c_digits) >= 10 and pv[-10:] == c_digits[-10:]:
+                    eff_caller_name = u_full
+                    break
+            if eff_caller_name:
+                break
+        if not eff_caller_name and eff_caller:
+            cand_contacts = [
+                c_d for c_d in (settings_db.get("contacts") or [])
+                if isinstance(c_d, dict) and _tenant_owns_record(c_d.get("tenant_id"), eff_tenant)
+            ]
+            async def _fetch_db_contacts(sess: AsyncSession):
+                res_ct = await sess.execute(select(Contact))
+                for c_r in res_ct.scalars().all():
+                    if _tenant_owns_record(getattr(c_r, "tenant_id", None), eff_tenant):
+                        cand_contacts.append(c_r)
+            if db is not None:
+                await _fetch_db_contacts(db)
+            else:
+                async with AsyncSessionLocal() as _csess:
+                    await _fetch_db_contacts(_csess)
+            eff_caller_name = resolve_contact_name_by_phone(cand_contacts, eff_caller) or ""
+    except Exception:
+        eff_caller_name = ""
+
     vm_record = {
         "id": eff_vm_id,
         "tenant_id": eff_tenant,
         "call_id": eff_call_id,
         "extension": eff_ext,
         "caller_number": eff_caller,
+        "caller_name": eff_caller_name,
         "duration_seconds": dur_sec,
         "audio_path": active_wav,
         "audio_url": audio_api_url,
@@ -54734,6 +54776,7 @@ async def _finalize_voicemail_recording(
                 call_id=eff_call_id or None,
                 extension=eff_ext,
                 caller_number=eff_caller,
+                caller_name=eff_caller_name or None,
                 duration_seconds=dur_sec,
                 recording_path=active_wav,
                 is_read=False,
@@ -54846,6 +54889,7 @@ async def _finalize_voicemail_recording(
                 created_at_utc=now_utc,
                 settings_db=settings_db,
                 transcript=vm_transcript or None,
+                caller_name=eff_caller_name or None,
             )
 
     asyncio.create_task(_transcribe_and_notify_voicemail())
@@ -55097,28 +55141,32 @@ async def prepare_voicemail_endpoint(
     user_dict = await _load_merged_user_by_ext(ext_clean, db=db)
 
     greeting_pb = "/var/spool/asterisk/monitor/tr_sesli_mesaj"
-    # Ensure default Turkish voicemail greeting exists in /var/spool/asterisk/monitor/tr_sesli_mesaj.wav
-    default_tr_candidates = [
-        os.path.join(PROJECT_ROOT, "uploads", "announcements", "tr_sesli_mesaj.wav"),
-        os.path.join(ASTERISK_CONFIG_DIR, "sounds_tr", "tr_sesli_mesaj.wav"),
-    ]
-    for def_wav in default_tr_candidates:
-        if os.path.exists(def_wav):
-            if os.path.isdir("/var/spool/asterisk/monitor") or os.path.exists("/var/spool/asterisk"):
-                try:
-                    os.makedirs("/var/spool/asterisk/monitor", exist_ok=True)
-                    dst_def = "/var/spool/asterisk/monitor/tr_sesli_mesaj.wav"
-                    shutil.copy2(def_wav, dst_def)
-                    os.chmod(dst_def, 0o644)
-                    greeting_pb = "/var/spool/asterisk/monitor/tr_sesli_mesaj"
-                except Exception:
-                    greeting_pb = os.path.splitext(def_wav)[0]
-            else:
-                greeting_pb = os.path.splitext(def_wav)[0]
-            break
+    # Ensure default Turkish voicemail greeting & confirmation prompts exist in /var/spool/asterisk/monitor/
+    for _sys_stem in ("tr_sesli_mesaj", "tr_sesli_mesaj_kaydedildi"):
+        _cands = [
+            os.path.join(PROJECT_ROOT, "uploads", "announcements", f"{_sys_stem}.wav"),
+            os.path.join(ASTERISK_CONFIG_DIR, "sounds_tr", f"{_sys_stem}.wav"),
+        ]
+        for _src_wav in _cands:
+            if os.path.exists(_src_wav):
+                if os.path.isdir("/var/spool/asterisk/monitor") or os.path.exists("/var/spool/asterisk"):
+                    try:
+                        os.makedirs("/var/spool/asterisk/monitor", exist_ok=True)
+                        _dst_wav = f"/var/spool/asterisk/monitor/{_sys_stem}.wav"
+                        shutil.copy2(_src_wav, _dst_wav)
+                        os.chmod(_dst_wav, 0o644)
+                        if _sys_stem == "tr_sesli_mesaj":
+                            greeting_pb = "/var/spool/asterisk/monitor/tr_sesli_mesaj"
+                    except Exception:
+                        if _sys_stem == "tr_sesli_mesaj":
+                            greeting_pb = os.path.splitext(_src_wav)[0]
+                elif _sys_stem == "tr_sesli_mesaj":
+                    greeting_pb = os.path.splitext(_src_wav)[0]
+                break
 
     ann_ref = str((user_dict or {}).get("voicemail_announcement") or "").strip()
-    if ann_ref and ann_ref.lower() not in ("default", "none", "null", "varsayilan", "tr_sesli_mesaj"):
+    ann_ref_norm = ann_ref.lower().replace("ı", "i").replace("İ", "i")
+    if ann_ref and ann_ref_norm not in ("default", "none", "null", "varsayilan", "varsayilan anons", "tr_sesli_mesaj"):
         matched_ann = next(
             (
                 a for a in (settings_db.get("announcements") or [])
@@ -55466,11 +55514,12 @@ async def get_agent_voicemails(
                 "call_id": row.call_id or "",
                 "extension": r_ext,
                 "caller_number": row.caller_number or "Bilinmeyen",
+                "caller_name": getattr(row, "caller_name", None) or "",
                 "duration": int(row.duration_seconds or 0),
                 "duration_seconds": int(row.duration_seconds or 0),
                 "audio_url": f"/api/voicemail/{row.id}/audio",
                 "is_read": bool(row.is_read),
-                "transcript": row.transcript or "",
+                "transcript": getattr(row, "transcript_text", None) or getattr(row, "transcript", None) or "",
                 "created_at": row.created_at.isoformat() if row.created_at else "",
             }
     except Exception as e_qvm:
@@ -55501,11 +55550,12 @@ async def get_agent_voicemails(
             "call_id": vm_d.get("call_id") or "",
             "extension": v_ext,
             "caller_number": vm_d.get("caller_number") or "Bilinmeyen",
+            "caller_name": vm_d.get("caller_name") or "",
             "duration": int(vm_d.get("duration") or vm_d.get("duration_seconds") or 0),
             "duration_seconds": int(vm_d.get("duration_seconds") or vm_d.get("duration") or 0),
             "audio_url": f"/api/voicemail/{vid}/audio",
             "is_read": bool(vm_d.get("is_read", False)),
-            "transcript": vm_d.get("transcript") or "",
+            "transcript": vm_d.get("transcript_text") or vm_d.get("transcript") or "",
             "created_at": vm_d.get("created_at") or "",
         }
 
@@ -55538,13 +55588,15 @@ async def get_agent_voicemails(
     for item in out_list:
         c_num = str(item.get("caller_number") or "").strip()
         c_digits = re.sub(r"\D", "", c_num)
-        c_name = users_ext_name.get(c_num) or (users_ext_name.get(c_digits[-10:]) if len(c_digits) >= 10 else "") or ""
+        c_name = str(item.get("caller_name") or "").strip() or users_ext_name.get(c_num) or (users_ext_name.get(c_digits[-10:]) if len(c_digits) >= 10 else "") or ""
         if not c_name and c_num:
             try:
                 c_name = resolve_contact_name_by_phone(all_contacts_for_vm, c_num) or ""
             except Exception:
                 c_name = ""
         item["caller_name"] = c_name
+        t_ext = str(item.get("extension") or "").strip()
+        item["target_name"] = users_ext_name.get(t_ext) or ""
 
     return out_list
 
