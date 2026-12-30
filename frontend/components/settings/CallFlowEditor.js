@@ -44,7 +44,11 @@ import {
   ChevronsRight,
   ChevronsLeft,
   Calendar,
-  Coffee
+  Coffee,
+  Copy,
+  Clipboard,
+  Undo2,
+  MousePointer
 } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
@@ -140,11 +144,61 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
 
   // Interaction states for Canvas Editor
   const [selectedNodeId, setSelectedNodeId] = useState(null);
+  const [selectedNodeIds, setSelectedNodeIds] = useState([]); // Multi-selected node IDs (marquee / Shift+click)
   const [selectedConnectionId, setSelectedConnectionId] = useState(null);
   const [draggingNodeId, setDraggingNodeId] = useState(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const [multiDragAnchor, setMultiDragAnchor] = useState(null); // { startX, startY, initialPositions: { [id]: {x,y} } }
+  const [selectionBox, setSelectionBox] = useState(null); // { x1, y1, x2, y2, additive, baseIds }
   const [connectingFrom, setConnectingFrom] = useState(null); // { nodeId, portId }
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+  const [clipboardInfo, setClipboardInfo] = useState(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("nornia_callflow_clipboard_v1");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed?.nodes) && parsed.nodes.length > 0) return parsed;
+        }
+      } catch (_) {}
+    }
+    return null;
+  });
+  const [undoStack, setUndoStack] = useState([]);
+  const [canvasToast, setCanvasToast] = useState("");
+  const canvasToastTimerRef = useRef(null);
+  const didMarqueeDragRef = useRef(false);
+  const dragHistorySavedRef = useRef(false);
+  const pasteCountRef = useRef(0);
+
+  const showCanvasToast = (msg) => {
+    setCanvasToast(msg);
+    if (canvasToastTimerRef.current) clearTimeout(canvasToastTimerRef.current);
+    canvasToastTimerRef.current = setTimeout(() => setCanvasToast(""), 2600);
+  };
+
+  const pushUndoSnapshot = (curNodes, curConns) => {
+    try {
+      const snap = {
+        nodes: JSON.parse(JSON.stringify(curNodes || [])),
+        connections: JSON.parse(JSON.stringify(curConns || [])),
+      };
+      setUndoStack((prev) => [...prev.slice(-19), snap]);
+    } catch (_) {}
+  };
+
+  const readStoredClipboard = () => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("nornia_callflow_clipboard_v1");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed?.nodes) && parsed.nodes.length > 0) return parsed;
+        }
+      } catch (_) {}
+    }
+    return clipboardInfo;
+  };
   
   const canvasRef = useRef(null);
   const nodesContainerRef = useRef(null);
@@ -763,36 +817,322 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
     return { x: node.x + dims.w, y: node.y + 20 };
   };
 
-  // Drag and Drop Node Handler
-  const handleNodeMouseDown = (e, node) => {
-    if (e.target.closest(".port")) return; // Don't drag if clicking port
-    setSelectedConnectionId(null);
-    setDraggingNodeId(node.id);
-    
+  const getCanvasCoords = (e) => {
+    if (!canvasRef.current) return { x: 0, y: 0 };
     const rect = canvasRef.current.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
-    
+    return {
+      x: e.clientX - rect.left + canvasRef.current.scrollLeft,
+      y: e.clientY - rect.top + canvasRef.current.scrollTop,
+    };
+  };
+
+  const getActiveCopyableIds = () => {
+    const rawIds = selectedNodeIds.length > 0
+      ? selectedNodeIds
+      : (selectedNodeId ? [selectedNodeId] : []);
+    return rawIds.filter((id) => {
+      const n = nodes.find((item) => item.id === id);
+      return Boolean(n && n.type !== "start");
+    });
+  };
+
+  const handleCopySelection = () => {
+    const targetIds = getActiveCopyableIds();
+    if (targetIds.length === 0) {
+      showCanvasToast("Kopyalanacak düğüm seçilmedi (Akış Başlangıcı kopyalanamaz).");
+      return;
+    }
+    const idSet = new Set(targetIds);
+    const clonedNodes = JSON.parse(
+      JSON.stringify(nodes.filter((n) => idSet.has(n.id)))
+    );
+    const clonedConns = JSON.parse(
+      JSON.stringify(connections.filter((c) => idSet.has(c.fromNode) && idSet.has(c.toNode)))
+    );
+    const payload = {
+      version: 1,
+      sourceWfId: currentWfId || "",
+      copiedAt: Date.now(),
+      nodes: clonedNodes,
+      connections: clonedConns,
+    };
+    setClipboardInfo(payload);
+    pasteCountRef.current = 0;
+    try {
+      localStorage.setItem("nornia_callflow_clipboard_v1", JSON.stringify(payload));
+    } catch (_) {}
+    showCanvasToast(
+      clonedConns.length > 0
+        ? `${clonedNodes.length} düğüm ve ${clonedConns.length} bağlantı kopyalandı`
+        : `${clonedNodes.length} düğüm kopyalandı`
+    );
+  };
+
+  const handlePasteFromClipboard = (overridePayload = null) => {
+    const payload = overridePayload || readStoredClipboard();
+    if (!payload || !Array.isArray(payload.nodes) || payload.nodes.length === 0) {
+      showCanvasToast("Panoda yapıştırılacak akış yapısı yok.");
+      return;
+    }
+    pushUndoSnapshot(nodes, connections);
+
+    const srcNodes = JSON.parse(JSON.stringify(payload.nodes)).filter((n) => n.type !== "start");
+    if (srcNodes.length === 0) return;
+
+    const minX = Math.min(...srcNodes.map((n) => Number(n.x) || 0));
+    const minY = Math.min(...srcNodes.map((n) => Number(n.y) || 0));
+
+    pasteCountRef.current = (pasteCountRef.current || 0) + 1;
+    let dx = 40 * pasteCountRef.current;
+    let dy = 40 * pasteCountRef.current;
+
+    // If pasting into a different workflow and original coordinates are outside visible viewport, anchor into current viewport
+    if (
+      canvasRef.current &&
+      payload.sourceWfId &&
+      currentWfId &&
+      String(payload.sourceWfId) !== String(currentWfId)
+    ) {
+      const vpLeft = canvasRef.current.scrollLeft;
+      const vpTop = canvasRef.current.scrollTop;
+      const vpRight = vpLeft + canvasRef.current.clientWidth;
+      const vpBottom = vpTop + canvasRef.current.clientHeight;
+      if (minX < vpLeft || minX > vpRight - 140 || minY < vpTop || minY > vpBottom - 100) {
+        dx = snapToGrid(vpLeft + 80 + ((pasteCountRef.current - 1) * 30)) - minX;
+        dy = snapToGrid(vpTop + 80 + ((pasteCountRef.current - 1) * 30)) - minY;
+      }
+    }
+
+    const stamp = Date.now();
+    const idMap = {};
+    const newNodes = srcNodes.map((n, idx) => {
+      const rand = Math.random().toString(36).slice(2, 6);
+      const newId = `node-${n.type || "item"}-${stamp}-${idx}-${rand}`;
+      idMap[n.id] = newId;
+      return {
+        ...n,
+        id: newId,
+        x: Math.max(20, Math.min(1820, snapToGrid((Number(n.x) || 0) + dx))),
+        y: Math.max(20, Math.min(1860, snapToGrid((Number(n.y) || 0) + dy))),
+      };
+    });
+
+    const srcConns = Array.isArray(payload.connections) ? payload.connections : [];
+    const newConns = [];
+    srcConns.forEach((c, idx) => {
+      const mappedFrom = idMap[c.fromNode];
+      const mappedTo = idMap[c.toNode];
+      if (mappedFrom && mappedTo) {
+        const rand = Math.random().toString(36).slice(2, 6);
+        newConns.push({
+          ...c,
+          id: `conn-${stamp}-${idx}-${rand}`,
+          fromNode: mappedFrom,
+          toNode: mappedTo,
+        });
+      }
+    });
+
+    setNodes((prev) => [...prev, ...newNodes]);
+    setConnections((prev) => [...prev, ...newConns]);
+    setSelectedNodeId(null);
+    setSelectedConnectionId(null);
+    setSelectedNodeIds(newNodes.map((n) => n.id));
+    setClipboardInfo(payload);
+
+    showCanvasToast(
+      newConns.length > 0
+        ? `${newNodes.length} düğüm ve ${newConns.length} bağlantı yapıştırıldı`
+        : `${newNodes.length} düğüm yapıştırıldı`
+    );
+  };
+
+  const handleDuplicateSelection = () => {
+    const targetIds = getActiveCopyableIds();
+    if (targetIds.length === 0) {
+      showCanvasToast("Çoğaltılacak düğüm seçilmedi.");
+      return;
+    }
+    const idSet = new Set(targetIds);
+    const payload = {
+      version: 1,
+      sourceWfId: currentWfId || "",
+      copiedAt: Date.now(),
+      nodes: JSON.parse(JSON.stringify(nodes.filter((n) => idSet.has(n.id)))),
+      connections: JSON.parse(
+        JSON.stringify(connections.filter((c) => idSet.has(c.fromNode) && idSet.has(c.toNode)))
+      ),
+    };
+    pasteCountRef.current = 0;
+    try {
+      localStorage.setItem("nornia_callflow_clipboard_v1", JSON.stringify(payload));
+    } catch (_) {}
+    handlePasteFromClipboard(payload);
+  };
+
+  const handleDeleteSelectedNodes = () => {
+    const targetIds = getActiveCopyableIds();
+    if (targetIds.length > 0) {
+      pushUndoSnapshot(nodes, connections);
+      const idSet = new Set(targetIds);
+      setNodes((prev) => prev.filter((n) => !idSet.has(n.id)));
+      setConnections((prev) => prev.filter((c) => !idSet.has(c.fromNode) && !idSet.has(c.toNode)));
+      setSelectedNodeId(null);
+      setSelectedNodeIds([]);
+      showCanvasToast(`${targetIds.length} düğüm silindi (Geri Al: ⌘Z / Ctrl+Z)`);
+      return;
+    }
+    if (selectedNodeId) {
+      const targetNode = nodes.find((n) => n.id === selectedNodeId);
+      if (targetNode?.type === "start") {
+        setWorkflowError("Akış Başlangıcı sabit giriş noktasıdır ve silinemez.");
+        return;
+      }
+    }
+    if (selectedConnectionId) {
+      pushUndoSnapshot(nodes, connections);
+      setConnections((prev) => prev.filter((c) => c.id !== selectedConnectionId));
+      setSelectedConnectionId(null);
+    }
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const prevSnap = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    setNodes(prevSnap.nodes || []);
+    setConnections(prevSnap.connections || []);
+    setSelectedNodeId(null);
+    setSelectedNodeIds([]);
+    setSelectedConnectionId(null);
+    showCanvasToast("Son işlem geri alındı");
+  };
+
+  // Drag and Drop Node Handler (Supports Single + Multi-Node Group Drag & Shift/Cmd Toggle)
+  const handleNodeMouseDown = (e, node) => {
+    if (e.button !== 0) return;
+    if (e.target.closest(".port")) return; // Don't drag if clicking port
+    e.stopPropagation();
+    setSelectedConnectionId(null);
+
+    if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      // Let the node card's onClick handle a single clean Shift/Cmd toggle without starting a drag
+      return;
+    }
+
+    const { x: mouseX, y: mouseY } = getCanvasCoords(e);
+    dragHistorySavedRef.current = false;
+
+    // Multi-node group drag if this node is already part of a multi-selection
+    if (selectedNodeIds.length > 1 && selectedNodeIds.includes(node.id)) {
+      const initialPositions = {};
+      nodes.forEach((n) => {
+        if (selectedNodeIds.includes(n.id)) {
+          initialPositions[n.id] = { x: n.x, y: n.y };
+        }
+      });
+      setMultiDragAnchor({ startX: mouseX, startY: mouseY, initialPositions });
+      setDraggingNodeId(null);
+      return;
+    }
+
+    setMultiDragAnchor(null);
+    setDraggingNodeId(node.id);
     setDragOffset({
       x: mouseX - node.x,
       y: mouseY - node.y
     });
-    e.stopPropagation();
+  };
+
+  const handleCanvasMouseDown = (e) => {
+    if (e.button !== 0) return;
+    if (e.target.closest("[data-callflow-node-id]") || e.target.closest(".port") || e.target.tagName === "path") {
+      return;
+    }
+    const { x, y } = getCanvasCoords(e);
+    didMarqueeDragRef.current = false;
+    const additive = Boolean(e.shiftKey || e.metaKey || e.ctrlKey);
+    const baseIds = additive
+      ? (selectedNodeIds.length > 0 ? [...selectedNodeIds] : (selectedNodeId ? [selectedNodeId] : []))
+      : [];
+    setSelectionBox({ x1: x, y1: y, x2: x, y2: y, additive, baseIds });
+    setSelectedConnectionId(null);
+    setConnectingFrom(null);
   };
 
   const handleCanvasMouseMove = (e) => {
     if (!canvasRef.current) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
-    
+    const { x: mouseX, y: mouseY } = getCanvasCoords(e);
     setMousePos({ x: mouseX, y: mouseY });
 
+    // 1. Marquee / Lasso rectangular selection
+    if (selectionBox) {
+      const movedDist = Math.hypot(mouseX - selectionBox.x1, mouseY - selectionBox.y1);
+      if (movedDist > 4) {
+        didMarqueeDragRef.current = true;
+        const minX = Math.min(selectionBox.x1, mouseX);
+        const maxX = Math.max(selectionBox.x1, mouseX);
+        const minY = Math.min(selectionBox.y1, mouseY);
+        const maxY = Math.max(selectionBox.y1, mouseY);
+
+        const hitIds = [];
+        nodes.forEach((n) => {
+          if (n.type === "start") return; // Keep start node protected
+          const dims = getNodeDimensions(n);
+          const nLeft = n.x;
+          const nRight = n.x + dims.w;
+          const nTop = n.y;
+          const nBottom = n.y + dims.h;
+          const intersects = !(nRight < minX || nLeft > maxX || nBottom < minY || nTop > maxY);
+          if (intersects) hitIds.push(n.id);
+        });
+
+        const nextSelected = selectionBox.additive
+          ? Array.from(new Set([...(selectionBox.baseIds || []), ...hitIds]))
+          : hitIds;
+        setSelectedNodeIds(nextSelected);
+        setSelectedNodeId(null);
+      }
+      setSelectionBox((prev) => (prev ? { ...prev, x2: mouseX, y2: mouseY } : null));
+      return;
+    }
+
+    // 2. Multi-node group drag
+    if (multiDragAnchor) {
+      const deltaX = mouseX - multiDragAnchor.startX;
+      const deltaY = mouseY - multiDragAnchor.startY;
+      if (!dragHistorySavedRef.current && (Math.abs(deltaX) > 3 || Math.abs(deltaY) > 3)) {
+        dragHistorySavedRef.current = true;
+        pushUndoSnapshot(nodes, connections);
+      }
+      setNodes((prev) =>
+        prev.map((n) => {
+          const orig = multiDragAnchor.initialPositions[n.id];
+          if (!orig) return n;
+          return {
+            ...n,
+            x: Math.max(0, Math.min(1840, snapToGrid(orig.x + deltaX))),
+            y: Math.max(0, Math.min(1880, snapToGrid(orig.y + deltaY))),
+          };
+        })
+      );
+      return;
+    }
+
+    // 3. Single node drag
     if (draggingNodeId) {
+      if (!dragHistorySavedRef.current) {
+        dragHistorySavedRef.current = true;
+        pushUndoSnapshot(nodes, connections);
+      }
       setNodes((prev) =>
         prev.map((n) =>
           n.id === draggingNodeId
-            ? { ...n, x: snapToGrid(mouseX - dragOffset.x), y: snapToGrid(mouseY - dragOffset.y) }
+            ? {
+                ...n,
+                x: Math.max(0, Math.min(1840, snapToGrid(mouseX - dragOffset.x))),
+                y: Math.max(0, Math.min(1880, snapToGrid(mouseY - dragOffset.y))),
+              }
             : n
         )
       );
@@ -801,6 +1141,9 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
 
   const handleCanvasMouseUp = () => {
     setDraggingNodeId(null);
+    setMultiDragAnchor(null);
+    setSelectionBox(null);
+    dragHistorySavedRef.current = false;
   };
 
   // Connection Handler
@@ -856,31 +1199,95 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
     setConnectingFrom(null);
   };
 
-  // Keyboard Delete handler
+  // Keyboard Shortcuts: Copy (Ctrl/Cmd+C), Paste (Ctrl/Cmd+V), Duplicate (Ctrl/Cmd+D), Select All (Ctrl/Cmd+A), Undo (Ctrl/Cmd+Z), Delete, Escape
   useEffect(() => {
+    if (viewMode !== "edit") return undefined;
     const handleKeyDown = (e) => {
-      if (e.key === "Delete" || e.key === "Backspace") {
-        if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
-          return;
+      const tag = document.activeElement?.tagName;
+      if (
+        ["INPUT", "TEXTAREA", "SELECT"].includes(tag) ||
+        document.activeElement?.isContentEditable ||
+        isNodeModalOpen ||
+        isSimulatorOpen ||
+        isDeleteModalOpen
+      ) {
+        return;
+      }
+
+      const mod = e.metaKey || e.ctrlKey;
+      const keyLow = String(e.key || "").toLowerCase();
+
+      if (mod && keyLow === "c") {
+        if (selectedNodeIds.length > 0 || selectedNodeId) {
+          e.preventDefault();
+          handleCopySelection();
         }
-        if (selectedNodeId) {
-          const targetNode = nodes.find((n) => n.id === selectedNodeId);
-          if (targetNode?.type === "start") {
-            setWorkflowError("Akış Başlangıcı sabit giriş noktasıdır ve silinemez.");
-            return;
-          }
-          setNodes((prev) => prev.filter((n) => n.id !== selectedNodeId));
-          setConnections((prev) => prev.filter((c) => c.fromNode !== selectedNodeId && c.toNode !== selectedNodeId));
-          setSelectedNodeId(null);
-        } else if (selectedConnectionId) {
-          setConnections((prev) => prev.filter((c) => c.id !== selectedConnectionId));
-          setSelectedConnectionId(null);
+        return;
+      }
+      if (mod && keyLow === "v") {
+        const stored = readStoredClipboard();
+        if (stored && Array.isArray(stored.nodes) && stored.nodes.length > 0) {
+          e.preventDefault();
+          handlePasteFromClipboard(stored);
+        }
+        return;
+      }
+      if (mod && keyLow === "d") {
+        if (selectedNodeIds.length > 0 || selectedNodeId) {
+          e.preventDefault();
+          handleDuplicateSelection();
+        }
+        return;
+      }
+      if (mod && keyLow === "a") {
+        e.preventDefault();
+        const allSelectable = nodes.filter((n) => n.type !== "start").map((n) => n.id);
+        setSelectedNodeIds(allSelectable);
+        setSelectedNodeId(null);
+        setSelectedConnectionId(null);
+        if (allSelectable.length > 0) {
+          showCanvasToast(`Tüm düğümler seçildi (${allSelectable.length} düğüm)`);
+        }
+        return;
+      }
+      if (mod && keyLow === "z" && !e.shiftKey) {
+        if (undoStack.length > 0) {
+          e.preventDefault();
+          handleUndo();
+        }
+        return;
+      }
+      if (e.key === "Escape") {
+        setSelectedNodeIds([]);
+        setSelectedNodeId(null);
+        setSelectedConnectionId(null);
+        setConnectingFrom(null);
+        setSelectionBox(null);
+        return;
+      }
+      if (e.key === "Delete" || e.key === "Backspace") {
+        if (selectedNodeIds.length > 0 || selectedNodeId || selectedConnectionId) {
+          e.preventDefault();
+          handleDeleteSelectedNodes();
         }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedNodeId, selectedConnectionId, nodes]);
+  }, [
+    viewMode,
+    selectedNodeId,
+    selectedNodeIds,
+    selectedConnectionId,
+    nodes,
+    connections,
+    clipboardInfo,
+    undoStack,
+    isNodeModalOpen,
+    isSimulatorOpen,
+    isDeleteModalOpen,
+    currentWfId,
+  ]);
 
   // Create new node templates
   const addNode = (type) => {
@@ -987,6 +1394,11 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
     setNodes(normalized.nodes);
     setConnections(normalized.connections);
     setTrunkId(wf.trunk_id || 1);
+    setSelectedNodeId(null);
+    setSelectedNodeIds([]);
+    setSelectedConnectionId(null);
+    setUndoStack([]);
+    pasteCountRef.current = 0;
     
     setViewMode("edit");
     if (onEditStateChange) onEditStateChange(true);
@@ -1004,6 +1416,11 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
     ]);
     setConnections([]);
     setTrunkId(1);
+    setSelectedNodeId(null);
+    setSelectedNodeIds([]);
+    setSelectedConnectionId(null);
+    setUndoStack([]);
+    pasteCountRef.current = 0;
     
     setViewMode("edit");
     if (onEditStateChange) onEditStateChange(true);
@@ -1556,24 +1973,154 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
             </div>
           </div>
 
+          {/* Multi-Selection, Clipboard & Undo Strip */}
+          {(() => {
+            const activeCopyCount = getActiveCopyableIds().length;
+            const activeIdSet = new Set(getActiveCopyableIds());
+            const activeConnCount = connections.filter(
+              (c) => activeIdSet.has(c.fromNode) && activeIdSet.has(c.toNode)
+            ).length;
+            const clipNodeCount = clipboardInfo?.nodes?.length || 0;
+
+            return (
+              <div className="px-3 py-1.5 border-b border-slate-200/70 dark:border-slate-800/70 bg-slate-50/90 dark:bg-slate-900/80 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20 text-[10px]">
+                <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                  <MousePointer size={11} className={text} />
+                  {activeCopyCount > 0 ? (
+                    <span className={`font-extrabold ${text}`}>
+                      {activeCopyCount} düğüm{activeConnCount > 0 ? ` · ${activeConnCount} bağlantı` : ""} seçili
+                    </span>
+                  ) : (
+                    <span>
+                      Fare ile boş alandan sürükleyerek çoklu seçim yapabilir (<span className="font-mono font-bold">⌘/Ctrl+C</span> Kopyala, <span className="font-mono font-bold">⌘/Ctrl+V</span> Yapıştır, <span className="font-mono font-bold">⌘/Ctrl+D</span> Çoğalt)
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleCopySelection}
+                    disabled={activeCopyCount === 0}
+                    className={`px-2 py-1 rounded-lg font-extrabold border transition inline-flex items-center gap-1 ${
+                      activeCopyCount > 0
+                        ? `${lightBg} ${text} ${borderLight} hover:opacity-90 cursor-pointer`
+                        : "bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-600 border-slate-200/70 dark:border-slate-800 cursor-not-allowed"
+                    }`}
+                    title="Seçili düğümleri ve iç bağlantılarını kopyala (Ctrl/Cmd + C)"
+                  >
+                    <Copy size={11} />
+                    <span>Kopyala</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handlePasteFromClipboard()}
+                    disabled={clipNodeCount === 0}
+                    className={`px-2 py-1 rounded-lg font-extrabold border transition inline-flex items-center gap-1 ${
+                      clipNodeCount > 0
+                        ? `${bg} ${hover} text-white border-transparent cursor-pointer shadow-sm`
+                        : "bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-600 border-slate-200/70 dark:border-slate-800 cursor-not-allowed"
+                    }`}
+                    title="Panodaki akış yapısını yapıştır (akışlar arası da çalışır · Ctrl/Cmd + V)"
+                  >
+                    <Clipboard size={11} />
+                    <span>Yapıştır{clipNodeCount > 0 ? ` (${clipNodeCount})` : ""}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleDuplicateSelection}
+                    disabled={activeCopyCount === 0}
+                    className={`px-2 py-1 rounded-lg font-extrabold border transition inline-flex items-center gap-1 ${
+                      activeCopyCount > 0
+                        ? "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                        : "bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-600 border-slate-200/70 dark:border-slate-800 cursor-not-allowed"
+                    }`}
+                    title="Seçili bloğu hemen yanına çoğalt (Ctrl/Cmd + D)"
+                  >
+                    <Layers size={11} />
+                    <span>Çoğalt</span>
+                  </button>
+
+                  {activeCopyCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleDeleteSelectedNodes}
+                      className="px-2 py-1 rounded-lg font-extrabold border border-rose-200 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition inline-flex items-center gap-1 cursor-pointer"
+                      title="Seçili tüm düğümleri sil (Delete / Backspace)"
+                    >
+                      <Trash2 size={11} />
+                      <span>Sil ({activeCopyCount})</span>
+                    </button>
+                  )}
+
+                  {undoStack.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleUndo}
+                      className="px-2 py-1 rounded-lg font-extrabold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition inline-flex items-center gap-1 cursor-pointer"
+                      title="Son işlemi geri al (Ctrl/Cmd + Z)"
+                    >
+                      <Undo2 size={11} />
+                      <span>Geri Al</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Interactive Canvas (Scrollable viewport) */}
           <div 
             ref={canvasRef}
+            onMouseDown={handleCanvasMouseDown}
             onMouseMove={handleCanvasMouseMove}
             onMouseUp={handleCanvasMouseUp}
+            onMouseLeave={handleCanvasMouseUp}
             className="flex-1 overflow-auto relative select-none bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:20px_20px] z-10"
             onClick={() => {
+              if (didMarqueeDragRef.current) {
+                didMarqueeDragRef.current = false;
+                return;
+              }
               setSelectedNodeId(null);
+              setSelectedNodeIds([]);
               setSelectedConnectionId(null);
               setConnectingFrom(null);
             }}
           >
+            {/* Marquee Selection Box Overlay */}
+            {selectionBox && Math.hypot(selectionBox.x2 - selectionBox.x1, selectionBox.y2 - selectionBox.y1) > 4 && (
+              <div
+                className="absolute pointer-events-none z-30 border-2 border-primary bg-primary/15 rounded-md shadow-sm"
+                style={{
+                  left: Math.min(selectionBox.x1, selectionBox.x2),
+                  top: Math.min(selectionBox.y1, selectionBox.y2),
+                  width: Math.abs(selectionBox.x2 - selectionBox.x1),
+                  height: Math.abs(selectionBox.y2 - selectionBox.y1),
+                }}
+              />
+            )}
+
+            {/* Transient Canvas Toast Feedback */}
+            {canvasToast && (
+              <div className="fixed bottom-6 right-6 z-[120] px-3.5 py-2 rounded-xl bg-slate-900/95 dark:bg-slate-800/95 text-white border border-slate-700 shadow-xl text-xs font-bold flex items-center gap-2 pointer-events-none">
+                <CheckCircle size={14} className="text-emerald-400 shrink-0" />
+                <span>{canvasToast}</span>
+              </div>
+            )}
+
             {/* SVG Overlay for Connections */}
             <svg className="absolute top-0 left-0 pointer-events-none w-[2000px] h-[2000px] z-0">
               {connections.map((c) => {
                 const start = getPortCoords(c.fromNode, c.fromPort);
                 const end = getPortCoords(c.toNode, c.toPort);
                 const isSelected = selectedConnectionId === c.id;
+                const isInMultiSelection =
+                  selectedNodeIds.length > 1 &&
+                  selectedNodeIds.includes(c.fromNode) &&
+                  selectedNodeIds.includes(c.toNode);
                 const isSimActive = simVisitedNodeIds.includes(c.fromNode) && simVisitedNodeIds.includes(c.toNode);
                 
                 // SVG Bezier Curve
@@ -1592,13 +2139,14 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                         e.stopPropagation();
                         setSelectedConnectionId(c.id);
                         setSelectedNodeId(null);
+                        setSelectedNodeIds([]);
                       }}
                     />
                     <path
                       d={pathData}
                       fill="none"
-                      stroke={isSelected ? "#ec4899" : isSimActive ? "#10b981" : "#94a3b8"}
-                      strokeWidth={isSelected ? 3.5 : isSimActive ? 3.2 : 2.2}
+                      stroke={isSelected ? "#ec4899" : isInMultiSelection ? "#6366f1" : isSimActive ? "#10b981" : "#94a3b8"}
+                      strokeWidth={isSelected ? 3.5 : isInMultiSelection ? 3.2 : isSimActive ? 3.2 : 2.2}
                       className="transition-all"
                     />
                   </g>
@@ -1626,6 +2174,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
             <div ref={nodesContainerRef} className="absolute top-0 left-0 w-[2000px] h-[2000px] pointer-events-none z-10">
                {nodes.map((node) => {
                 const isSelected = selectedNodeId === node.id;
+                const isMultiSelected = selectedNodeIds.includes(node.id);
                 const isSimVisited = simVisitedNodeIds.includes(node.id);
                 const dims = getNodeDimensions(node);
 
@@ -1648,19 +2197,43 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                     style={{ left: node.x, top: node.y, width: dims.w, minHeight: dims.h }}
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (e.shiftKey || e.metaKey || e.ctrlKey) {
+                        if (node.type === "start") {
+                          showCanvasToast("Akış Başlangıcı sabit düğümdür, çoklu seçime eklenmez.");
+                          return;
+                        }
+                        setSelectedNodeIds((prev) => {
+                          const base = prev.length > 0
+                            ? [...prev]
+                            : (selectedNodeId && selectedNodeId !== "node-start" ? [selectedNodeId] : []);
+                          return base.includes(node.id)
+                            ? base.filter((id) => id !== node.id)
+                            : [...base, node.id];
+                        });
+                        setSelectedNodeId(null);
+                      }
                     }}
-                    className={`absolute pointer-events-auto bg-white dark:bg-slate-900 border rounded-xl shadow-lg flex flex-col select-none ${
-                      isSelected 
-                        ? "border-pink-500 shadow-pink-500/5 ring-1 ring-pink-500" 
-                        : isSimVisited
-                          ? "border-emerald-500 shadow-[0_0_16px_rgba(16,185,129,0.3)] ring-2 ring-emerald-500/60"
-                          : isPortalPaired
-                            ? node.type === "stargate_in"
-                              ? "border-cyan-400 dark:border-cyan-600 shadow-[0_0_12px_rgba(34,211,238,0.25)] ring-1 ring-cyan-400/30"
-                              : "border-teal-400 dark:border-teal-600 shadow-[0_0_12px_rgba(45,212,191,0.25)] ring-1 ring-teal-400/30"
-                            : "border-slate-200 dark:border-slate-800"
+                    className={`absolute pointer-events-auto bg-white dark:bg-slate-900 border rounded-xl shadow-lg flex flex-col select-none transition-shadow ${
+                      isMultiSelected
+                        ? "border-primary shadow-[0_0_18px_rgba(99,102,241,0.3)] ring-2 ring-primary/60"
+                        : isSelected 
+                          ? "border-pink-500 shadow-pink-500/5 ring-1 ring-pink-500" 
+                          : isSimVisited
+                            ? "border-emerald-500 shadow-[0_0_16px_rgba(16,185,129,0.3)] ring-2 ring-emerald-500/60"
+                            : isPortalPaired
+                              ? node.type === "stargate_in"
+                                ? "border-cyan-400 dark:border-cyan-600 shadow-[0_0_12px_rgba(34,211,238,0.25)] ring-1 ring-cyan-400/30"
+                                : "border-teal-400 dark:border-teal-600 shadow-[0_0_12px_rgba(45,212,191,0.25)] ring-1 ring-teal-400/30"
+                              : "border-slate-200 dark:border-slate-800"
                     }`}
                   >
+                    {isMultiSelected && (
+                      <span
+                        className={`absolute -top-2 -right-2 w-4 h-4 rounded-full ${bg} text-white text-[9px] font-black flex items-center justify-center shadow ring-2 ring-white dark:ring-slate-900 z-30 pointer-events-none`}
+                      >
+                        ✓
+                      </span>
+                    )}
                     
                     {/* Left side input port connector dot */}
                     {!["trunk_start", "start", "did", "stargate_out"].includes(node.type) && (
@@ -1736,12 +2309,17 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                         {node.type === "stargate_out" && <LogIn size={11} className="rotate-90 text-teal-200" />}
                         <span
                           onClick={(e) => {
+                            if (e.shiftKey || e.metaKey || e.ctrlKey) {
+                              // Bubble to node card onClick for single clean multi-select toggle
+                              return;
+                            }
                             e.stopPropagation();
                             setSelectedNodeId(node.id);
+                            setSelectedNodeIds(node.type === "start" ? [] : [node.id]);
                             setSelectedConnectionId(null);
                           }}
                           className="truncate hover:underline cursor-pointer"
-                          title="Detayları açmak için tıklayın"
+                          title="Detayları açmak için tıklayın (Çoklu seçim için Shift+Tık)"
                         >
                           {node.title}
                         </span>
